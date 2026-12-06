@@ -1,6 +1,6 @@
-# Genesis ML Service
+# WITNESS ML Service
 
-An independent Python **FastAPI** service foundation for the **Genesis** Explainable AI (XAI) Network Intrusion Detection System.
+An independent Python **FastAPI** service foundation for the **WITNESS** Explainable AI (XAI) Network Intrusion Detection System.
 
 At this stage (`WIT-39`), the service provides only the core FastAPI application skeleton, a health check endpoint, interactive API documentation, and an automated health test—without any ML model training, CatBoost, SHAP, CICFlowMeter, or PCAP processing logic yet.
 

@@ -1,4 +1,4 @@
-"""Automated tests for the Genesis ML service health endpoint."""
+"""Automated tests for the WITNESS ML service health endpoint."""
 
 from pathlib import Path
 import sys
