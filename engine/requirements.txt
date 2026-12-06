@@ -1,0 +1,10 @@
+fastapi==0.165.1
+uvicorn==0.55.0
+cicflowmeter==0.5.0
+catboost==1.2.10
+shap==0.54.1
+pandas==2.2.3
+numpy==2.3.4
+scikit-learn==1.9.1
+pydantic==2.12.5
+scapy==2.6.1
