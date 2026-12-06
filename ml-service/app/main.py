@@ -1,11 +1,11 @@
-"""FastAPI application entrypoint for the Genesis ML service."""
+"""FastAPI application entrypoint for the WITNESS ML service."""
 
 from fastapi import FastAPI
 
 app = FastAPI(
-    title="Genesis ML Service",
+    title="WITNESS ML Service",
     description=(
-        "Independent FastAPI service foundation for the Genesis "
+        "Independent FastAPI service foundation for the WITNESS "
         "Explainable AI (XAI) Network Intrusion Detection System."
     ),
     version="0.1.0",

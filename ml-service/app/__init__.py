@@ -1,1 +1,1 @@
-"""Genesis ML service application package."""
+"""WITNESS ML service application package."""

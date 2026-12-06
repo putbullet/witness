@@ -2,7 +2,7 @@
 
 > **Status: Proposal — Pending Collective Team Approval**
 >
-> The Definition of Ready (DoR) and Definition of Done (DoD) criteria below are initial proposals prepared for Jira task **T08**. They have **not yet been formally approved** by the team and remain subject to collective discussion, adjustment, and validation by all four members of the Genesis Scrum team.
+> The Definition of Ready (DoR) and Definition of Done (DoD) criteria below are initial proposals prepared for Jira task **T08**. They have **not yet been formally approved** by the team and remain subject to collective discussion, adjustment, and validation by all four members of the WITNESS Scrum team.
 
 For Git branching, commit message formatting, and Pull Request workflow rules, see [CONTRIBUTING.md](../CONTRIBUTING.md).
 

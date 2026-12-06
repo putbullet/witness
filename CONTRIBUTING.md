@@ -1,6 +1,6 @@
-# Contributing to Genesis
+# Contributing to WITNESS
 
-Welcome to the **Genesis** project! Our four-member Scrum team uses the Git and Pull Request conventions below to keep collaboration clear, traceable to Jira (`WIT` issues), and safe across sprints.
+Welcome to the **WITNESS** project! Our four-member Scrum team uses the Git and Pull Request conventions below to keep collaboration clear, traceable to Jira (`WIT` issues), and safe across sprints.
 
 For our proposed Definition of Ready (DoR) and Definition of Done (DoD), see [docs/development-conventions.md](docs/development-conventions.md).
 
