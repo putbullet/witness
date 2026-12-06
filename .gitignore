@@ -64,6 +64,7 @@ target/
 docker-compose.override.yml
 pgdata/
 postgres_data/
+storage/
 
 # Network capture & runtime log files
 *.pcap
