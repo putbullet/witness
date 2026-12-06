@@ -1,151 +1,78 @@
-# WITNESS — Explainable AI Intrusion Detection System
+# WITNESS — Explainable AI Network Intrusion Detection System
 
 ![Status](https://img.shields.io/badge/status-under%20development-yellow)
 ![Methodology](https://img.shields.io/badge/methodology-Scrum-blue)
 ![Docker](https://img.shields.io/badge/deployment-Docker%20Compose-2496ED)
 
-WITNESS is an Explainable Artificial Intelligence (XAI) network intrusion detection system (NIDS). It is being developed to analyze packet captures, classify network flows and explain model predictions.
+WITNESS is an Explainable Artificial Intelligence (XAI) network intrusion detection system (NIDS). The project aims to analyze packet captures, classify network flows, and explain model predictions.
 
----
+## Project overview
 
-## 📑 Table of Contents
-
-1. [Project Overview](#-project-overview)
-2. [Proposed Architecture](#-proposed-architecture)
-3. [Technology Stack](#-technology-stack)
-4. [Main Features](#-main-features)
-5. [Repository Structure](#-repository-structure)
-6. [Development](#-development)
-7. [Project Status](#-project-status)
-8. [Academic Context](#-academic-context)
-
----
-
-## 🎯 Project Overview
-
-Traditional signature-based intrusion detection systems rely on predefined rules and known attack patterns. While effective for detecting recognized threats, they may struggle with previously unseen or modified attack patterns.
-
-**WITNESS** aims to identify potentially malicious network activity with Machine Learning and Explainable AI.
-
-### Core components
-
-| Component | Role |
-|---|---|
-| 🌊 **CICFlowMeter candidate** | Candidate extraction of network flow features from PCAP files; model-schema compatibility is pending |
-| 🌲 **CatBoost** | Machine Learning classification of network flows |
-| 🔍 **SHAP** | Explanation of Machine Learning predictions |
-
-> 💡 **Objective:** not only to detect suspicious network activity, but also to help users understand **why** a flow was classified as potentially malicious.
-
----
-
-## 🏗️ Proposed Architecture
-
-The system uses a Spring Boot backend as the sole business and orchestration layer. A separate FastAPI service is reserved for future AI processing.
+WITNESS is being developed as a four-service Docker Compose stack. The frontend is currently a static Nginx placeholder. The Spring Boot backend is the only service intended to own business logic, authentication, authorization, database access, and analysis orchestration. The FastAPI engine currently provides infrastructure health checks only; no extraction, prediction, or explanation pipeline is implemented.
 
 ```mermaid
 flowchart LR
-    Browser[Browser] --> Nginx[Nginx placeholder]
+    Browser[Browser] -->|HTTP| Nginx[Nginx placeholder]
     Nginx -->|REST and future SSE| Backend[Spring Boot backend]
     Backend -->|Internal HTTP| Engine[FastAPI AI engine]
     Backend -->|JDBC| Database[(PostgreSQL)]
-    Backend --> Captures[(Capture volume)]
-    Engine --> Captures
-    Engine --> Results[(Results volume)]
-    Backend --> Results
+    Backend -->|Read/write| Captures[(Capture volume)]
+    Engine -->|Read-only| Captures
+    Engine -->|Read/write| Results[(Results volume)]
+    Backend -->|Read-only| Results
 ```
 
-The frontend is currently a static Nginx placeholder. The AI engine currently exposes infrastructure health only; no capture extraction, model, prediction, or explanation pipeline is implemented.
+Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spring Boot, and FastAPI remain on the private `witness-network` Docker bridge.
 
-> ⚠️ *This is the proposed architecture and may evolve during development.*
+## Technology stack
 
----
-
-## 🧰 Technology Stack
-
-| Component | Technology | Purpose |
+| Component | Technology | Current status |
 |---|---|---|
-| 🖥️ Frontend | Nginx placeholder; React + TypeScript planned | Browser entry point and reverse proxy |
-| ⚙️ Backend | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0 | Business logic, authentication, persistence and orchestration |
-| 🤖 AI engine | Python 3.12, FastAPI | Future AI processing only; health endpoint is implemented |
-| 🌊 Flow extraction | CICFlowMeter candidate | Extractor and model-schema compatibility pending validation |
-| 🌲 ML classifier | CatBoost | Planned flow classification |
-| 🔍 Explainability | SHAP | Planned interpretation of model predictions |
-| 🗄️ Database | PostgreSQL 16.16, Flyway | Persistent application data and migrations |
-| 🐳 Deployment | Docker Compose | Local development infrastructure |
+| Frontend | Nginx; React + TypeScript planned | Static placeholder only |
+| Backend | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0 | Infrastructure foundation; no business endpoints yet |
+| AI engine | Python 3.12, FastAPI | `/health` only |
+| Flow extraction | CICFlowMeter 0.5.0 candidate | Compatibility with model training data pending |
+| Classifier | CatBoost 1.2.10 | Planned; no trained model |
+| Explanations | SHAP 0.54.1 | Planned; no explanation pipeline |
+| Database | PostgreSQL 16.16, Flyway | Persistent database; no application migrations yet |
+| Deployment | Docker Compose | Four services and three named volumes |
 
----
+## Planned capabilities
 
-## ✨ Main Features
-
-Planned capabilities include:
-
-- [ ] PCAP file upload and analysis
+- [ ] PCAP and PCAPNG upload and analysis
 - [ ] Network flow extraction and feature preprocessing
-- [ ] Machine Learning-based traffic classification
-- [ ] Explainable predictions using SHAP
-- [ ] Centralized visualization of detection results
-- [ ] Comparison of signature-based and ML-based detection results
+- [ ] Machine learning classification
+- [ ] SHAP explanations
+- [ ] Results visualization and future SSE updates
 
----
-
-## 📁 Repository Structure
-
-The repository structure will evolve as the project develops.
+## Repository structure
 
 ```text
 witness/
-├── frontend/
-├── backend/
-├── engine/
-├── database/migrations/
-├── infrastructure/nginx/
+├── frontend/                 # Nginx placeholder
+├── backend/                  # Spring Boot modular monolith
+├── engine/                   # FastAPI infrastructure foundation
+├── ml-service/               # Original WIT-39 scaffold retained for reference
+├── database/migrations/      # Flyway migration source
+├── infrastructure/nginx/     # Reverse proxy configuration
 ├── docs/
 ├── compose.yml
-├── .gitignore
+├── .env.example
 ├── CONTRIBUTING.md
 └── README.md
 ```
 
----
+## Development
 
-## 👥 Development
-
-The project is developed collaboratively by a **four-member team** following the **Scrum** methodology.
-
-### Start the development infrastructure
+The project is developed by a four-member Scrum team. To start the local infrastructure from the repository root:
 
 ```bash
 cp .env.example .env
 docker compose up --build -d
 ```
 
-Open [http://localhost:3000](http://localhost:3000). See [docs/infrastructure.md](docs/infrastructure.md) for service details, healthchecks and troubleshooting.
+See [docs/infrastructure.md](docs/infrastructure.md) for service details, health checks, volume permissions, and troubleshooting. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit, and pull request conventions.
 
-### Development practices
+## Academic context
 
-- 🗓️ Sprint-based planning and task tracking
-- 🌿 Git feature branches
-- 📝 Conventional commit messages including task identifiers
-- 🔀 Pull Requests and peer code reviews
-- ✅ Shared Definition of Ready (DoR) and Definition of Done (DoD)
-
-> 📖 See [CONTRIBUTING.md](CONTRIBUTING.md) for the team's development and Git conventions.
-
----
-
-## 🚧 Project Status
-
-| | |
-|---|---|
-| **Status** | 🚧 Under development |
-
-The architecture, technology choices, and implementation details are progressively being finalized throughout the development sprints.
-
----
-
-## 🎓 Academic Context
-
-Developed as part of an academic engineering project at the **Faculty of Sciences and Technology of Marrakech (FST Guéliz), Cadi Ayyad University, Morocco**.
-
-**Team:** WITNESS
+WITNESS is an academic engineering project at the Faculty of Sciences and Technology of Marrakech (FST Guéliz), Cadi Ayyad University, Morocco.
