@@ -22,7 +22,7 @@ flowchart LR
     Backend -->|Read-only| Results
 ```
 
-Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spring Boot, and FastAPI remain on the private `witness-network` Docker bridge.
+Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spring Boot, and FastAPI remain on Compose's private default bridge network.
 
 ## Technology stack
 
@@ -52,7 +52,6 @@ witness/
 ├── frontend/                 # Nginx placeholder
 ├── backend/                  # Spring Boot modular monolith
 ├── engine/                   # FastAPI infrastructure foundation
-├── ml-service/               # Original WIT-39 scaffold retained for reference
 ├── database/migrations/      # Flyway migration source
 ├── infrastructure/nginx/     # Reverse proxy configuration
 ├── docs/
@@ -64,14 +63,22 @@ witness/
 
 ## Development
 
-The project is developed by a four-member Scrum team. To start the local infrastructure from the repository root:
+The project is developed by a four-member Scrum team. Start the local infrastructure with:
 
 ```bash
+git clone https://github.com/putbullet/witness.git
+cd witness
+
 cp .env.example .env
-docker compose up --build -d
+# Set a local development password in .env
+
+docker compose up -d --build
+docker compose ps
 ```
 
-See [docs/infrastructure.md](docs/infrastructure.md) for service details, health checks, volume permissions, and troubleshooting. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit, and pull request conventions.
+`.env.example` is the shared, safe template. `.env` contains local credentials and is ignored by Git. Changing `POSTGRES_PASSWORD` after the database volume has been initialized does not change the password stored in PostgreSQL.
+
+`docker compose down -v` deletes the persistent volumes. See [docs/infrastructure.md](docs/infrastructure.md) for the full command reference, service health, and volume permissions. Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branch, commit, and pull request conventions.
 
 ## Academic context
 

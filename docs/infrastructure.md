@@ -1,156 +1,118 @@
-# WITNESS Infrastructure
+# WITNESS Development Infrastructure
 
-## Architecture
+## Start the stack
 
-Docker Compose runs four services on the private `witness-network` bridge:
+```bash
+git clone https://github.com/putbullet/witness.git
+cd witness
+cp .env.example .env
+# Set a local development password in .env
+docker compose up -d --build
+docker compose ps
+```
 
-| Service | Image or build | Container port | Host port |
-| --- | --- | ---: | ---: |
-| `frontend` | Nginx `1.30.0-alpine3.23` placeholder | 80 | 3000 |
+`.env.example` is the safe, shared template committed to Git. `.env` contains
+machine-local settings and credentials, is ignored by Git, and must not be
+committed. The database image reads `POSTGRES_PASSWORD` only when it initializes
+an empty volume; changing `.env` later does not rotate an existing database
+password. Keep the local value consistent with that database.
+
+## Services and network
+
+| Service | Image | Internal port | Host access |
+| --- | --- | ---: | --- |
+| `frontend` | `nginx:1.30.0-alpine3.23` (`frontend/Dockerfile`) | 80 | `${FRONTEND_PORT:-3000}:80` |
 | `backend` | Spring Boot, Java 21 | 8080 | Not published |
-| `engine` | FastAPI, Python 3.12 | 8000 | Not published |
-| `db` | PostgreSQL `16.16-bookworm` | 5432 | Not published |
+| `engine` | FastAPI, Python 3.12.16 | 8000 | Not published |
+| `db` | `postgres:16.16-bookworm` | 5432 | Not published |
 
-The browser reaches Nginx at `http://localhost:3000`. Nginx proxies `/api/` to
-the backend and configures unbuffered, long-timeout HTTP/1.1 proxying for future
-SSE event and stream routes. It does not expose Actuator endpoints. The backend
-owns business logic, authentication, database access and analysis orchestration.
-It calls `engine:8000` over internal HTTP and connects to `db:5432` over JDBC.
-The engine is an AI processing service only and has no database credentials.
+Compose provides one private default bridge network. Services use the DNS names
+`backend`, `engine`, and `db`. Nginx proxies `/api/` to Spring Boot and supports
+future SSE routes with buffering disabled. Actuator endpoints are not proxied.
+The frontend image copies in `infrastructure/nginx/default.conf` and the static
+placeholder; it does not mount repository files at runtime. Frontend and backend
+build from the repository root using `.dockerignore`; the engine uses
+`engine/.dockerignore` with its own build context.
 
-## Persistent volumes and access
+## Environment variables
 
-All volumes are Docker-managed outside the Git repository. Backend and engine
-use UID/GID `10001:10001` so newly created data volumes have compatible ownership.
+| Variable | Purpose |
+| --- | --- |
+| `COMPOSE_PROJECT_NAME` | Names the local Compose project; the shared template sets it to `witness`. |
+| `FRONTEND_PORT` | Host port for Nginx; defaults to `3000`. |
+| `POSTGRES_DB` | Database created by PostgreSQL and used in the backend JDBC URL. |
+| `POSTGRES_USER` | Database user passed to PostgreSQL and Spring Boot. |
+| `POSTGRES_PASSWORD` | Local development password passed to PostgreSQL and Spring Boot. |
 
-| Volume | Mount path | Backend | Engine | PostgreSQL |
+Internal hostnames, ports, storage paths, and the JDBC URL are fixed in Compose
+or Spring configuration, so they do not need duplicate `.env` entries. Compose
+requires the three PostgreSQL variables to be set.
+
+## Persistent volumes
+
+Docker manages these volumes outside the Git repository. Their explicit names
+are kept stable to reuse existing local data.
+
+| Volume | Mount path | Backend | Engine | Database |
 | --- | --- | --- | --- | --- |
 | `witness-captures` | `/data/captures` | Read/write | Read-only | — |
 | `witness-results` | `/data/results` | Read-only | Read/write | — |
 | `witness-postgres-data` | `/var/lib/postgresql/data` | — | — | Read/write |
 
-The backend is the only application that writes captures. The engine is the only
-application that writes results. PostgreSQL alone writes its physical database
-volume. The volume permissions are enforced by Docker read-only mounts as well
-as the shared non-root UID/GID.
+Backend and engine run as UID/GID `10001:10001`; the image directories initialize
+fresh application volumes with compatible ownership. Docker read-only mounts
+enforce the cross-service write boundaries.
 
-## Verified versions and images
-
-| Component | Selected version |
-| --- | --- |
-| Docker Engine | 29.8.2, verified locally; 29.x recommended |
-| Docker Compose plugin | 5.6.0, verified locally |
-| Spring Boot | 4.2.0, retained from the existing backend; supports Java 21 |
-| Java | Eclipse Temurin 21 |
-| Spring Modulith | 2.2.0; compatible with Spring Boot 4.2.x |
-| Maven Wrapper and build image | 3.9.16, Eclipse Temurin 21 |
-| FastAPI | 0.165.1 |
-| Uvicorn | 0.55.0 |
-| Python base | `python:3.12.16-slim-bookworm` |
-| CICFlowMeter candidate | PyPI `cicflowmeter` 0.5.0 |
-| CatBoost | 1.2.10 |
-| SHAP | 0.54.1 |
-| Pandas / NumPy | 2.2.3 / 2.3.4 |
-| Scikit-learn / Pydantic / Scapy | 1.9.1 / 2.12.5 / 2.6.1 |
-| Nginx | `nginx:1.30.0-alpine3.23` |
-| PostgreSQL | `postgres:16.16-bookworm` |
-| Backend runtime | `eclipse-temurin:21.0.13.1_2-jre-jammy` |
-
-The backend POM keeps Spring Boot's dependency management and imports the Spring
-Modulith BOM. Modulith 2.1.3 is for the Boot 4.1 line, so 2.2.0 is selected for
-the retained Boot 4.2.0. Maven dependency resolution and Python installation
-must be validated by the builds before these versions are considered tested.
-
-`engine/requirements.txt` pins direct dependencies. The generated
-`engine/requirements-lock.txt` pins their resolved dependency set; the engine
-image runs `pip check` and import smoke checks during its build.
-
-## AI and model status
-
-The FastAPI service currently provides only `/health`, runtime dependency checks,
-and storage-path checks. It reports `model_ready: false` and
-`analysis_pipeline_ready: false`. No model, prediction, feature extraction or
-SHAP output is implemented.
-
-`cicflowmeter==0.5.0` is a verified PyPI release for Python 3.12, but the package
-maintainer describes it as not actively maintained. Its output has not been
-compared with the model training feature schema. The final extractor choice and
-compatibility with training data remain pending; do not treat the current
-candidate as validated for inference.
-
-## Environment variables
-
-Copy `.env.example` to `.env` before starting. The example contains local-only
-development credentials and is safe to commit; `.env` is ignored by Git.
-
-| Variable | Default | Used by |
-| --- | --- | --- |
-| `POSTGRES_DB` | `witness` | PostgreSQL and backend JDBC URL |
-| `POSTGRES_USER` | `witness` | PostgreSQL and backend JDBC credentials |
-| `POSTGRES_PASSWORD` | `witness_dev_password` | PostgreSQL and backend JDBC credentials |
-| `DB_URL` | `jdbc:postgresql://localhost:5432/witness` | Spring Boot, overridden by Compose |
-| `DB_USERNAME` | `witness` | Spring Boot, overridden by Compose |
-| `DB_PASSWORD` | `witness_dev_password` | Spring Boot, overridden by Compose |
-| `ENGINE_BASE_URL` | `http://localhost:8000` | Spring Boot, set to `http://engine:8000` in Compose |
-| `CAPTURE_STORAGE_PATH` | `/data/captures` | Backend and engine |
-| `RESULTS_STORAGE_PATH` | `/data/results` | Backend and engine |
-
-The host port is intentionally fixed at `3000`; database, backend and engine
-ports are not published.
-
-## Run and inspect
-
-From the repository root:
+## Common commands
 
 ```bash
-cp .env.example .env
-docker compose config -q
-docker compose build --pull
 docker compose up -d
-docker compose ps
-docker compose logs --tail=100
-```
-
-Open <http://localhost:3000>. Stop containers without deleting persistent data:
-
-```bash
+docker compose stop
 docker compose down
+docker compose logs -f
+docker compose ps
+docker compose build
 ```
 
-`docker compose down -v` removes persistent volumes and is not a routine
-shutdown command.
+`stop` halts containers but keeps them and their volumes. `down` removes
+containers and the project network but keeps the named volumes. **`docker
+compose down -v` deletes the persistent capture, results, and database volumes.**
 
-## Healthchecks
+## Health checks and tests
 
+- `db`: `pg_isready` checks the configured database.
+- `engine`: `/health` checks pinned package versions and storage access. It does
+  not indicate that a model or analysis pipeline is ready.
+- `backend`: Actuator health checks Spring Boot and its database connection.
 - `frontend`: Nginx's local `/nginx-health` response.
-- `backend`: `curl` against `/actuator/health`; the runtime image installs curl.
-- `engine`: Python's standard library calls `/health`; the endpoint verifies
-  direct dependency versions and capture/results volume access.
-- `db`: `pg_isready` with the configured database and username.
 
-Compose waits for healthy `db` and `engine` before starting `backend`, then for a
-healthy backend before starting `frontend`.
+Startup waits for healthy `db` and `engine` before starting `backend`, then for
+a healthy backend before starting `frontend`.
 
-## Migrations
-
-`database/migrations/` is the only migration source directory. Maven packages its
-SQL files at `classpath:db/migration`, where Flyway reads them. The directory is
-currently empty; no application schema is invented here. Hibernate schema
-handling is set to `validate`.
-
-## Troubleshooting
+Run backend tests separately from the Docker image build:
 
 ```bash
-docker compose ps
-docker compose logs --tail=100 db backend engine frontend
-docker compose exec backend curl -fsS http://127.0.0.1:8080/actuator/health
-docker compose exec engine python -c "from urllib.request import urlopen; print(urlopen('http://127.0.0.1:8000/health').read().decode())"
-docker network inspect witness-network
-docker volume inspect witness-captures witness-results witness-postgres-data
+cd backend
+./mvnw -B -ntp clean verify
 ```
 
-If host port 3000 is busy, stop the conflicting process before starting WITNESS.
-If the backend is unhealthy, check the PostgreSQL health and datasource values.
-If the engine is unhealthy, inspect its health payload for package-version or
-volume permission failures. Never remove the named volumes to troubleshoot a
-startup problem unless their data is intentionally being discarded.
+Check engine dependencies and its health endpoint with:
+
+```bash
+docker compose exec engine python -m pip check
+docker compose run --rm --no-deps -v ./engine/tests:/tmp/tests:ro,Z engine \
+  python -m unittest discover -s /tmp/tests -v
+```
+
+## Version baseline
+
+- Backend: Spring Boot 4.2.0, Spring Modulith 2.2.0, Java 21, Maven 3.9.16.
+- Engine: Python 3.12.16; FastAPI 0.165.1; Uvicorn 0.55.0; CICFlowMeter
+  0.5.0; CatBoost 1.2.10; SHAP 0.54.1; Pandas 2.2.3; NumPy 2.3.4;
+  scikit-learn 1.9.1; Pydantic 2.12.5; Scapy 2.6.1.
+- Database and frontend: PostgreSQL 16.16 and Nginx 1.30.0.
+
+Python direct pins are in `engine/requirements.txt`;
+`engine/requirements-lock.txt` contains the verified resolved set. CICFlowMeter
+output compatibility with the eventual model training schema remains pending.
+No model, extractor pipeline, prediction, or SHAP implementation is included.

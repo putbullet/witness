@@ -9,8 +9,8 @@ from fastapi import FastAPI
 from fastapi.responses import JSONResponse
 
 APP_VERSION = "0.1.0"
-CAPTURES_PATH = Path(os.getenv("CAPTURE_STORAGE_PATH", "/data/captures"))
-RESULTS_PATH = Path(os.getenv("RESULTS_STORAGE_PATH", "/data/results"))
+CAPTURES_PATH = Path("/data/captures")
+RESULTS_PATH = Path("/data/results")
 
 EXPECTED_DEPENDENCIES = {
     "fastapi": "0.165.1",
