@@ -1,2 +1,2 @@
-/** Configuration, sécurité et exceptions partagées. */
+/** Cross-cutting configuration, security support, and shared exceptions. */
 package com.witness.backend.shared;

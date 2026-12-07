@@ -1,0 +1,33 @@
+package com.witness.backend.analysis;
+
+import java.util.List;
+import java.util.UUID;
+import org.springframework.data.jpa.repository.JpaRepository;
+
+/** Persistence operations for analysis lifecycle records. */
+public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
+
+    /**
+     * Lists a user's analyses from newest to oldest.
+     *
+     * @param requestedBy user identifier
+     * @return that user's analyses, newest first
+     */
+    List<Analysis> findAllByRequestedByOrderByCreatedAtDesc(UUID requestedBy);
+
+    /**
+     * Lists analyses for one capture from newest to oldest.
+     *
+     * @param captureId capture identifier
+     * @return analyses of the capture, newest first
+     */
+    List<Analysis> findAllByCaptureIdOrderByCreatedAtDesc(UUID captureId);
+
+    /**
+     * Lists analyses in the requested lifecycle status from oldest to newest.
+     *
+     * @param status lifecycle status
+     * @return analyses in that status, oldest first
+     */
+    List<Analysis> findAllByStatusOrderByCreatedAtAsc(AnalysisStatus status);
+}

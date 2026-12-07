@@ -1,0 +1,323 @@
+package com.witness.backend;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import com.witness.backend.analysis.Analysis;
+import com.witness.backend.analysis.AnalysisArtifact;
+import com.witness.backend.analysis.AnalysisArtifactRepository;
+import com.witness.backend.analysis.AnalysisEvent;
+import com.witness.backend.analysis.AnalysisEventRepository;
+import com.witness.backend.analysis.AnalysisRepository;
+import com.witness.backend.analysis.AnalysisStatus;
+import com.witness.backend.analysis.ArtifactKind;
+import com.witness.backend.analysis.FlowPrediction;
+import com.witness.backend.analysis.FlowPredictionRepository;
+import com.witness.backend.analysis.PredictionLabel;
+import com.witness.backend.audit.AuditLog;
+import com.witness.backend.audit.AuditLogRepository;
+import com.witness.backend.audit.AuditOutcome;
+import com.witness.backend.capture.Capture;
+import com.witness.backend.capture.CaptureFormat;
+import com.witness.backend.capture.CaptureRepository;
+import com.witness.backend.explanation.AnalysisFeatureImportance;
+import com.witness.backend.explanation.AnalysisFeatureImportanceRepository;
+import com.witness.backend.explanation.FeatureImportanceScope;
+import com.witness.backend.explanation.ShapExplanation;
+import com.witness.backend.explanation.ShapExplanationRepository;
+import com.witness.backend.explanation.ShapOutputSpace;
+import com.witness.backend.identity.User;
+import com.witness.backend.identity.UserRepository;
+import com.witness.backend.identity.UserRole;
+import com.witness.backend.modelregistry.ModelEvaluation;
+import com.witness.backend.modelregistry.ModelEvaluationRepository;
+import com.witness.backend.modelregistry.ModelVersion;
+import com.witness.backend.modelregistry.ModelVersionRepository;
+import java.net.InetAddress;
+import java.sql.Timestamp;
+import java.time.Instant;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
+import org.junit.jupiter.api.Test;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.dao.DataIntegrityViolationException;
+import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
+import org.testcontainers.junit.jupiter.Container;
+import org.testcontainers.junit.jupiter.Testcontainers;
+import org.testcontainers.postgresql.PostgreSQLContainer;
+import org.testcontainers.utility.DockerImageName;
+
+/**
+ * Verifies Flyway migrations, Hibernate mappings, and PostgreSQL constraints
+ * against an isolated PostgreSQL 16 container.
+ */
+@Testcontainers
+@SpringBootTest
+class PersistenceIntegrationTests {
+
+    private static final String SHA256 = "a".repeat(64);
+
+    @Container
+    private static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
+            DockerImageName.parse("postgres:16.16-bookworm"))
+            .withDatabaseName("witness_test")
+            .withUsername("witness_test")
+            .withPassword("witness_test");
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private UserRepository userRepository;
+
+    @Autowired
+    private CaptureRepository captureRepository;
+
+    @Autowired
+    private ModelVersionRepository modelVersionRepository;
+
+    @Autowired
+    private ModelEvaluationRepository modelEvaluationRepository;
+
+    @Autowired
+    private AnalysisRepository analysisRepository;
+
+    @Autowired
+    private AnalysisEventRepository analysisEventRepository;
+
+    @Autowired
+    private FlowPredictionRepository flowPredictionRepository;
+
+    @Autowired
+    private AnalysisArtifactRepository analysisArtifactRepository;
+
+    @Autowired
+    private ShapExplanationRepository shapExplanationRepository;
+
+    @Autowired
+    private AnalysisFeatureImportanceRepository analysisFeatureImportanceRepository;
+
+    @Autowired
+    private AuditLogRepository auditLogRepository;
+
+    @DynamicPropertySource
+    static void configurePostgres(DynamicPropertyRegistry properties) {
+        properties.add("spring.datasource.url", POSTGRES::getJdbcUrl);
+        properties.add("spring.datasource.username", POSTGRES::getUsername);
+        properties.add("spring.datasource.password", POSTGRES::getPassword);
+    }
+
+    @Test
+    void appliesEveryMigrationAndCreatesAllPersistenceTablesAndMetricsView() {
+        Set<String> businessTables = Set.of(
+                "users",
+                "captures",
+                "model_versions",
+                "model_evaluations",
+                "analyses",
+                "analysis_events",
+                "flow_predictions",
+                "shap_explanations",
+                "analysis_feature_importance",
+                "analysis_artifacts",
+                "audit_logs");
+
+        List<String> actualTables = jdbcTemplate.queryForList(
+                "SELECT table_name FROM information_schema.tables "
+                        + "WHERE table_schema = current_schema() AND table_type = 'BASE TABLE'",
+                String.class);
+
+        assertTrue(actualTables.containsAll(businessTables));
+        assertEquals(6, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class));
+        assertEquals(1, jdbcTemplate.queryForObject(
+                "SELECT COUNT(*) FROM information_schema.views "
+                        + "WHERE table_schema = current_schema() AND table_name = 'model_evaluation_metrics'",
+                Integer.class));
+    }
+
+    @Test
+    void persistsUuidAndIdentityKeysJsonbInetEnumsAndEvaluationMetrics() throws Exception {
+        User user = userRepository.saveAndFlush(new User(
+                " Analyst@Example.org ", "encoded-test-hash", "Amina", "Example", UserRole.USER));
+        ModelVersion inactiveModel = activeModel("v-test-1");
+        inactiveModel.deactivate();
+        ModelVersion model = modelVersionRepository.saveAndFlush(inactiveModel);
+        Capture capture = captureRepository.saveAndFlush(new Capture(
+                user.getId(), "sample.pcapng", CaptureFormat.PCAPNG, "captures/sample.pcapng", 1024, SHA256));
+        Analysis analysis = analysisRepository.saveAndFlush(new Analysis(
+                capture.getId(), user.getId(), model.getId(), Instant.now().plusSeconds(600)));
+        AnalysisEvent event = analysisEventRepository.save(new AnalysisEvent(
+                analysis.getId(), 0, AnalysisStatus.PENDING, Instant.now()));
+        FlowPrediction prediction = flowPredictionRepository.saveAndFlush(new FlowPrediction(
+                analysis.getId(),
+                0,
+                InetAddress.getByName("192.0.2.10"),
+                InetAddress.getByName("2001:db8::10"),
+                443,
+                53000,
+                (short) 6,
+                Instant.now(),
+                PredictionLabel.MALICIOUS,
+                0.97));
+        ShapExplanation explanation = shapExplanationRepository.saveAndFlush(new ShapExplanation(
+                prediction.getId(),
+                "0.54.1",
+                ShapOutputSpace.RAW,
+                PredictionLabel.MALICIOUS,
+                -0.3,
+                1.9,
+                Map.of("bytes_per_second", 0.24, "duration", -0.05),
+                true));
+        AnalysisFeatureImportance importance = analysisFeatureImportanceRepository.saveAndFlush(
+                new AnalysisFeatureImportance(
+                        analysis.getId(),
+                        "0.54.1",
+                        ShapOutputSpace.RAW,
+                        FeatureImportanceScope.ALL_FLOWS,
+                        1,
+                        Map.of("method", "all flows"),
+                        Map.of("bytes_per_second", 0.24)));
+        AnalysisArtifact artifact = analysisArtifactRepository.saveAndFlush(new AnalysisArtifact(
+                analysis.getId(), ArtifactKind.PREDICTIONS, "analyses/results.json", 32, SHA256));
+        ModelEvaluation evaluation = modelEvaluationRepository.saveAndFlush(new ModelEvaluation(
+                model.getId(),
+                "validation",
+                "2026-01",
+                "stratified holdout",
+                Map.of("seed", 17),
+                0.5,
+                10,
+                90,
+                1,
+                2,
+                0.97,
+                0.94));
+        AuditLog auditLog = auditLogRepository.save(new AuditLog(
+                user.getId(),
+                "ANALYSIS_REQUESTED",
+                "analysis",
+                analysis.getId(),
+                AuditOutcome.SUCCESS,
+                Map.of("source", "integration-test")));
+
+        assertEquals("analyst@example.org", user.getEmail());
+        assertEquals(AnalysisStatus.PENDING, analysis.getStatus());
+        assertEquals(0, event.getId().getStatusVersion());
+        assertNotNull(prediction.getId());
+        assertNotNull(auditLog.getId());
+        assertEquals(
+                model.getFeatureSchema(),
+                modelVersionRepository.findById(model.getId()).orElseThrow().getFeatureSchema());
+        assertEquals(PredictionLabel.MALICIOUS,
+                flowPredictionRepository.findById(prediction.getId()).orElseThrow().getPredictedLabel());
+        assertEquals("2001:db8:0:0:0:0:0:10",
+                flowPredictionRepository.findById(prediction.getId()).orElseThrow().getDestinationIp().getHostAddress());
+        ShapExplanation storedExplanation = shapExplanationRepository.findById(prediction.getId()).orElseThrow();
+        assertEquals("0.54.1", storedExplanation.getShapVersion());
+        assertTrue(storedExplanation.getContributions().containsKey("bytes_per_second"));
+        assertEquals(1, analysisFeatureImportanceRepository.findById(analysis.getId()).orElseThrow().getSampleSize());
+        assertEquals(artifact.getId(), analysisArtifactRepository.findById(artifact.getId()).orElseThrow().getId());
+        assertEquals("integration-test",
+                auditLogRepository.findById(auditLog.getId()).orElseThrow().getDetails().get("source"));
+
+        Double accuracy = jdbcTemplate.queryForObject(
+                "SELECT accuracy FROM model_evaluation_metrics WHERE id = ?", Double.class, evaluation.getId());
+        assertNotNull(accuracy);
+        assertEquals(100.0 / 103.0, accuracy, 0.0000001);
+
+        ModelEvaluation zeroCounts = modelEvaluationRepository.saveAndFlush(new ModelEvaluation(
+                model.getId(), "empty", "1", "empty split", Map.of(), 0.5, 0, 0, 0, 0, null, null));
+        Map<String, Object> undefinedMetrics = jdbcTemplate.queryForMap(
+                "SELECT accuracy, precision, recall, f1_score FROM model_evaluation_metrics WHERE id = ?",
+                zeroCounts.getId());
+        assertNull(undefinedMetrics.get("accuracy"));
+        assertNull(undefinedMetrics.get("precision"));
+        assertNull(undefinedMetrics.get("recall"));
+        assertNull(undefinedMetrics.get("f1_score"));
+        assertFalse(model.getFeatureSchema().isEmpty());
+        assertEquals(1, analysisEventRepository
+                .findAllByIdAnalysisIdOrderByIdStatusVersion(analysis.getId()).size());
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> flowPredictionRepository.deleteById(prediction.getId()));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> captureRepository.deleteById(capture.getId()));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> modelVersionRepository.deleteById(model.getId()));
+        assertThrows(DataIntegrityViolationException.class,
+                () -> analysisRepository.deleteById(analysis.getId()));
+    }
+
+    @Test
+    void rejectsCaseInsensitiveDuplicatesInvalidOwnershipAndInvalidProbabilities() {
+        User owner = userRepository.saveAndFlush(new User(
+                "owner@example.org", "encoded-test-hash", "Owner", "One", UserRole.USER));
+        User otherUser = userRepository.saveAndFlush(new User(
+                "other@example.org", "encoded-test-hash", "Other", "Two", UserRole.USER));
+
+        Instant now = Instant.now();
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO users (id, email, password_hash, first_name, last_name, role, active, created_at, updated_at) "
+                        + "VALUES (?, 'OWNER@EXAMPLE.ORG', 'encoded-test-hash', 'Duplicate', 'Email', 'USER', TRUE, ?, ?)",
+                UUID.randomUUID(), Timestamp.from(now), Timestamp.from(now)));
+
+        ModelVersion model = modelVersionRepository.saveAndFlush(activeModel("v-constraints-1"));
+        Capture capture = captureRepository.saveAndFlush(new Capture(
+                owner.getId(), "owner.pcap", CaptureFormat.PCAP, "captures/owner.pcap", 128, SHA256));
+        Analysis analysis = analysisRepository.saveAndFlush(
+                new Analysis(capture.getId(), owner.getId(), model.getId(), null));
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO analyses (id, capture_id, requested_by, model_version_id, status, status_version, created_at) "
+                        + "VALUES (?, ?, ?, ?, 'PENDING', 0, ?)",
+                UUID.randomUUID(), capture.getId(), otherUser.getId(), model.getId(), Timestamp.from(Instant.now())));
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO analyses (id, capture_id, requested_by, model_version_id, status, status_version, "
+                        + "created_at, total_flows, benign_flows, malicious_flows) "
+                        + "VALUES (?, ?, ?, ?, 'COMPLETED', 0, ?, 7, 3, 3)",
+                UUID.randomUUID(), capture.getId(), owner.getId(), model.getId(), Timestamp.from(Instant.now())));
+
+        assertThrows(DataIntegrityViolationException.class, () -> jdbcTemplate.update(
+                "INSERT INTO flow_predictions (analysis_id, flow_index, predicted_label, malicious_probability) "
+                        + "VALUES (?, 0, 'MALICIOUS', 1.01)",
+                analysis.getId()));
+
+        assertThrows(DataIntegrityViolationException.class,
+                () -> modelVersionRepository.saveAndFlush(activeModel("v-constraints-2")));
+        assertThrows(DataIntegrityViolationException.class, () -> userRepository.deleteById(owner.getId()));
+
+        AuditLog systemRelatedRecord = auditLogRepository.save(new AuditLog(
+                otherUser.getId(), "TEST_ACTION", null, null, AuditOutcome.SUCCESS, Map.of()));
+        userRepository.deleteById(otherUser.getId());
+        assertNull(auditLogRepository.findById(systemRelatedRecord.getId()).orElseThrow().getActorId());
+    }
+
+    private static ModelVersion activeModel(String version) {
+        return new ModelVersion(
+                version,
+                "CATBOOST",
+                "models/" + version + ".cbm",
+                SHA256,
+                "CICFlowMeter",
+                "0.5.0",
+                Map.of("idleTimeoutSeconds", 60),
+                Map.of("fields", List.of("duration", "bytes_per_second")),
+                "1",
+                SHA256,
+                "training-data",
+                "1",
+                0.5,
+                true);
+    }
+}
