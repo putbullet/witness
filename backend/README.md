@@ -26,3 +26,49 @@ module mapping, migration workflow, and JavaDoc instructions.
 The backend health endpoint is `/actuator/health` and is internal to the
 Compose network. See [../docs/infrastructure.md](../docs/infrastructure.md)
 for startup and troubleshooting instructions.
+
+## Authentication — US01
+
+Authentication uses Spring Security with server-side HTTP sessions.
+
+The session cookie is HttpOnly and SameSite=Lax. Sessions expire after 30 minutes of inactivity.
+
+### API
+
+| Method | Endpoint | Result |
+| --- | --- | --- |
+| GET | `/api/auth/csrf` | Returns the CSRF token and its header name. |
+| POST | `/api/auth/login` | Returns 204 on success, 401 for invalid credentials or disabled accounts, and 403 for missing or invalid CSRF protection. |
+| GET | `/api/auth/me` | Returns the current account, or 401 when authentication is required. |
+
+Login requests use `application/x-www-form-urlencoded` with the fields `email` and `password`.
+
+Before login, obtain a token from `/api/auth/csrf`. Send it using the returned `headerName` and retain the session cookie between requests.
+
+Authentication failures return an HTTP status without a response body. The frontend displays the same generic message for an unknown account, an incorrect password, or a disabled account.
+
+The account response contains only `id`, `email`, `firstName`, `lastName`, and `role`. Passwords and password hashes are never returned.
+
+### Accounts and permissions
+
+Accounts are loaded from PostgreSQL through `UserRepository`. Email lookup is case-insensitive, and disabled accounts cannot log in.
+
+Password hashes must be generated with the configured `PasswordEncoder`. Its default encoding uses the `{bcrypt}` prefix followed by the BCrypt hash.
+
+Routes under `/api/admin/**` require the ADMIN role. Other protected requests require ADMIN or USER. The health endpoint remains public.
+
+The `init` profile is reserved for initialization checks. Database-backed authentication requires the normal application profile.
+
+Logout is handled separately in US02.
+
+### Authentication tests
+
+With Docker running, execute from `backend/`:
+
+```bash
+./mvnw -B -ntp -Dtest=AuthenticationIntegrationTests test
+```
+
+The tests cover successful USER and ADMIN login, account responses, role restrictions, invalid credentials, disabled accounts, empty or invalid credentials, and CSRF protection.
+
+Testcontainers creates an isolated PostgreSQL database for these tests. Its test accounts are separate from accounts used for manual browser tests in the local Compose database.
