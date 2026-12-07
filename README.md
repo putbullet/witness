@@ -34,7 +34,7 @@ Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spr
 | Flow extraction | CICFlowMeter 0.5.0 candidate | Compatibility with model training data pending |
 | Classifier | CatBoost 1.2.10 | Planned; no trained model |
 | Explanations | SHAP 0.54.1 | Planned; no explanation pipeline |
-| Database | PostgreSQL 16.16, Flyway | Persistent database; no application migrations yet |
+| Database | PostgreSQL 16.16, Flyway | Persistent database; 11 application tables and evaluation metrics view |
 | Deployment | Docker Compose | Four services and three named volumes |
 
 ## Planned capabilities
