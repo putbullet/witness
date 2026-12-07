@@ -105,3 +105,48 @@
 .login-feedback--error {
   color: #b42318;
 }
+
+.account-page {
+  display: grid;
+  gap: 1.25rem;
+  width: 100%;
+  max-width: 28rem;
+  padding: clamp(1.25rem, 5vw, 2.5rem);
+  background: #fff;
+  border: 1px solid #d8e1ec;
+  border-top: 4px solid #1e3a5f;
+  border-radius: 12px;
+  box-shadow: 0 8px 24px rgb(23 43 77 / 8%);
+}
+
+.account-page h1 {
+  margin: 0;
+  font-size: clamp(1.5rem, 4vw, 1.875rem);
+  line-height: 1.2;
+}
+
+.account-page > p {
+  margin: 0;
+}
+
+.account-details {
+  display: grid;
+  gap: 1rem;
+  margin: 0;
+}
+
+.account-details > div {
+  padding-top: 1rem;
+  border-top: 1px solid #d8e1ec;
+}
+
+.account-details dt {
+  color: #526176;
+  font-size: 0.875rem;
+}
+
+.account-details dd {
+  margin: 0.25rem 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}

@@ -101,6 +101,15 @@ public class User {
         return email;
     }
 
+    /**
+     * Provides the encoded password for authentication within the identity module.
+     *
+     * @return the stored password hash
+     */
+    String passwordHash() {
+        return passwordHash;
+    }
+
     public String getFirstName() {
         return firstName;
     }

@@ -1,28 +1,31 @@
 import { useRef, useState } from 'react';
-import { simulateLogin } from '../services/authService.js';
+import { useNavigate } from 'react-router';
+import { login } from '../services/sessionService.js';
 
 export default function LoginForm() {
+  const navigate = useNavigate();
+  const emailRef = useRef(null);
+  const passwordRef = useRef(null);
+
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [errors, setErrors] = useState({});
-  const [feedback, setFeedback] = useState(null);
+  const [feedback, setFeedback] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
-
-  const emailRef = useRef(null);
-  const passwordRef = useRef(null);
 
   async function handleSubmit(event) {
     event.preventDefault();
 
     if (isSubmitting) return;
 
-    setFeedback(null);
+    setFeedback('');
 
     const nextErrors = {};
+    const normalizedEmail = email.trim();
 
-    if (!email.trim()) {
+    if (!normalizedEmail) {
       nextErrors.email = 'Veuillez saisir votre adresse email.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
       nextErrors.email = 'Veuillez saisir une adresse email valide.';
     }
 
@@ -32,90 +35,95 @@ export default function LoginForm() {
 
     setErrors(nextErrors);
 
-    if (nextErrors.email) {
-      emailRef.current.focus();
-      return;
-    }
+    if (Object.keys(nextErrors).length > 0) {
+      if (nextErrors.email) {
+        emailRef.current?.focus();
+      } else {
+        passwordRef.current?.focus();
+      }
 
-    if (nextErrors.password) {
-      passwordRef.current.focus();
       return;
     }
 
     setIsSubmitting(true);
 
     try {
-      const result = await simulateLogin({ email, password });
+      const account = await login({
+        email: normalizedEmail,
+        password,
+      });
 
-      setFeedback({
-        type: 'success',
-        message: result.message,
-      });
       setPassword('');
-    } catch (error) {
-      setFeedback({
-        type: 'error',
-        message:
-          error instanceof Error
-            ? error.message
-            : 'La simulation a échoué. Veuillez réessayer.',
+
+      navigate(account.role === 'ADMIN' ? '/admin' : '/espace', {
+        replace: true,
       });
+    } catch (error) {
+      setFeedback(
+        error instanceof Error
+          ? error.message
+          : 'La connexion a échoué. Veuillez réessayer.',
+      );
     } finally {
       setIsSubmitting(false);
     }
   }
 
   return (
-    <form
-      className="login-form"
-      onSubmit={handleSubmit}
-      noValidate
-    >
+    <form className="login-form" onSubmit={handleSubmit} noValidate>
       <div className="form-field">
-        <label htmlFor="login-email">Adresse email</label>
+        <label htmlFor="email">Adresse email</label>
+
         <input
           ref={emailRef}
-          id="login-email"
+          id="email"
           name="email"
           type="email"
           autoComplete="username"
+          autoCapitalize="none"
+          spellCheck={false}
+          required
           value={email}
-          onChange={(event) => {
-            setEmail(event.target.value);
-            setFeedback(null);
-          }}
           disabled={isSubmitting}
           aria-invalid={Boolean(errors.email)}
-          aria-describedby={errors.email ? 'login-email-error' : undefined}
-          required
+          aria-describedby={errors.email ? 'email-error' : undefined}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setFeedback('');
+          }}
         />
+
         {errors.email && (
-          <p id="login-email-error" className="field-error" role="alert">
+          <p id="email-error" className="field-error" role="alert">
             {errors.email}
           </p>
         )}
       </div>
 
       <div className="form-field">
-        <label htmlFor="login-password">Mot de passe</label>
+        <label htmlFor="password">Mot de passe</label>
+
         <input
           ref={passwordRef}
-          id="login-password"
+          id="password"
           name="password"
           type="password"
           autoComplete="current-password"
+          required
           value={password}
-          onChange={(event) => {
-            setPassword(event.target.value);
-            setFeedback(null);
-          }}
           disabled={isSubmitting}
           aria-invalid={Boolean(errors.password)}
-          aria-describedby={errors.password ? 'login-password-error' : undefined}
-          required
+          aria-describedby={
+            errors.password ? 'password-error' : undefined
+          }
+          onChange={(event) => {
+            setPassword(event.target.value);
+            setFeedback('');
+          }}
         />
+
         {errors.password && (
-          <p id="login-password-error" className="field-error" role="alert">
+          <p id="password-error" className="field-error" role="alert">
             {errors.password}
           </p>
         )}
@@ -131,11 +139,11 @@ export default function LoginForm() {
       </button>
 
       <p
-        className={`login-feedback login-feedback--${feedback?.type ?? 'idle'}`}
+        className={`login-feedback login-feedback--${feedback ? 'error' : 'idle'}`}
         role="status"
         aria-atomic="true"
       >
-        {feedback?.message}
+        {feedback}
       </p>
     </form>
   );

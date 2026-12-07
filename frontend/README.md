@@ -1,14 +1,46 @@
 # Witness — Frontend
 
-Frontend React en JavaScript, initialisé avec Vite dans le cadre de WIT-38.
+Application React en JavaScript avec Vite. La connexion utilise le backend Spring Boot et les comptes PostgreSQL.
 
-Les routes `/` et `/login` affichent une page de connexion responsive avec validation et réponse simulée. L’authentification réelle sera intégrée dans WIT-1.
+## Connexion — US01
 
-## Démarrage local
+- `/login` affiche le formulaire de connexion.
+- `/espace` affiche les informations du compte USER connecté.
+- `/admin` affiche les informations du compte ADMIN connecté.
+- Une session absente redirige vers `/login`.
+- Un rôle différent redirige vers l’espace correspondant au compte.
 
-Prérequis : Node.js 24 et npm.
+Le formulaire vérifie les champs obligatoires et le format de l’email. Pendant la connexion, les champs et le bouton sont désactivés.
 
-Depuis la racine du dépôt, dans Git Bash :
+Les identifiants incorrects, les comptes inconnus et les comptes désactivés produisent le même message : « Adresse email ou mot de passe incorrect. »
+
+La session est gérée par Spring Security avec un cookie HttpOnly et SameSite=Lax. Les identifiants ne sont pas enregistrés dans localStorage ou sessionStorage.
+
+La déconnexion relève de US02.
+
+## Démarrage avec Docker
+
+Prérequis : Docker Desktop démarré et fichier `.env` à la racine configuré selon le [guide d’infrastructure](../docs/infrastructure.md).
+
+Depuis la racine du dépôt :
+
+```bash
+docker compose up -d --build --wait
+```
+
+Adresse par défaut :
+
+```text
+http://localhost:3000/login
+```
+
+Le Dockerfile compile React avec Node.js, puis Nginx sert les fichiers produits. Nginx transmet les requêtes `/api/` au backend et permet le rechargement direct des routes React.
+
+## Développement avec Vite
+
+Prérequis : Node.js 24, npm et les services Docker démarrés.
+
+Depuis la racine du dépôt :
 
 ```bash
 cd frontend
@@ -23,62 +55,33 @@ Ouvrir l’adresse indiquée par Vite, généralement :
 http://localhost:5173/login
 ```
 
-## Structure
+Le proxy Vite transmet `/api` à Nginx sur `http://localhost:3000`. Si le port du frontend Docker change, adapter la cible du proxy dans `vite.config.js`.
 
-```text
-frontend/
-├── src/
-│   ├── assets/
-│   ├── components/
-│   │   └── LoginForm.jsx
-│   ├── pages/
-│   │   └── LoginPage.jsx
-│   ├── services/
-│   │   ├── apiConfig.js
-│   │   └── authService.js
-│   ├── App.jsx
-│   ├── App.css
-│   ├── index.css
-│   └── main.jsx
-├── .env.example
-├── Dockerfile
-├── index.html
-├── package.json
-└── package-lock.json
-```
+## Configuration
 
-`LoginForm` gère les champs, la validation et les messages. `LoginPage` compose la page. `authService.js` contient la simulation de connexion.
-
-## Configuration du backend
-
-Le modèle `frontend/.env.example` contient :
+Le fichier `.env.example` contient :
 
 ```dotenv
 VITE_API_BASE_URL=/api
 ```
 
-Pour une configuration locale, utiliser `frontend/.env.local`, exclu de Git. Redémarrer Vite après une modification de ce fichier.
+Les variables `VITE_` sont publiques et ne doivent contenir aucun secret.
 
-`src/services/apiConfig.js` expose `API_BASE_URL`, avec `/api` comme valeur par défaut. Ce point de configuration est préparé pour l’intégration réelle dans WIT-1 ; la simulation actuelle reste indépendante du backend.
+Après modification de `.env.local`, redémarrer Vite. Pour Docker, cette valeur est fournie pendant la compilation par l’argument `VITE_API_BASE_URL`.
 
-Les variables `VITE_` sont destinées au navigateur et doivent contenir uniquement des valeurs publiques.
+## Organisation du code
 
-## Connexion de démonstration
+- `components/LoginForm.jsx` : saisie, validation et soumission.
+- `components/ProtectedRoute.jsx` : vérification de session et redirection selon le rôle.
+- `pages/LoginPage.jsx` : page de connexion et reprise d’une session existante.
+- `pages/AccountPage.jsx` : informations du compte connecté.
+- `services/apiConfig.js` : adresse de l’API.
+- `services/sessionService.js` : appels CSRF, connexion et lecture du compte.
+- `App.jsx` : déclaration des routes.
 
-Utiliser uniquement ces identifiants fictifs :
+Les autorisations des API sont également contrôlées par le backend.
 
-| Champ | Valeur |
-| --- | --- |
-| Email | `demo@witness.test` |
-| Mot de passe | `WitnessDemo123!` |
-
-La simulation affiche une réussite ou une erreur après un court délai. Pendant ce délai, les champs et le bouton sont désactivés.
-
-Les saisies restent dans l’état React du formulaire. Le code ne transmet pas les identifiants et ne les enregistre pas dans un stockage persistant. Le mot de passe est effacé après une réussite simulée.
-
-Cette simulation ne crée aucune session et n’ouvre aucun accès authentifié.
-
-## Vérification et compilation
+## Vérification
 
 Depuis `frontend/` :
 
@@ -91,46 +94,11 @@ La compilation produit les fichiers statiques dans `dist/`.
 
 Vérifications manuelles :
 
-- Champs obligatoires et format de l’email.
-- Erreur avec des identifiants fictifs incorrects.
-- Réussite avec le compte de démonstration.
-- Bouton désactivé pendant la simulation.
-- Absence de requête réseau lors de la soumission.
-- Affichage à une largeur de 320 px, sans défilement horizontal.
-- Navigation avec Tab et soumission avec Entrée.
-- Rechargement direct de `/login`.
+- Connexion avec un compte actif USER et un compte actif ADMIN.
+- Refus des identifiants incorrects et des comptes désactivés.
+- Validation des champs vides et des emails invalides.
+- Conservation de la session après actualisation.
+- Redirection vers la connexion sans session.
+- Redirection vers l’espace correspondant au rôle.
 
-## Utilisation avec Docker
-
-Prérequis : Docker Desktop démarré avec les conteneurs Linux et le fichier `.env` à la racine configuré selon le [guide d’infrastructure](../docs/infrastructure.md).
-
-Depuis la racine du dépôt :
-
-```bash
-docker compose build frontend
-docker compose up -d
-docker compose ps
-```
-
-Adresse par défaut :
-
-```text
-http://localhost:3000/login
-```
-
-Le Dockerfile compile React dans une étape Node, puis copie `dist/` dans l’image Nginx.
-
-Compose démarre aussi les dépendances nécessaires. Nginx doit pouvoir joindre le service `backend:8080`.
-
-La configuration Nginx existante conserve le proxy `/api/`, le contrôle `/nginx-health` et le rechargement des routes React.
-
-Pour définir l’adresse de l’API pendant la compilation Docker :
-
-```bash
-docker compose build --build-arg VITE_API_BASE_URL=/api frontend
-docker compose up -d
-```
-
-Les fichiers `.env` du frontend sont exclus du contexte Docker. L’argument de compilation fournit donc cette configuration à l’image.
-
-Un changement d’adresse de l’API nécessite une nouvelle compilation du frontend.
+Un compte actif doit exister dans la base locale pour tester la connexion dans le navigateur. Les comptes des tests automatisés du backend sont créés dans une base PostgreSQL temporaire distincte.
