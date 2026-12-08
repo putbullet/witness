@@ -1,54 +1,54 @@
 # Witness — Frontend
 
-Application React en JavaScript avec Vite. La connexion utilise le backend Spring Boot et les comptes PostgreSQL.
+React application written in JavaScript with Vite. Sign-in uses the Spring Boot backend and PostgreSQL accounts.
 
-## Connexion — US01
+## Sign-in — US01
 
-- `/login` affiche le formulaire de connexion.
-- `/espace` affiche les informations du compte USER connecté.
-- `/admin` affiche les informations du compte ADMIN connecté.
-- Une session absente redirige vers `/login`.
-- Un rôle différent redirige vers l’espace correspondant au compte.
+- `/login` displays the sign-in form.
+- `/espace` displays the signed-in USER account details.
+- `/admin` displays the signed-in ADMIN account details.
+- Requests without a session are redirected to `/login`.
+- Accounts with a different role are redirected to the route for their role.
 
-Le formulaire vérifie les champs obligatoires et le format de l’email. Pendant la connexion, les champs et le bouton sont désactivés.
+The form checks required fields and email format. The fields and button are disabled while signing in.
 
-Les identifiants incorrects, les comptes inconnus et les comptes désactivés produisent le même message : « Adresse email ou mot de passe incorrect. »
+Incorrect credentials, unknown accounts, and disabled accounts all show the same message: “Incorrect email address or password.”
 
-La session est gérée par Spring Security avec un cookie HttpOnly et SameSite=Lax. Les identifiants ne sont pas enregistrés dans localStorage ou sessionStorage.
+Spring Security manages the session with an HttpOnly, SameSite=Lax cookie. Credentials are not stored in localStorage or sessionStorage.
 
-La déconnexion relève de US02.
+Logout is covered by US02.
 
-## Création d’un compte — US04
+## Account creation — US04
 
-Depuis son espace, un administrateur peut créer un compte USER actif en indiquant l’adresse email, le prénom, le nom et un mot de passe initial d’au moins 8 caractères. L’adresse email est normalisée et doit être unique, sans tenir compte de la casse.
+From the admin dashboard, an administrator can create an active USER account by entering an email address, first name, last name, and initial password of at least 8 characters. Email addresses are normalized and must be unique regardless of case.
 
-Le formulaire signale les champs manquants et invalides. Le backend vérifie également les données et refuse les emails déjà utilisés. En cas de succès, le formulaire confirme la création et efface les champs saisis.
+The form reports missing and invalid fields. The backend also validates the data and rejects email addresses that are already in use. On success, the form confirms account creation and clears the submitted fields.
 
-Seul un ADMIN authentifié peut appeler `POST /api/admin/users`. La requête utilise JSON et le jeton CSRF de la session. Le rôle et l’état actif sont fixés par le backend ; le mot de passe est haché et n’est pas renvoyé dans la réponse.
+Only an authenticated ADMIN can call `POST /api/admin/users`. The request uses JSON and the session's CSRF token. The backend sets the role and active state; it hashes the password and never returns it in the response.
 
-## Démarrage avec Docker
+## Run with Docker
 
-Prérequis : Docker Desktop démarré et fichier `.env` à la racine configuré selon le [guide d’infrastructure](../docs/infrastructure.md).
+Prerequisites: Docker Desktop must be running, and the root `.env` file must be configured according to the [infrastructure guide](../docs/infrastructure.md).
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```bash
 docker compose up -d --build --wait
 ```
 
-Adresse par défaut :
+Default URL:
 
 ```text
 http://localhost:3000/login
 ```
 
-Le Dockerfile compile React avec Node.js, puis Nginx sert les fichiers produits. Nginx transmet les requêtes `/api/` au backend et permet le rechargement direct des routes React.
+The Dockerfile builds React with Node.js, then Nginx serves the generated files. Nginx forwards `/api/` requests to the backend and supports direct navigation to React routes.
 
-## Développement avec Vite
+## Develop with Vite
 
-Prérequis : Node.js 24, npm et les services Docker démarrés.
+Prerequisites: Node.js 24, npm, and the Docker services must be running.
 
-Depuis la racine du dépôt :
+From the repository root:
 
 ```bash
 cd frontend
@@ -57,42 +57,42 @@ cp -n .env.example .env.local
 npm run dev
 ```
 
-Ouvrir l’adresse indiquée par Vite, généralement :
+Open the URL printed by Vite, usually:
 
 ```text
 http://localhost:5173/login
 ```
 
-Le proxy Vite transmet `/api` à Nginx sur `http://localhost:3000`. Si le port du frontend Docker change, adapter la cible du proxy dans `vite.config.js`.
+The Vite proxy forwards `/api` to Nginx at `http://localhost:3000`. If the Docker frontend port changes, update the proxy target in `vite.config.js`.
 
 ## Configuration
 
-Le fichier `.env.example` contient :
+The `.env.example` file contains:
 
 ```dotenv
 VITE_API_BASE_URL=/api
 ```
 
-Les variables `VITE_` sont publiques et ne doivent contenir aucun secret.
+`VITE_` variables are public and must not contain secrets.
 
-Après modification de `.env.local`, redémarrer Vite. Pour Docker, cette valeur est fournie pendant la compilation par l’argument `VITE_API_BASE_URL`.
+After changing `.env.local`, restart Vite. For Docker, this value is provided at build time through the `VITE_API_BASE_URL` build argument.
 
-## Organisation du code
+## Code structure
 
-- `components/LoginForm.jsx` : saisie, validation et soumission.
-- `components/CreateUserForm.jsx` : création ADMIN d’un compte USER.
-- `components/ProtectedRoute.jsx` : vérification de session et redirection selon le rôle.
-- `pages/LoginPage.jsx` : page de connexion et reprise d’une session existante.
-- `pages/AccountPage.jsx` : informations du compte connecté.
-- `services/apiConfig.js` : adresse de l’API.
-- `services/sessionService.js` : appels CSRF, connexion et lecture du compte.
-- `App.jsx` : déclaration des routes.
+- `components/LoginForm.jsx`: credential entry, validation, and submission.
+- `components/CreateUserForm.jsx`: ADMIN creation of USER accounts.
+- `components/ProtectedRoute.jsx`: session verification and role-based redirects.
+- `pages/LoginPage.jsx`: sign-in page and restoration of an existing session.
+- `pages/AccountPage.jsx`: details for the signed-in account.
+- `services/apiConfig.js`: API base URL.
+- `services/sessionService.js`: CSRF, sign-in, and account lookup requests.
+- `App.jsx`: route definitions.
 
-Les autorisations des API sont également contrôlées par le backend.
+The backend also enforces API permissions.
 
-## Vérification
+## Verification
 
-Depuis `frontend/` :
+From `frontend/`:
 
 ```bash
 npm test
@@ -100,17 +100,17 @@ npm run lint
 npm run build
 ```
 
-La compilation produit les fichiers statiques dans `dist/`.
+The build writes static files to `dist/`.
 
-Vérifications manuelles :
+Manual checks:
 
-- Connexion avec un compte actif USER et un compte actif ADMIN.
-- Création d’un compte USER depuis une session ADMIN.
-- Refus d’un email déjà utilisé et des champs invalides.
-- Refus des identifiants incorrects et des comptes désactivés.
-- Validation des champs vides et des emails invalides.
-- Conservation de la session après actualisation.
-- Redirection vers la connexion sans session.
-- Redirection vers l’espace correspondant au rôle.
+- Sign in with active USER and ADMIN accounts.
+- Create a USER account from an ADMIN session.
+- Reject an email address that is already in use and invalid form fields.
+- Reject incorrect credentials and disabled accounts.
+- Validate empty fields and invalid email addresses.
+- Keep the session after refreshing the page.
+- Redirect to sign-in when no session exists.
+- Redirect to the correct dashboard for each role.
 
-Un compte actif doit exister dans la base locale pour tester la connexion dans le navigateur. Les comptes des tests automatisés du backend sont créés dans une base PostgreSQL temporaire distincte.
+An active account must exist in the local database to test sign-in in a browser. Backend automated tests create accounts in a separate temporary PostgreSQL database.

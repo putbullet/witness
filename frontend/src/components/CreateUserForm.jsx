@@ -38,23 +38,23 @@ export default function CreateUserForm() {
     const email = form.email.trim();
 
     if (!email) {
-      nextErrors.email = 'Veuillez saisir une adresse email.';
+      nextErrors.email = 'Please enter your email address.';
     } else if (!emailPattern.test(email)) {
-      nextErrors.email = 'Veuillez saisir une adresse email valide.';
+      nextErrors.email = 'Please enter a valid email address.';
     }
 
     if (!form.firstName.trim()) {
-      nextErrors.firstName = 'Veuillez saisir le prénom.';
+      nextErrors.firstName = 'Please enter the first name.';
     }
 
     if (!form.lastName.trim()) {
-      nextErrors.lastName = 'Veuillez saisir le nom.';
+      nextErrors.lastName = 'Please enter the last name.';
     }
 
     if (!form.password) {
-      nextErrors.password = 'Veuillez saisir un mot de passe.';
+      nextErrors.password = 'Please enter a password.';
     } else if (form.password.length < 8) {
-      nextErrors.password = 'Le mot de passe doit contenir au moins 8 caractères.';
+      nextErrors.password = 'Password must be at least 8 characters long.';
     }
 
     setErrors(nextErrors);
@@ -85,7 +85,7 @@ export default function CreateUserForm() {
       setErrors({});
       setFeedback({
         type: 'success',
-        message: `Le compte de ${account.firstName} ${account.lastName} a été créé.`,
+        message: `The account for ${account.firstName} ${account.lastName} was created.`,
       });
     } catch (error) {
       const serverErrors = error?.fieldErrors ?? {};
@@ -101,7 +101,7 @@ export default function CreateUserForm() {
         message:
           error instanceof Error
             ? error.message
-            : 'Le compte n’a pas pu être créé. Réessayez.',
+            : 'Unable to create the account. Please try again.',
       });
     } finally {
       setIsSubmitting(false);
@@ -110,12 +110,12 @@ export default function CreateUserForm() {
 
   return (
     <section className="user-creation" aria-labelledby="create-user-title">
-      <h2 id="create-user-title">Créer un compte utilisateur</h2>
-      <p>Le nouveau compte sera actif avec le rôle Utilisateur.</p>
+      <h2 id="create-user-title">Create a user account</h2>
+      <p>The new account will be active with the User role.</p>
 
       <form className="login-form" onSubmit={handleSubmit} noValidate>
         <div className="form-field">
-          <label htmlFor="new-user-email">Adresse email</label>
+          <label htmlFor="new-user-email">Email address</label>
           <input
             ref={emailRef}
             id="new-user-email"
@@ -140,7 +140,7 @@ export default function CreateUserForm() {
         </div>
 
         <div className="form-field">
-          <label htmlFor="new-user-first-name">Prénom</label>
+          <label htmlFor="new-user-first-name">First name</label>
           <input
             ref={firstNameRef}
             id="new-user-first-name"
@@ -169,7 +169,7 @@ export default function CreateUserForm() {
         </div>
 
         <div className="form-field">
-          <label htmlFor="new-user-last-name">Nom</label>
+          <label htmlFor="new-user-last-name">Last name</label>
           <input
             ref={lastNameRef}
             id="new-user-last-name"
@@ -198,7 +198,7 @@ export default function CreateUserForm() {
         </div>
 
         <div className="form-field">
-          <label htmlFor="new-user-password">Mot de passe initial</label>
+          <label htmlFor="new-user-password">Initial password</label>
           <input
             ref={passwordRef}
             id="new-user-password"
@@ -233,7 +233,7 @@ export default function CreateUserForm() {
           disabled={isSubmitting}
           aria-busy={isSubmitting}
         >
-          {isSubmitting ? 'Création en cours…' : 'Créer le compte'}
+          {isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
 
         <p

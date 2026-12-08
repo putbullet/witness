@@ -24,13 +24,13 @@ export default function LoginForm() {
     const normalizedEmail = email.trim();
 
     if (!normalizedEmail) {
-      nextErrors.email = 'Veuillez saisir votre adresse email.';
+      nextErrors.email = 'Please enter your email address.';
     } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(normalizedEmail)) {
-      nextErrors.email = 'Veuillez saisir une adresse email valide.';
+      nextErrors.email = 'Please enter a valid email address.';
     }
 
     if (!password) {
-      nextErrors.password = 'Veuillez saisir votre mot de passe.';
+      nextErrors.password = 'Please enter your password.';
     }
 
     setErrors(nextErrors);
@@ -62,7 +62,7 @@ export default function LoginForm() {
       setFeedback(
         error instanceof Error
           ? error.message
-          : 'La connexion a échoué. Veuillez réessayer.',
+          : 'Sign-in failed. Please try again.',
       );
     } finally {
       setIsSubmitting(false);
@@ -72,7 +72,7 @@ export default function LoginForm() {
   return (
     <form className="login-form" onSubmit={handleSubmit} noValidate>
       <div className="form-field">
-        <label htmlFor="email">Adresse email</label>
+        <label htmlFor="email">Email address</label>
 
         <input
           ref={emailRef}
@@ -101,7 +101,7 @@ export default function LoginForm() {
       </div>
 
       <div className="form-field">
-        <label htmlFor="password">Mot de passe</label>
+        <label htmlFor="password">Password</label>
 
         <input
           ref={passwordRef}
@@ -135,7 +135,7 @@ export default function LoginForm() {
         disabled={isSubmitting}
         aria-busy={isSubmitting}
       >
-        {isSubmitting ? 'Connexion en cours…' : 'Se connecter'}
+        {isSubmitting ? 'Signing in…' : 'Sign in'}
       </button>
 
       <p

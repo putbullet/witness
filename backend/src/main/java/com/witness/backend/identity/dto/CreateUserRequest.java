@@ -11,24 +11,24 @@ import java.util.Locale;
  */
 public record CreateUserRequest(
 
-        @NotBlank(message = "L’adresse email est obligatoire.")
-        @Email(message = "L’adresse email est invalide.")
-        @Size(max = 254, message = "L’adresse email est trop longue.")
+        @NotBlank(message = "Please enter your email address.")
+        @Email(message = "Please enter a valid email address.")
+        @Size(max = 254, message = "Email address must be at most 254 characters.")
         String email,
 
-        @NotBlank(message = "Le prénom est obligatoire.")
-        @Size(max = 100, message = "Le prénom est trop long.")
+        @NotBlank(message = "Please enter the first name.")
+        @Size(max = 100, message = "First name must be at most 100 characters.")
         String firstName,
 
-        @NotBlank(message = "Le nom est obligatoire.")
-        @Size(max = 100, message = "Le nom est trop long.")
+        @NotBlank(message = "Please enter the last name.")
+        @Size(max = 100, message = "Last name must be at most 100 characters.")
         String lastName,
 
-        @NotBlank(message = "Le mot de passe est obligatoire.")
+        @NotBlank(message = "Please enter a password.")
         @Size(
                 min = 8,
                 max = 72,
-                message = "Le mot de passe doit contenir entre 8 et 72 caractères."
+                message = "Password must be between 8 and 72 characters."
         )
         @JsonProperty(
                 value = "password",

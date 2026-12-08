@@ -21,22 +21,22 @@ function fillCreateUserForm({
   lastName = 'User',
   password = 'NewUserPass123!',
 } = {}) {
-  fireEvent.change(screen.getByLabelText(/adresse email/i), {
+  fireEvent.change(screen.getByLabelText(/email address/i), {
     target: { value: email },
   });
-  fireEvent.change(screen.getByLabelText('Prénom'), {
+  fireEvent.change(screen.getByLabelText('First name'), {
     target: { value: firstName },
   });
-  fireEvent.change(screen.getByLabelText('Nom'), {
+  fireEvent.change(screen.getByLabelText('Last name'), {
     target: { value: lastName },
   });
-  fireEvent.change(screen.getByLabelText(/mot de passe initial/i), {
+  fireEvent.change(screen.getByLabelText(/initial password/i), {
     target: { value: password },
   });
 }
 
 function submitForm() {
-  fireEvent.click(screen.getByRole('button', { name: /créer le compte/i }));
+  fireEvent.click(screen.getByRole('button', { name: /create account/i }));
 }
 
 describe('CreateUserForm', () => {
@@ -49,13 +49,13 @@ describe('CreateUserForm', () => {
     submitForm();
 
     expect(
-      screen.getByText('Veuillez saisir une adresse email.'),
+      screen.getByText('Please enter your email address.'),
     ).toBeInTheDocument();
-    expect(screen.getByText('Veuillez saisir le prénom.'))
+    expect(screen.getByText('Please enter the first name.'))
       .toBeInTheDocument();
-    expect(screen.getByText('Veuillez saisir le nom.'))
+    expect(screen.getByText('Please enter the last name.'))
       .toBeInTheDocument();
-    expect(screen.getByText('Veuillez saisir un mot de passe.'))
+    expect(screen.getByText('Please enter a password.'))
       .toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
   });
@@ -66,10 +66,10 @@ describe('CreateUserForm', () => {
     submitForm();
 
     expect(
-      screen.getByText('Veuillez saisir une adresse email valide.'),
+      screen.getByText('Please enter a valid email address.'),
     ).toBeInTheDocument();
     expect(
-      screen.getByText('Le mot de passe doit contenir au moins 8 caractères.'),
+      screen.getByText('Password must be at least 8 characters long.'),
     ).toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
   });
@@ -84,7 +84,7 @@ describe('CreateUserForm', () => {
     });
     submitForm();
 
-    expect(await screen.findByText('Le compte de New User a été créé.'))
+    expect(await screen.findByText('The account for New User was created.'))
       .toBeInTheDocument();
     expect(createUser).toHaveBeenCalledExactlyOnceWith({
       email: 'new.user@witness.test',
@@ -92,23 +92,23 @@ describe('CreateUserForm', () => {
       lastName: 'User',
       password: 'NewUserPass123!',
     });
-    expect(screen.getByLabelText(/mot de passe initial/i)).toHaveValue('');
+    expect(screen.getByLabelText(/initial password/i)).toHaveValue('');
   });
 
   it('shows the duplicate email response without clearing the form', async () => {
     createUser.mockRejectedValue(
-      new Error('Cette adresse email est déjà utilisée.'),
+      new Error('This email address is already in use.'),
     );
     render(<CreateUserForm />);
     fillCreateUserForm();
     submitForm();
 
     expect(
-      await screen.findByText('Cette adresse email est déjà utilisée.'),
+      await screen.findByText('This email address is already in use.'),
     ).toBeInTheDocument();
-    expect(screen.getByLabelText(/adresse email/i))
+    expect(screen.getByLabelText(/email address/i))
       .toHaveValue('new.user@witness.test');
-    expect(screen.getByRole('button', { name: /créer le compte/i }))
+    expect(screen.getByRole('button', { name: /create account/i }))
       .toBeEnabled();
   });
 });

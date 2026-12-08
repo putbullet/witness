@@ -38,7 +38,8 @@ public class DatabaseUserDetailsService implements UserDetailsService {
 
         User account = userRepository.findByEmailIgnoreCase(email)
                 .orElseThrow(() ->
-                        new UsernameNotFoundException("Identifiants incorrects."));
+                        new UsernameNotFoundException(
+                                "Incorrect email address or password."));
 
         return new AuthenticatedUser(
                 account.getId(),

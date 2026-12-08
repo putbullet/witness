@@ -12,51 +12,74 @@ export default function ProtectedRoute({ allowedRole }) {
   });
 
   useEffect(() => {
-    const controller = new AbortController();
+    let controller;
 
-    getCurrentUser({ signal: controller.signal })
-      .then((account) => {
-        if (controller.signal.aborted) return;
-
-        if (!account) {
-          navigate('/login', { replace: true });
-          return;
-        }
-
-        if (allowedRole && account.role !== allowedRole) {
-          const destination =
-            account.role === 'ADMIN' ? '/admin' : '/espace';
-
-          navigate(destination, { replace: true });
-          return;
-        }
-
-        setSession({
-          status: 'ready',
-          account,
-          error: '',
-        });
-      })
-      .catch((error) => {
-        if (controller.signal.aborted) return;
-
-        setSession({
-          status: 'error',
-          account: null,
-          error:
-            error instanceof Error
-              ? error.message
-              : 'Impossible de vérifier votre session.',
-        });
+    function verifySession() {
+      controller?.abort();
+      const requestController = new AbortController();
+      controller = requestController;
+      setSession({
+        status: 'loading',
+        account: null,
+        error: '',
       });
 
-    return () => controller.abort();
+      getCurrentUser({ signal: requestController.signal })
+        .then((account) => {
+          if (requestController.signal.aborted) return;
+
+          if (!account) {
+            navigate('/login', { replace: true });
+            return;
+          }
+
+          if (allowedRole && account.role !== allowedRole) {
+            const destination =
+              account.role === 'ADMIN' ? '/admin' : '/espace';
+
+            navigate(destination, { replace: true });
+            return;
+          }
+
+          setSession({
+            status: 'ready',
+            account,
+            error: '',
+          });
+        })
+        .catch((error) => {
+          if (requestController.signal.aborted) return;
+
+          setSession({
+            status: 'error',
+            account: null,
+            error:
+              error instanceof Error
+                ? error.message
+                : 'Unable to verify your session.',
+          });
+        });
+    }
+
+    function handlePageShow(event) {
+      if (event.persisted) {
+        verifySession();
+      }
+    }
+
+    verifySession();
+    window.addEventListener('pageshow', handlePageShow);
+
+    return () => {
+      controller?.abort();
+      window.removeEventListener('pageshow', handlePageShow);
+    };
   }, [allowedRole, navigate]);
 
   if (session.status === 'error') {
     return (
       <main className="account-page" aria-labelledby="session-title">
-        <h1 id="session-title">Vérification impossible</h1>
+        <h1 id="session-title">Unable to verify session</h1>
 
         <p
           className="login-feedback login-feedback--error"
@@ -70,7 +93,7 @@ export default function ProtectedRoute({ allowedRole }) {
           className="login-submit"
           onClick={() => window.location.reload()}
         >
-          Réessayer
+          Try again
         </button>
       </main>
     );
@@ -84,8 +107,8 @@ export default function ProtectedRoute({ allowedRole }) {
   if (!canRender) {
     return (
       <main className="account-page" aria-labelledby="session-title">
-        <h1 id="session-title">Votre espace</h1>
-        <p role="status">Vérification de votre session…</p>
+        <h1 id="session-title">Your dashboard</h1>
+        <p role="status">Checking your session…</p>
       </main>
     );
   }

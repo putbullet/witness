@@ -21,7 +21,7 @@ import org.springframework.validation.FieldError;
 public class UserCreationExceptionHandler {
 
     private static final String DUPLICATE_EMAIL_MESSAGE =
-            "Cette adresse email est déjà utilisée.";
+            "This email address is already in use.";
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
     public ResponseEntity<UserCreationErrorResponse> validationFailed(
@@ -32,20 +32,20 @@ public class UserCreationExceptionHandler {
                 .collect(Collectors.toMap(
                         FieldError::getField,
                         error -> error.getDefaultMessage() == null
-                                ? "Valeur invalide."
+                                ? "Invalid value."
                                 : error.getDefaultMessage(),
                         (first, ignored) -> first,
                         LinkedHashMap::new
                 ));
 
         return ResponseEntity.badRequest().body(new UserCreationErrorResponse(
-                "Vérifiez les informations saisies.", fieldErrors));
+                "Please check the submitted information.", fieldErrors));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     public ResponseEntity<UserCreationErrorResponse> requestBodyUnreadable() {
         return ResponseEntity.badRequest().body(new UserCreationErrorResponse(
-                "Le format des informations est invalide.", Map.of()));
+                "The request body is invalid.", Map.of()));
     }
 
     @ExceptionHandler(UserAlreadyExistsException.class)
