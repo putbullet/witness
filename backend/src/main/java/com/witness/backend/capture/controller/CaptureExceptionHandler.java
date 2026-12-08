@@ -3,6 +3,7 @@ package com.witness.backend.capture.controller;
 import com.witness.backend.capture.dto.CaptureErrorResponse;
 import com.witness.backend.capture.service.CaptureImportException;
 import com.witness.backend.capture.service.CaptureImportException.Code;
+import com.witness.backend.capture.service.CapturePreviewException;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
@@ -21,6 +22,17 @@ public class CaptureExceptionHandler {
     @ExceptionHandler(CaptureImportException.class)
     public ResponseEntity<CaptureErrorResponse> captureFailure(CaptureImportException exception) {
         return response(exception.getCode());
+    }
+
+    @ExceptionHandler(CapturePreviewException.class)
+    public ResponseEntity<CaptureErrorResponse> previewFailure(CapturePreviewException exception) {
+        boolean notReady = exception.getCode() == CapturePreviewException.Code.CAPTURE_NOT_READY;
+        HttpStatus status = notReady ? HttpStatus.CONFLICT : HttpStatus.SERVICE_UNAVAILABLE;
+        String message = notReady
+                ? "This capture is not available for preview."
+                : "A preview cannot be generated for this capture right now.";
+        return ResponseEntity.status(status).body(
+                new CaptureErrorResponse(exception.getCode().name(), message));
     }
 
     @ExceptionHandler(MaxUploadSizeExceededException.class)

@@ -24,6 +24,8 @@ const CAPTURE_ERROR_MESSAGES = {
   AUTHENTICATION_REQUIRED:
     'Your session has expired. Sign in again to continue.',
   ACCESS_DENIED: 'This capture request was denied. Refresh and try again.',
+  CAPTURE_NOT_READY: 'This capture is not available for preview.',
+  PREVIEW_UNAVAILABLE: 'A preview cannot be generated for this capture right now.',
 };
 
 function configuredMaxFileSize() {
@@ -115,6 +117,10 @@ function errorMessageForStatus(status) {
       return 'This capture request was denied. Refresh the page and try again.';
     case 404:
       return 'This capture is no longer available.';
+    case 409:
+      return CAPTURE_ERROR_MESSAGES.CAPTURE_NOT_READY;
+    case 503:
+      return CAPTURE_ERROR_MESSAGES.PREVIEW_UNAVAILABLE;
     case 413:
       return `The file or upload request is too large. The maximum file size is ${formatFileSize(MAX_CAPTURE_FILE_SIZE_BYTES)}.`;
     case 500:
@@ -187,4 +193,63 @@ export async function getCapture(captureId) {
     await throwResponseError(response);
   }
   return readCaptureResponse(response);
+}
+
+function isCapturePreview(value) {
+  const { summary } = value || {};
+  const isNullableNumber = (number) => number === null || Number.isFinite(number);
+  const packetLength = summary?.packetLength;
+
+  return Boolean(
+    value &&
+      summary &&
+      Number.isSafeInteger(summary.totalObservations) &&
+      summary.totalObservations >= 0 &&
+      Number.isSafeInteger(summary.totalColumns) &&
+      summary.totalColumns > 0 &&
+      Number.isSafeInteger(summary.missingValues) &&
+      summary.missingValues >= 0 &&
+      Number.isSafeInteger(summary.totalCapturedBytes) &&
+      summary.totalCapturedBytes >= 0 &&
+      summary.protocolDistribution &&
+      typeof summary.protocolDistribution === 'object' &&
+      !Array.isArray(summary.protocolDistribution) &&
+      Object.values(summary.protocolDistribution)
+        .every((count) => Number.isSafeInteger(count) && count >= 0) &&
+      packetLength &&
+      isNullableNumber(packetLength.minimum) &&
+      isNullableNumber(packetLength.maximum) &&
+      isNullableNumber(packetLength.mean) &&
+      isNullableNumber(packetLength.standardDeviation) &&
+      Array.isArray(value.columns) &&
+      value.columns.length === summary.totalColumns &&
+      value.columns.every((column) => typeof column === 'string') &&
+      Array.isArray(value.rows) &&
+      value.rows.length <= 50 &&
+      value.rows.every((row) =>
+        row &&
+        Number.isSafeInteger(row.packetNumber) &&
+        Number.isSafeInteger(row.length) &&
+        ['timestamp', 'sourceIp', 'destinationIp', 'protocol']
+          .every((field) => row[field] === null || typeof row[field] === 'string')),
+  );
+}
+
+export async function getCapturePreview(captureId, { signal } = {}) {
+  const response = await apiRequest(
+    `/captures/${encodeURIComponent(captureId)}/preview`,
+    { signal },
+  );
+  if (response.status !== 200) {
+    await throwResponseError(response);
+  }
+
+  const preview = await readJson(response);
+  if (!isCapturePreview(preview)) {
+    throw new CaptureApiError(
+      response.status,
+      'The server returned unexpected preview information.',
+    );
+  }
+  return preview;
 }

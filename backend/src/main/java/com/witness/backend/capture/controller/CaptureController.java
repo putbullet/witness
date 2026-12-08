@@ -1,6 +1,7 @@
 package com.witness.backend.capture.controller;
 
 import com.witness.backend.capture.dto.CaptureResponse;
+import com.witness.backend.capture.dto.CapturePreviewResponse;
 import com.witness.backend.capture.service.CaptureService;
 import com.witness.backend.identity.AuthenticatedUser;
 import java.net.URI;
@@ -9,6 +10,7 @@ import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.CacheControl;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -53,5 +55,15 @@ public class CaptureController {
             @AuthenticationPrincipal AuthenticatedUser user,
             @PathVariable UUID id) {
         return ResponseEntity.ok(captureService.getCapture(user, id));
+    }
+
+    /** Returns a bounded packet preview and statistics for a validated owned capture. */
+    @GetMapping("/{id}/preview")
+    public ResponseEntity<CapturePreviewResponse> getPreview(
+            @AuthenticationPrincipal AuthenticatedUser user,
+            @PathVariable UUID id) {
+        return ResponseEntity.ok()
+                .cacheControl(CacheControl.noStore())
+                .body(captureService.getPreview(user, id));
     }
 }

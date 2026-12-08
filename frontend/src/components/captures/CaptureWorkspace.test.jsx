@@ -5,6 +5,7 @@ import CaptureWorkspace from './CaptureWorkspace.jsx';
 import {
   CaptureApiError,
   getCapture,
+  getCapturePreview,
   listCaptures,
   uploadCapture,
 } from '../../services/captureService.js';
@@ -14,6 +15,7 @@ vi.mock('../../services/captureService.js', async (importOriginal) => {
   return {
     ...actual,
     getCapture: vi.fn(),
+    getCapturePreview: vi.fn(),
     listCaptures: vi.fn(),
     uploadCapture: vi.fn(),
   };
@@ -27,6 +29,30 @@ const capture = {
   sha256: 'a'.repeat(64),
   status: 'PENDING_VALIDATION',
   createdAt: '2026-12-08T12:00:00Z',
+};
+const preview = {
+  summary: {
+    totalObservations: 2,
+    totalColumns: 6,
+    missingValues: 1,
+    totalCapturedBytes: 86,
+    protocolDistribution: { UDP: 2 },
+    packetLength: {
+      minimum: 42,
+      maximum: 44,
+      mean: 43,
+      standardDeviation: 1,
+    },
+  },
+  columns: ['Packet', 'Timestamp (UTC)', 'Source IP', 'Destination IP', 'Protocol', 'Length'],
+  rows: [{
+    packetNumber: 1,
+    timestamp: '2026-12-08T12:00:00Z',
+    sourceIp: '192.0.2.1',
+    destinationIp: '198.51.100.2',
+    protocol: 'UDP',
+    length: 42,
+  }],
 };
 
 function renderWorkspace() {
@@ -44,6 +70,7 @@ describe('CaptureWorkspace', () => {
   beforeEach(() => {
     vi.resetAllMocks();
     listCaptures.mockResolvedValue([]);
+    getCapturePreview.mockResolvedValue(preview);
   });
 
   it('shows a loading state before the initial list response', async () => {
@@ -95,6 +122,93 @@ describe('CaptureWorkspace', () => {
     expect(getCapture).toHaveBeenCalledWith(capture.id);
     expect(screen.getByRole('button', { name: 'Hide metadata' }))
       .toHaveAttribute('aria-expanded', 'true');
+  });
+
+  it('renders full-capture statistics and the packet table for an available capture', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview dataset' }));
+
+    expect(await screen.findByText('Packet dataset preview')).toBeInTheDocument();
+    expect(screen.getByText('Observations (packets)').parentElement)
+      .toHaveTextContent('2');
+    expect(screen.getByText('43')).toBeInTheDocument();
+    expect(screen.getByText('192.0.2.1')).toBeInTheDocument();
+    expect(screen.getByRole('table')).toHaveAccessibleName('First 1 packets');
+    expect(getCapturePreview).toHaveBeenCalledWith(capture.id);
+  });
+
+  it('shows a loading state while the packet preview is being generated', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    let finishPreview;
+    getCapturePreview.mockReturnValue(new Promise((resolve) => {
+      finishPreview = resolve;
+    }));
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview dataset' }));
+
+    expect(screen.getByRole('button', { name: 'Loading preview…' })).toBeDisabled();
+    finishPreview(preview);
+    expect(await screen.findByText('Packet dataset preview')).toBeInTheDocument();
+  });
+
+  it('shows an empty preview state and null numeric statistics', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    getCapturePreview.mockResolvedValue({
+      summary: {
+        totalObservations: 0,
+        totalColumns: 6,
+        missingValues: 0,
+        totalCapturedBytes: 0,
+        protocolDistribution: {},
+        packetLength: {
+          minimum: null,
+          maximum: null,
+          mean: null,
+          standardDeviation: null,
+        },
+      },
+      columns: preview.columns,
+      rows: [],
+    });
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview dataset' }));
+
+    expect(await screen.findByText('No numeric packet lengths are available.'))
+      .toBeInTheDocument();
+    expect(screen.getByText('No packets are available to preview.'))
+      .toBeInTheDocument();
+  });
+
+  it('shows a safe preview error and leaves metadata available', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    getCapturePreview.mockRejectedValue(new Error('Preview service unavailable.'));
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview dataset' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'Preview service unavailable.',
+    );
+    expect(screen.getByRole('button', { name: 'Show metadata' })).toBeInTheDocument();
+  });
+
+  it('shows access denied for a preview without redirecting the signed-in user', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    getCapturePreview.mockRejectedValue(
+      new CaptureApiError(403, 'This capture request was denied. Refresh and try again.'),
+    );
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview dataset' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'This capture request was denied. Refresh and try again.',
+    );
+    expect(screen.queryByRole('heading', { name: 'Sign in' })).not.toBeInTheDocument();
   });
 
   it('keeps the latest metadata selection when detail responses arrive out of order', async () => {

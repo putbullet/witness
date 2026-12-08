@@ -1,17 +1,23 @@
 package com.witness.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.multipart;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.witness.backend.capture.dto.CapturePreviewResponse;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
 import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
+import com.witness.backend.capture.service.CapturePreviewClient;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
@@ -19,6 +25,8 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
+import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -29,10 +37,12 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockMultipartFile;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import org.testcontainers.junit.jupiter.Container;
@@ -91,6 +101,12 @@ class CaptureApiIntegrationTests {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @MockitoBean
+    private CapturePreviewClient capturePreviewClient;
 
     @BeforeEach
     void createAccounts() {
@@ -237,6 +253,70 @@ class CaptureApiIntegrationTests {
         mockMvc.perform(get("/api/captures/{id}", otherCaptureId).session(ownerSession))
                 .andExpect(status().isNotFound())
                 .andExpect(jsonPath("$.code").value("CAPTURE_NOT_FOUND"));
+    }
+
+    @Test
+    void previewsOnlyAvailableCapturesOwnedByTheAuthenticatedUser() throws Exception {
+        MockHttpSession ownerSession = loginAs(OWNER_EMAIL);
+        MockHttpSession otherSession = loginAs(OTHER_EMAIL);
+        Capture availableCapture = createCapture(OWNER_EMAIL, CaptureStatus.AVAILABLE);
+        Capture otherCapture = createCapture(OTHER_EMAIL, CaptureStatus.AVAILABLE);
+        Capture pendingCapture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+
+        CapturePreviewResponse preview = new CapturePreviewResponse(
+                new CapturePreviewResponse.Summary(
+                        2,
+                        6,
+                        0,
+                        86,
+                        Map.of("UDP", 2L),
+                        new CapturePreviewResponse.NumericStatistics(42L, 44L, 43.0, 1.0)),
+                List.of("Packet", "Timestamp (UTC)", "Source IP", "Destination IP", "Protocol", "Length"),
+                List.of(new CapturePreviewResponse.PacketRow(
+                        1, "2026-12-08T12:00:00Z", "192.0.2.1", "198.51.100.2", "UDP", 42)));
+        when(capturePreviewClient.preview(any())).thenReturn(preview);
+
+        mockMvc.perform(get("/api/captures/{id}/preview", availableCapture.getId()).session(ownerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.summary.totalObservations").value(2))
+                .andExpect(jsonPath("$.summary.totalColumns").value(6))
+                .andExpect(jsonPath("$.summary.missingValues").value(0))
+                .andExpect(jsonPath("$.summary.packetLength.mean").value(43.0))
+                .andExpect(jsonPath("$.columns[0]").value("Packet"))
+                .andExpect(jsonPath("$.rows[0].sourceIp").value("192.0.2.1"))
+                .andExpect(header().string("Cache-Control", "no-store"));
+
+        mockMvc.perform(get("/api/captures/{id}/preview", otherCapture.getId()).session(ownerSession))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CAPTURE_NOT_FOUND"));
+        mockMvc.perform(get("/api/captures/{id}/preview", pendingCapture.getId()).session(ownerSession))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("CAPTURE_NOT_READY"));
+        mockMvc.perform(get("/api/captures/{id}/preview", availableCapture.getId()).session(otherSession))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/captures/{id}/preview", UUID.randomUUID()).session(ownerSession))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CAPTURE_NOT_FOUND"));
+        mockMvc.perform(get("/api/captures/{id}/preview", availableCapture.getId()))
+                .andExpect(status().isUnauthorized());
+        verify(capturePreviewClient).preview(any());
+    }
+
+    private Capture createCapture(String ownerEmail, CaptureStatus status) {
+        UUID ownerId = userRepository.findByEmailIgnoreCase(ownerEmail).orElseThrow().getId();
+        Capture capture = captureRepository.saveAndFlush(new Capture(
+                ownerId,
+                "sample.pcap",
+                CaptureFormat.PCAP,
+                UUID.randomUUID() + ".pcap",
+                86,
+                "a".repeat(64)));
+        if (status == CaptureStatus.AVAILABLE) {
+            jdbcTemplate.update(
+                    "UPDATE captures SET status = 'AVAILABLE' WHERE id = ?",
+                    capture.getId());
+        }
+        return capture;
     }
 
     private void assertStoredCapture(MvcResult result, byte[] bytes, CaptureFormat expectedFormat)
