@@ -9,11 +9,22 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import com.witness.backend.identity.model.User;
-import com.witness.backend.identity.repository.UserRepository;
 import com.witness.backend.identity.model.UserRole;
+import com.witness.backend.identity.repository.UserRepository;
+import java.net.CookieManager;
+import java.net.CookiePolicy;
+import java.net.HttpCookie;
+import java.net.URI;
+import java.net.URLEncoder;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.web.server.LocalServerPort;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -21,6 +32,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.security.core.context.SecurityContext;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.security.web.context.HttpSessionSecurityContextRepository;
 import org.springframework.test.annotation.DirtiesContext;
@@ -42,7 +54,10 @@ import org.testcontainers.utility.DockerImageName;
  * Verifies authentication, sessions, roles and CSRF with isolated PostgreSQL.
  */
 @Testcontainers
-@SpringBootTest(classes = BackendApplication.class)
+@SpringBootTest(
+        classes = BackendApplication.class,
+        webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT
+)
 @AutoConfigureMockMvc
 @Import(AuthenticationIntegrationTests.AdminProbeConfiguration.class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -70,6 +85,9 @@ class AuthenticationIntegrationTests {
 
     @Autowired
     private MockMvc mockMvc;
+
+    @LocalServerPort
+    private int port;
 
     @Autowired
     private UserRepository userRepository;
@@ -179,6 +197,78 @@ class AuthenticationIntegrationTests {
         assertNotAuthenticated(session);
     }
 
+    @Test
+    void logoutInvalidatesSessionAndClearsSecurityContext() throws Exception {
+        MockHttpSession session = loginAs(USER_EMAIL);
+        SecurityContext securityContext = (SecurityContext) session.getAttribute(
+                HttpSessionSecurityContextRepository
+                        .SPRING_SECURITY_CONTEXT_KEY);
+        assertThat(securityContext).isNotNull();
+
+        CsrfData csrf = fetchCsrf(session);
+
+        MvcResult result = mockMvc.perform(post("/api/auth/logout")
+                        .session(session)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isNoContent())
+                .andReturn();
+
+        assertThat(session.isInvalid()).isTrue();
+        assertThat(securityContext.getAuthentication()).isNull();
+        assertThat(result.getResponse().getHeader("Set-Cookie"))
+                .contains("JSESSIONID=", "Path=/", "Max-Age=0");
+    }
+
+    @Test
+    void logoutRejectsMissingAndInvalidCsrfTokens() throws Exception {
+        MockHttpSession session = loginAs(USER_EMAIL);
+        CsrfData csrf = fetchCsrf(session);
+
+        mockMvc.perform(post("/api/auth/logout").session(session))
+                .andExpect(status().isForbidden());
+
+        mockMvc.perform(post("/api/auth/logout")
+                        .session(session)
+                        .header(csrf.headerName(), "invalid-csrf-token"))
+                .andExpect(status().isForbidden());
+
+        assertCurrentAccount(session, user);
+    }
+
+    @Test
+    void userCanLogoutAndPreviousSessionIdentifierIsRejected()
+            throws Exception {
+
+        assertHttpLogoutInvalidatesSession(USER_EMAIL);
+    }
+
+    @Test
+    void adminCanLogoutAndPreviousSessionIdentifierIsRejected()
+            throws Exception {
+
+        assertHttpLogoutInvalidatesSession(ADMIN_EMAIL);
+    }
+
+    @Test
+    void unauthenticatedAndRepeatedLogoutReturnNoContent() throws Exception {
+        BrowserSession browser = newBrowserSession();
+
+        assertThat(postHttpLogout(browser).statusCode()).isEqualTo(204);
+        assertThat(postHttpLogout(browser).statusCode()).isEqualTo(204);
+    }
+
+    @Test
+    void userCanLoginAgainAfterLogout() throws Exception {
+        BrowserSession browser = newBrowserSession();
+        loginOverHttp(browser, USER_EMAIL);
+
+        assertThat(postHttpLogout(browser).statusCode()).isEqualTo(204);
+        loginOverHttp(browser, USER_EMAIL);
+
+        assertThat(send(browser.client(), "GET", "/api/auth/me", null)
+                .statusCode()).isEqualTo(200);
+    }
+
     private User createAccount(
             String email, UserRole role, boolean active) {
 
@@ -276,6 +366,119 @@ class AuthenticationIntegrationTests {
         assertNotAuthenticated(session);
     }
 
+    private void assertHttpLogoutInvalidatesSession(String email)
+            throws Exception {
+
+        BrowserSession browser = newBrowserSession();
+        loginOverHttp(browser, email);
+
+        assertThat(send(browser.client(), "GET", "/api/auth/me", null)
+                .statusCode()).isEqualTo(200);
+
+        String previousSessionId = browser.cookieManager()
+                .getCookieStore()
+                .getCookies()
+                .stream()
+                .filter(cookie -> cookie.getName().equals("JSESSIONID"))
+                .map(HttpCookie::getValue)
+                .findFirst()
+                .orElseThrow();
+
+        HttpResponse<String> logoutResponse = postHttpLogout(browser);
+
+        assertThat(logoutResponse.statusCode()).isEqualTo(204);
+        assertThat(logoutResponse.body()).isEmpty();
+        assertThat(logoutResponse.headers().allValues("Set-Cookie"))
+                .anySatisfy(cookie -> assertThat(cookie)
+                        .contains("JSESSIONID=", "Path=/", "Expires="));
+        assertThat(browser.cookieManager().getCookieStore().getCookies())
+                .noneMatch(cookie -> cookie.getName().equals("JSESSIONID"));
+        assertThat(send(browser.client(), "GET", "/api/auth/me", null)
+                .statusCode()).isEqualTo(401);
+
+        HttpResponse<String> staleSessionResponse = send(
+                HttpClient.newHttpClient(),
+                "GET",
+                "/api/auth/me",
+                "JSESSIONID=" + previousSessionId
+        );
+        assertThat(staleSessionResponse.statusCode()).isEqualTo(401);
+    }
+
+    private BrowserSession newBrowserSession() {
+        CookieManager cookieManager = new CookieManager(
+                null, CookiePolicy.ACCEPT_ALL);
+        HttpClient client = HttpClient.newBuilder()
+                .cookieHandler(cookieManager)
+                .connectTimeout(Duration.ofSeconds(10))
+                .build();
+        return new BrowserSession(client, cookieManager);
+    }
+
+    private void loginOverHttp(BrowserSession browser, String email)
+            throws Exception {
+
+        CsrfData csrf = fetchCsrf(browser.client());
+        String body = "email=" + URLEncoder.encode(
+                email, StandardCharsets.UTF_8)
+                + "&password=" + URLEncoder.encode(
+                TEST_PASSWORD, StandardCharsets.UTF_8);
+        HttpRequest request = HttpRequest.newBuilder(endpoint("/api/auth/login"))
+                .header(csrf.headerName(), csrf.token())
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build();
+
+        assertThat(browser.client().send(
+                request, HttpResponse.BodyHandlers.ofString()).statusCode())
+                .isEqualTo(204);
+    }
+
+    private HttpResponse<String> postHttpLogout(BrowserSession browser)
+            throws Exception {
+
+        CsrfData csrf = fetchCsrf(browser.client());
+        HttpRequest request = HttpRequest.newBuilder(
+                        endpoint("/api/auth/logout"))
+                .header(csrf.headerName(), csrf.token())
+                .POST(HttpRequest.BodyPublishers.noBody())
+                .build();
+        return browser.client().send(
+                request, HttpResponse.BodyHandlers.ofString());
+    }
+
+    private CsrfData fetchCsrf(HttpClient client) throws Exception {
+        HttpResponse<String> response = send(
+                client, "GET", "/api/auth/csrf", null);
+        assertThat(response.statusCode()).isEqualTo(200);
+        return new CsrfData(
+                JsonPath.read(response.body(), "$.headerName"),
+                JsonPath.read(response.body(), "$.token")
+        );
+    }
+
+    private HttpResponse<String> send(
+            HttpClient client, String method, String path, String cookie)
+            throws Exception {
+
+        HttpRequest.Builder request = HttpRequest.newBuilder(endpoint(path))
+                .timeout(Duration.ofSeconds(10));
+        if (cookie != null) {
+            request.header("Cookie", cookie);
+        }
+        if (method.equals("GET")) {
+            request.GET();
+        } else {
+            throw new IllegalArgumentException("Unsupported test method.");
+        }
+        return client.send(
+                request.build(), HttpResponse.BodyHandlers.ofString());
+    }
+
+    private URI endpoint(String path) {
+        return URI.create("http://localhost:" + port + path);
+    }
+
     private void assertNotAuthenticated(
             MockHttpSession session) throws Exception {
 
@@ -289,6 +492,10 @@ class AuthenticationIntegrationTests {
     }
 
     private record CsrfData(String headerName, String token) {
+    }
+
+    private record BrowserSession(
+            HttpClient client, CookieManager cookieManager) {
     }
 
     /**

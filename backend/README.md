@@ -54,7 +54,7 @@ The backend health endpoint is `/actuator/health` and is internal to the
 Compose network. See [../docs/infrastructure.md](../docs/infrastructure.md)
 for startup and troubleshooting instructions.
 
-## Authentication — US01
+## Authentication and logout — US01 / US02
 
 Authentication uses Spring Security with server-side HTTP sessions.
 
@@ -67,10 +67,13 @@ The session cookie is HttpOnly and SameSite=Lax. Sessions expire after 30 minute
 | GET | `/api/auth/csrf` | Returns the CSRF token and its header name. |
 | POST | `/api/auth/login` | Returns 204 on success, 401 for invalid credentials or disabled accounts, and 403 for missing or invalid CSRF protection. |
 | GET | `/api/auth/me` | Returns the current account, or 401 when authentication is required. |
+| POST | `/api/auth/logout` | Returns 204, invalidates the session, clears the `JSESSIONID` cookie, and clears the security context. |
 
 Login requests use `application/x-www-form-urlencoded` with the fields `email` and `password`.
 
 Before login, obtain a token from `/api/auth/csrf`. Send it using the returned `headerName` and retain the session cookie between requests.
+
+Logout also requires a CSRF token from `/api/auth/csrf`, sent in the returned header, and the current session cookie. It accepts authenticated and unauthenticated requests with a valid token, so a repeated logout returns 204. A missing or invalid token returns 403. After logout, the previous session identifier no longer authenticates requests.
 
 Authentication failures return an HTTP status without a response body. The frontend displays the same generic message for an unknown account, an incorrect password, or a disabled account.
 
@@ -95,6 +98,8 @@ With Docker running, execute from `backend/`:
 ```bash
 ./mvnw -B -ntp -Dtest=AuthenticationIntegrationTests test
 ```
+
+The logout tests verify ADMIN and USER sessions, session invalidation, stale session rejection, CSRF enforcement, repeated and unauthenticated logout, and login after logout.
 
 The tests cover successful USER and ADMIN login, account responses, role restrictions, invalid credentials, disabled accounts, empty or invalid credentials, and CSRF protection.
 

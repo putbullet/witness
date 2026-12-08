@@ -41,6 +41,25 @@ async function readJson(response) {
   }
 }
 
+async function getCsrfToken(failureMessage) {
+  const response = await apiRequest('/auth/csrf');
+
+  if (!response.ok) {
+    throw new Error(failureMessage);
+  }
+
+  const csrf = await readJson(response);
+
+  if (
+    typeof csrf?.headerName !== 'string' ||
+    typeof csrf?.token !== 'string'
+  ) {
+    throw new Error(failureMessage);
+  }
+
+  return csrf;
+}
+
 export async function getCurrentUser({ signal } = {}) {
   const response = await apiRequest('/auth/me', { signal });
 
@@ -67,20 +86,7 @@ export async function getCurrentUser({ signal } = {}) {
 }
 
 export async function login({ email, password }) {
-  const csrfResponse = await apiRequest('/auth/csrf');
-
-  if (!csrfResponse.ok) {
-    throw new Error('Impossible de préparer la connexion.');
-  }
-
-  const csrf = await readJson(csrfResponse);
-
-  if (
-    typeof csrf?.headerName !== 'string' ||
-    typeof csrf?.token !== 'string'
-  ) {
-    throw new Error('Impossible de préparer la connexion.');
-  }
+  const csrf = await getCsrfToken('Impossible de préparer la connexion.');
 
   const response = await apiRequest('/auth/login', {
     method: 'POST',
@@ -113,4 +119,27 @@ export async function login({ email, password }) {
   }
 
   return account;
+}
+
+/**
+ * Invalidates the current server session using a CSRF-protected POST.
+ *
+ * @returns {Promise<void>} Resolves only when the server confirms logout.
+ */
+export async function logout() {
+  const csrf = await getCsrfToken('Impossible de préparer la déconnexion.');
+  const response = await apiRequest('/auth/logout', {
+    method: 'POST',
+    headers: {
+      [csrf.headerName]: csrf.token,
+    },
+  });
+
+  if (response.status === 403) {
+    throw new Error('La demande de déconnexion a expiré. Réessayez.');
+  }
+
+  if (response.status !== 204) {
+    throw new Error('La déconnexion a échoué. Veuillez réessayer.');
+  }
 }
