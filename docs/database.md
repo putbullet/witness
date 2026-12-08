@@ -174,7 +174,7 @@ constraint is what enforces it.
 | Table | Purpose and main rules |
 |---|---|
 | `users` | Account names, normalized case-insensitive email, password hash, role, and active state. Accounts are deactivated instead of physically deleted. |
-| `captures` | Upload metadata and a relative file key. A capture belongs to one user; positive size, hexadecimal SHA-256, format, and logical deletion state are constrained. The file itself is in the captures volume. |
+| `captures` | Upload metadata and a relative file key. A capture belongs to one user; positive size, hexadecimal SHA-256, format, and lifecycle state are constrained. New imports are `PENDING_VALIDATION`; only `AVAILABLE` captures are eligible for new analyses. The file itself is in the captures volume. |
 | `model_versions` | Immutable model identity and the extractor, feature, and preprocessing configuration needed to reproduce an analysis. The artifact is stored outside PostgreSQL. A partial unique index permits at most one active model. |
 | `model_evaluations` | Evaluation protocol, threshold, confusion-matrix counts, and optional ROC/PR AUC. Counts remain raw; derived metrics are exposed by `model_evaluation_metrics`. |
 | `analyses` | One request to classify a capture with a particular model version. It stores status, event ordering, timestamps, failures, and optional flow totals. Completed flow totals must add up. |
@@ -185,8 +185,12 @@ constraint is what enforces it.
 | `analysis_artifacts` | Metadata and integrity digest for generated files. The results volume holds file bytes. Each analysis may have one artifact of each kind; logical deletion retains the row. |
 | `audit_logs` | Append-only application history with optional actor and generic resource reference. `resource_id` deliberately has no foreign key. Details must not contain passwords, tokens, secrets, or packet payloads. |
 
-A complete analysis begins when a user selects one of their captures and a model
-version. An `analyses` row records those three identifiers and starts as
+A complete analysis begins when a user selects one of their `AVAILABLE`
+captures and a model version. Flyway V7 rejects new or retargeted analysis rows
+unless the referenced capture is `AVAILABLE`; existing analysis history is
+preserved. V8 locks that capture row during the eligibility check so a
+concurrent status change cannot invalidate the decision before insertion.
+An `analyses` row records those three identifiers and starts as
 `PENDING`. Lifecycle changes are recorded in `analysis_events`. When processing
 eventually completes, each network flow has its own `flow_predictions` row. A
 prediction may have one `shap_explanations` row, while an analysis may have one
@@ -204,7 +208,7 @@ names:
 
 - `UserRole`: `ADMIN`, `USER`
 - `CaptureFormat`: `PCAP`, `PCAPNG`
-- `CaptureStatus`: `AVAILABLE`, `DELETED`
+- `CaptureStatus`: `PENDING_VALIDATION`, `AVAILABLE`, `DELETED`
 - `AnalysisStatus`: `PENDING`, `RUNNING`, `COMPLETED`, `FAILED`
 - `PredictionLabel`: `BENIGN`, `MALICIOUS`
 - `ArtifactKind`: `FEATURES`, `PREDICTIONS`, `EXPLANATIONS`
@@ -249,8 +253,9 @@ on `Analysis`.
 
 Repositories sit with their owning module. They use `JpaRepository` and a few
 derived query methods for ownership, lifecycle, flow paging, model history, and
-audit history. No services, controllers, authentication flows, or AI processing
-are part of this persistence foundation.
+audit history. Capture import and security behavior are described in
+[the WIT-6 plan](wit-6-capture-import-plan.md); analysis and AI processing remain
+outside this persistence foundation.
 
 ## Flyway workflow
 
@@ -263,6 +268,8 @@ migration that has already been applied. The current sequence is:
 4. `V4__create_predictions_and_explanations.sql`
 5. `V5__create_artifacts_and_audit_logs.sql`
 6. `V6__create_indexes_and_evaluation_view.sql`
+7. `V7__add_pending_validation_capture_status.sql`
+8. `V8__lock_capture_during_analysis_eligibility_check.sql`
 
 To change the schema, add the next `V<number>__short_description.sql` file to
 `database/migrations/`, update the matching entity and tests, then run the

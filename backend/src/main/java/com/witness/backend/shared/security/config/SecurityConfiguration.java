@@ -1,6 +1,7 @@
 package com.witness.backend.shared.security.config;
 
 import com.witness.backend.shared.security.AccountStatusFilter;
+import com.witness.backend.shared.security.CaptureSecurityErrorWriter;
 import jakarta.servlet.http.HttpServletResponse;
 import org.springframework.boot.web.servlet.FilterRegistrationBean;
 import org.springframework.context.annotation.Bean;
@@ -37,6 +38,7 @@ public class SecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.GET, "/api/auth/csrf"
                         ).permitAll()
+                        .requestMatchers("/api/captures", "/api/captures/**").hasRole("USER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().hasAnyRole("ADMIN", "USER")
                 )
@@ -57,12 +59,22 @@ public class SecurityConfiguration {
                         .sessionCreationPolicy(SessionCreationPolicy.IF_REQUIRED)
                 )
                 .exceptionHandling(exceptions -> exceptions
-                        .authenticationEntryPoint((request, response, exception) ->
-                                response.setStatus(
-                                        HttpServletResponse.SC_UNAUTHORIZED))
-                        .accessDeniedHandler((request, response, exception) ->
-                                response.setStatus(
-                                        HttpServletResponse.SC_FORBIDDEN))
+                        .authenticationEntryPoint((request, response, exception) -> {
+                            response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+                            CaptureSecurityErrorWriter.writeIfCaptureRequest(
+                                    request,
+                                    response,
+                                    "AUTHENTICATION_REQUIRED",
+                                    "Authentication is required.");
+                        })
+                        .accessDeniedHandler((request, response, exception) -> {
+                            response.setStatus(HttpServletResponse.SC_FORBIDDEN);
+                            CaptureSecurityErrorWriter.writeIfCaptureRequest(
+                                    request,
+                                    response,
+                                    "ACCESS_DENIED",
+                                    "Access to this capture resource is denied.");
+                        })
                 )
                 .requestCache(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)

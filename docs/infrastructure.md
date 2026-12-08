@@ -43,6 +43,19 @@ build from the repository root using `.dockerignore`; the engine uses
 | `POSTGRES_DB` | Database created by PostgreSQL and used in the backend JDBC URL. |
 | `POSTGRES_USER` | Database user passed to PostgreSQL and Spring Boot. |
 | `POSTGRES_PASSWORD` | Local development password passed to PostgreSQL and Spring Boot. |
+| `WITNESS_UPLOAD_MAX_FILE_SIZE` | Maximum individual upload; defaults to `50MB` (50 MiB). |
+| `WITNESS_UPLOAD_MAX_REQUEST_SIZE` | Maximum multipart request; defaults to `55MB` (55 MiB). |
+
+Spring Boot applies these values to both multipart parsing and the capture
+streaming limit. Nginx allows `55m` in `infrastructure/nginx/default.conf` and
+returns JSON for proxy-generated 413 responses. Keep the request limit at least
+as large as the file limit and no larger than the Nginx limit. To change the
+development values, update the two variables in `.env`; if the request limit
+changes, update `client_max_body_size` to the same value. Compose passes the
+file-size value to the frontend build as `VITE_CAPTURE_MAX_FILE_SIZE`; rebuild
+the frontend after changing either value so its Nginx and client-side limits
+match the backend. For local Vite development, set the same file-size value in
+`frontend/.env.local`.
 
 Internal hostnames, ports, storage paths, and the JDBC URL are fixed in Compose
 or Spring configuration, so they do not need duplicate `.env` entries. Compose

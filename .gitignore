@@ -64,6 +64,8 @@ docker-compose.override.yml
 pgdata/
 postgres_data/
 storage/
+!backend/src/main/java/com/witness/backend/capture/storage/
+!backend/src/main/java/com/witness/backend/capture/storage/**
 
 # Network capture & runtime log files
 *.pcap

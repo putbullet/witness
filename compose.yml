@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: frontend/Dockerfile
+      args:
+        VITE_CAPTURE_MAX_FILE_SIZE: "${WITNESS_UPLOAD_MAX_FILE_SIZE:-50MB}"
     ports:
       - "${FRONTEND_PORT:-3000}:80"
     healthcheck:
@@ -23,6 +25,8 @@ services:
       SPRING_DATASOURCE_USERNAME: "${POSTGRES_USER:?Set POSTGRES_USER in .env}"
       SPRING_DATASOURCE_PASSWORD: "${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}"
       ENGINE_BASE_URL: http://engine:8000
+      WITNESS_UPLOAD_MAX_FILE_SIZE: "${WITNESS_UPLOAD_MAX_FILE_SIZE:-50MB}"
+      WITNESS_UPLOAD_MAX_REQUEST_SIZE: "${WITNESS_UPLOAD_MAX_REQUEST_SIZE:-55MB}"
     volumes:
       - witness-captures:/data/captures:rw
       - witness-results:/data/results:ro

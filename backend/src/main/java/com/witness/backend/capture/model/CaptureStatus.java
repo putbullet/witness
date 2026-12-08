@@ -1,14 +1,19 @@
 package com.witness.backend.capture.model;
 
 /**
- * Describes whether a stored capture is available to analyses or logically deleted.
+ * Describes the validation and deletion state of a stored capture.
  *
- * <p>Values are persisted as strings. A {@code DELETED} capture must have a
- * deletion timestamp, while an {@code AVAILABLE} capture must not.
+ * <p>New imports remain {@code PENDING_VALIDATION} until WIT-7 confirms that
+ * the file is valid and compatible. Only {@code AVAILABLE} captures are
+ * eligible for new analyses. A {@code DELETED} capture must have a deletion
+ * timestamp; the other states must not.
  */
 public enum CaptureStatus {
 
-    /** The capture file is stored and may be selected for analysis. */
+    /** Stored successfully but not yet validated for analysis. */
+    PENDING_VALIDATION,
+
+    /** The capture file passed validation and may be selected for analysis. */
     AVAILABLE,
 
     /** The capture is hidden from normal use but retained for history. */

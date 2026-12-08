@@ -2,7 +2,7 @@ import { API_BASE_URL } from './apiConfig.js';
 
 const baseUrl = API_BASE_URL.replace(/\/+$/, '');
 
-async function apiRequest(path, options = {}) {
+export async function apiRequest(path, options = {}) {
   try {
     return await fetch(`${baseUrl}${path}`, {
       credentials: 'include',
@@ -41,13 +41,15 @@ async function readJson(response) {
   }
 }
 
-async function getCsrfHeaders(
+export async function getCsrfHeaders(
   failureMessage = 'Unable to prepare the request.',
 ) {
   const response = await apiRequest('/auth/csrf');
 
   if (!response.ok) {
-    throw new Error(failureMessage);
+    const error = new Error(failureMessage);
+    error.status = response.status;
+    throw error;
   }
 
   const csrf = await readJson(response);
