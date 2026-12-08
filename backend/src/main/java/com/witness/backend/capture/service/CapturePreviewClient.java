@@ -16,9 +16,8 @@ public class CapturePreviewClient {
     private final RestClient restClient;
 
     public CapturePreviewClient(
-            RestClient.Builder builder,
             @Value("${witness.engine.base-url:http://localhost:8000}") String engineBaseUrl) {
-        this.restClient = builder.baseUrl(engineBaseUrl).build();
+        this.restClient = RestClient.create(engineBaseUrl);
     }
 
     public CapturePreviewResponse preview(Capture capture) {
