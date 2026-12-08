@@ -1,5 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { useOutletContext } from 'react-router';
+import CreateUserForm from '../components/CreateUserForm.jsx';
 
 export default function AccountPage() {
   const account = useOutletContext();
@@ -44,6 +45,8 @@ export default function AccountPage() {
           <dd>{isAdmin ? 'Administrateur' : 'Utilisateur'}</dd>
         </div>
       </dl>
+
+      {isAdmin && <CreateUserForm />}
     </main>
   );
 }

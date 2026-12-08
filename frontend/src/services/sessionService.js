@@ -41,6 +41,35 @@ async function readJson(response) {
   }
 }
 
+async function getCsrfHeaders() {
+  const response = await apiRequest('/auth/csrf');
+
+  if (!response.ok) {
+    throw new Error('Impossible de préparer la demande.');
+  }
+
+  const csrf = await readJson(response);
+
+  if (
+    typeof csrf?.headerName !== 'string' ||
+    typeof csrf?.token !== 'string'
+  ) {
+    throw new Error('Impossible de préparer la demande.');
+  }
+
+  return { [csrf.headerName]: csrf.token };
+}
+
+function isAccountResponse(account) {
+  const fields = ['id', 'email', 'firstName', 'lastName'];
+
+  return Boolean(
+    account &&
+    fields.every((field) => typeof account[field] === 'string') &&
+    ['ADMIN', 'USER'].includes(account.role),
+  );
+}
+
 export async function getCurrentUser({ signal } = {}) {
   const response = await apiRequest('/auth/me', { signal });
 
@@ -53,13 +82,8 @@ export async function getCurrentUser({ signal } = {}) {
   }
 
   const account = await readJson(response);
-  const fields = ['id', 'email', 'firstName', 'lastName'];
 
-  if (
-    !account ||
-    fields.some((field) => typeof account[field] !== 'string') ||
-    !['ADMIN', 'USER'].includes(account.role)
-  ) {
+  if (!isAccountResponse(account)) {
     throw new Error('Les informations du compte sont invalides.');
   }
 
@@ -67,26 +91,13 @@ export async function getCurrentUser({ signal } = {}) {
 }
 
 export async function login({ email, password }) {
-  const csrfResponse = await apiRequest('/auth/csrf');
-
-  if (!csrfResponse.ok) {
-    throw new Error('Impossible de préparer la connexion.');
-  }
-
-  const csrf = await readJson(csrfResponse);
-
-  if (
-    typeof csrf?.headerName !== 'string' ||
-    typeof csrf?.token !== 'string'
-  ) {
-    throw new Error('Impossible de préparer la connexion.');
-  }
+  const csrfHeaders = await getCsrfHeaders();
 
   const response = await apiRequest('/auth/login', {
     method: 'POST',
     headers: {
+      ...csrfHeaders,
       'Content-Type': 'application/x-www-form-urlencoded',
-      [csrf.headerName]: csrf.token,
     },
     body: new URLSearchParams({
       email: email.trim(),
@@ -110,6 +121,60 @@ export async function login({ email, password }) {
 
   if (!account) {
     throw new Error('La session n’a pas pu être vérifiée.');
+  }
+
+  return account;
+}
+
+export async function createUser({ email, firstName, lastName, password }) {
+  const csrfHeaders = await getCsrfHeaders();
+  const response = await apiRequest('/admin/users', {
+    method: 'POST',
+    headers: {
+      ...csrfHeaders,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({ email, firstName, lastName, password }),
+  });
+
+  if (response.status === 400) {
+    const problem = await readJson(response);
+    const error = new Error(
+      typeof problem.message === 'string'
+        ? problem.message
+        : 'Vérifiez les informations saisies.',
+    );
+    error.fieldErrors = problem.fieldErrors ?? {};
+    throw error;
+  }
+
+  if (response.status === 401) {
+    throw new Error('Votre session a expiré. Reconnectez-vous.');
+  }
+
+  if (response.status === 403) {
+    throw new Error(
+      'La création a été refusée. Actualisez la page et vérifiez vos droits.',
+    );
+  }
+
+  if (response.status === 409) {
+    const problem = await readJson(response);
+    throw new Error(
+      typeof problem.message === 'string'
+        ? problem.message
+        : 'Cette adresse email est déjà utilisée.',
+    );
+  }
+
+  if (response.status !== 201) {
+    throw new Error('Le compte n’a pas pu être créé. Réessayez.');
+  }
+
+  const account = await readJson(response);
+
+  if (!isAccountResponse(account) || account.role !== 'USER') {
+    throw new Error('Les informations du compte créé sont invalides.');
   }
 
   return account;

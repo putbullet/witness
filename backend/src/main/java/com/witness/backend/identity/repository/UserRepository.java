@@ -15,4 +15,12 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * @return the matching account, if one exists
      */
     Optional<User> findByEmailIgnoreCase(String email);
+
+    /**
+     * Checks whether an email is already assigned to any account.
+     *
+     * @param email normalized email address to check
+     * @return true when the address is already in use
+     */
+    boolean existsByEmailIgnoreCase(String email);
 }
