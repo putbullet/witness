@@ -150,6 +150,105 @@ class AuthenticationIntegrationTests {
     }
 
     @Test
+    void adminCanCreateAndAuthenticateUserWithoutExposingCredentials()
+            throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        String password = "NewUserPass123!";
+        String requestBody = """
+                {
+                  "email": "  Created.User@Witness.Test  ",
+                  "firstName": "  Created  ",
+                  "lastName": "  User  ",
+                  "password": "%s"
+                }
+                """.formatted(password);
+
+        MvcResult result = attemptCreateUser(adminSession, requestBody)
+                .andExpect(status().isCreated())
+                .andExpect(jsonPath("$.id").isNotEmpty())
+                .andExpect(jsonPath("$.email")
+                        .value("created.user@witness.test"))
+                .andExpect(jsonPath("$.firstName").value("Created"))
+                .andExpect(jsonPath("$.lastName").value("User"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.password").doesNotExist())
+                .andExpect(jsonPath("$.passwordHash").doesNotExist())
+                .andReturn();
+
+        assertThat(result.getResponse().getContentAsString())
+                .doesNotContain(password, "passwordHash", "{bcrypt}");
+
+        User created = userRepository
+                .findByEmailIgnoreCase("created.user@witness.test")
+                .orElseThrow();
+        assertThat(created.getRole()).isEqualTo(UserRole.USER);
+        assertThat(created.isActive()).isTrue();
+        assertThat(created.passwordHash()).isNotEqualTo(password);
+        assertThat(passwordEncoder.matches(password, created.passwordHash()))
+                .isTrue();
+
+        MockHttpSession newUserSession = new MockHttpSession();
+        attemptLogin(newUserSession, created.getEmail(), password)
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void anonymousAndUserCannotCreateAccounts() throws Exception {
+        String requestBody = validCreateUserRequest(
+                "unauthorized@witness.test", "NewUserPass123!");
+        MockHttpSession anonymousSession = new MockHttpSession();
+
+        attemptCreateUser(anonymousSession, requestBody)
+                .andExpect(status().isUnauthorized());
+
+        MockHttpSession userSession = loginAs(USER_EMAIL);
+        attemptCreateUser(userSession, requestBody)
+                .andExpect(status().isForbidden());
+
+        assertThat(userRepository.count()).isEqualTo(3L);
+    }
+
+    @Test
+    void invalidCreateUserFieldsAreReturnedWithoutSubmittedValues()
+            throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        String requestBody = """
+                {
+                  "email": "invalid-email",
+                  "firstName": " ",
+                  "lastName": "",
+                  "password": "short"
+                }
+                """;
+
+        MvcResult result = attemptCreateUser(adminSession, requestBody)
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.email").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors.firstName").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors.lastName").isNotEmpty())
+                .andExpect(jsonPath("$.fieldErrors.password").isNotEmpty())
+                .andReturn();
+
+        assertThat(result.getResponse().getContentAsString())
+                .doesNotContain("short");
+        assertThat(userRepository.count()).isEqualTo(3L);
+    }
+
+    @Test
+    void duplicateEmailIsRejectedCaseInsensitively() throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+
+        attemptCreateUser(
+                adminSession,
+                validCreateUserRequest("USER@WITNESS.TEST", "NewUserPass123!"))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message")
+                        .value("Cette adresse email est déjà utilisée."));
+
+        assertThat(userRepository.count()).isEqualTo(3L);
+    }
+
+    @Test
     void missingCsrfTokenIsRejected() throws Exception {
         MockHttpSession session = new MockHttpSession();
 
@@ -225,6 +324,29 @@ class AuthenticationIntegrationTests {
                 .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                 .param("email", email)
                 .param("password", password));
+    }
+
+    private ResultActions attemptCreateUser(
+            MockHttpSession session, String requestBody) throws Exception {
+
+        CsrfData csrf = fetchCsrf(session);
+
+        return mockMvc.perform(post("/api/admin/users")
+                .session(session)
+                .header(csrf.headerName(), csrf.token())
+                .contentType(MediaType.APPLICATION_JSON)
+                .content(requestBody));
+    }
+
+    private String validCreateUserRequest(String email, String password) {
+        return """
+                {
+                  "email": "%s",
+                  "firstName": "New",
+                  "lastName": "User",
+                  "password": "%s"
+                }
+                """.formatted(email, password);
     }
 
     private MockHttpSession loginAs(String email) throws Exception {

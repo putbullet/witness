@@ -18,6 +18,14 @@ La session est gérée par Spring Security avec un cookie HttpOnly et SameSite=L
 
 La déconnexion relève de US02.
 
+## Création d’un compte — US04
+
+Depuis son espace, un administrateur peut créer un compte USER actif en indiquant l’adresse email, le prénom, le nom et un mot de passe initial d’au moins 8 caractères. L’adresse email est normalisée et doit être unique, sans tenir compte de la casse.
+
+Le formulaire signale les champs manquants et invalides. Le backend vérifie également les données et refuse les emails déjà utilisés. En cas de succès, le formulaire confirme la création et efface les champs saisis.
+
+Seul un ADMIN authentifié peut appeler `POST /api/admin/users`. La requête utilise JSON et le jeton CSRF de la session. Le rôle et l’état actif sont fixés par le backend ; le mot de passe est haché et n’est pas renvoyé dans la réponse.
+
 ## Démarrage avec Docker
 
 Prérequis : Docker Desktop démarré et fichier `.env` à la racine configuré selon le [guide d’infrastructure](../docs/infrastructure.md).
@@ -72,6 +80,7 @@ Après modification de `.env.local`, redémarrer Vite. Pour Docker, cette valeur
 ## Organisation du code
 
 - `components/LoginForm.jsx` : saisie, validation et soumission.
+- `components/CreateUserForm.jsx` : création ADMIN d’un compte USER.
 - `components/ProtectedRoute.jsx` : vérification de session et redirection selon le rôle.
 - `pages/LoginPage.jsx` : page de connexion et reprise d’une session existante.
 - `pages/AccountPage.jsx` : informations du compte connecté.
@@ -86,6 +95,7 @@ Les autorisations des API sont également contrôlées par le backend.
 Depuis `frontend/` :
 
 ```bash
+npm test
 npm run lint
 npm run build
 ```
@@ -95,6 +105,8 @@ La compilation produit les fichiers statiques dans `dist/`.
 Vérifications manuelles :
 
 - Connexion avec un compte actif USER et un compte actif ADMIN.
+- Création d’un compte USER depuis une session ADMIN.
+- Refus d’un email déjà utilisé et des champs invalides.
 - Refus des identifiants incorrects et des comptes désactivés.
 - Validation des champs vides et des emails invalides.
 - Conservation de la session après actualisation.

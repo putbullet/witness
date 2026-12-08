@@ -30,8 +30,8 @@ function renderLoginForm() {
 }
 
 function fillCredentials(
-  email = 'demo@witness.test',
-  password = 'WitnessDemo123!',
+  email = 'user@witness.test',
+  password = 'UserPass123!',
 ) {
   fireEvent.change(screen.getByLabelText(/adresse email/i), {
     target: { value: email },
@@ -82,7 +82,7 @@ describe('LoginForm', () => {
   it('displays an error when password is empty', () => {
     renderLoginForm();
 
-    fillCredentials('demo@witness.test', '');
+    fillCredentials('user@witness.test', '');
 
     submitForm();
 
@@ -96,7 +96,7 @@ describe('LoginForm', () => {
   it('redirects an authenticated USER to their personal space', async () => {
     login.mockResolvedValue({
       id: 'user-01',
-      email: 'demo@witness.test',
+      email: 'user@witness.test',
       firstName: 'Demo',
       lastName: 'User',
       role: 'USER',
@@ -117,8 +117,8 @@ describe('LoginForm', () => {
     expect(login).toHaveBeenCalledTimes(1);
 
     expect(login).toHaveBeenCalledWith({
-      email: 'demo@witness.test',
-      password: 'WitnessDemo123!',
+      email: 'user@witness.test',
+      password: 'UserPass123!',
     });
   });
 
