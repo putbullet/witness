@@ -99,3 +99,12 @@ With Docker running, execute from `backend/`:
 The tests cover successful USER and ADMIN login, account responses, role restrictions, invalid credentials, disabled accounts, empty or invalid credentials, and CSRF protection.
 
 Testcontainers creates an isolated PostgreSQL database for these tests. Its test accounts are separate from accounts used for manual browser tests in the local Compose database.
+
+## Data isolation (US03 / WIT-3)
+
+- Every route except `/actuator/health` and `GET /api/auth/csrf` requires a logged-in USER or ADMIN (401 otherwise).
+- `/api/admin/**` is reserved for ADMIN (403 for USER).
+- The login session carries an `AuthenticatedUser` (account id + role). Controllers read it with `@AuthenticationPrincipal AuthenticatedUser user`; they must never trust a user id sent by the client.
+- To expose user-owned data, load the resource and call `OwnershipPolicy.requireOwner(user, resource.getOwnerId())`.
+- A resource owned by someone else returns **404** (not 403), so its existence is not revealed.
+- ADMIN has **no implicit access** to user-owned data. Any ADMIN access must be an explicit, separate operation under `/api/admin/**`.

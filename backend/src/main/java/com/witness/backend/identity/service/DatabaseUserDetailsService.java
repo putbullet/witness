@@ -1,9 +1,10 @@
 package com.witness.backend.identity.service;
 
+import com.witness.backend.identity.AuthenticatedUser;
 import com.witness.backend.identity.model.User;
-import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
 import org.springframework.context.annotation.Profile;
+import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
@@ -28,7 +29,7 @@ public class DatabaseUserDetailsService implements UserDetailsService {
      * Loads authentication details using the account email.
      *
      * @param username email submitted during login
-     * @return credentials, role and account state for Spring Security
+     * @return credentials, role, account state and account id for Spring Security
      * @throws UsernameNotFoundException if no matching account exists
      */
     @Override
@@ -39,11 +40,12 @@ public class DatabaseUserDetailsService implements UserDetailsService {
                 .orElseThrow(() ->
                         new UsernameNotFoundException("Identifiants incorrects."));
 
-        return org.springframework.security.core.userdetails.User
-                .withUsername(account.getEmail())
-                .password(account.passwordHash())
-                .roles(account.getRole().name())
-                .disabled(!account.isActive())
-                .build();
+        return new AuthenticatedUser(
+                account.getId(),
+                account.getEmail(),
+                account.passwordHash(),
+                account.isActive(),
+                AuthorityUtils.createAuthorityList(
+                        "ROLE_" + account.getRole().name()));
     }
 }
