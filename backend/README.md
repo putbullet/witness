@@ -196,22 +196,16 @@ never persisted or returned. There is no user retry endpoint.
 
 Each claim has a 30-minute lease (the engine HTTP read timeout is 20 minutes).
 The worker recovers expired claims during its next database poll: attempts
-below three return to the queue; an expired third attempt becomes
-`VALIDATION_FAILED`. Completion updates match the active status, attempt
+below three return to the queue after a 2-second recovery delay; an expired
+third attempt becomes `VALIDATION_FAILED`. Completion updates match the active status, attempt
 number, and unexpired lease, so stale workers cannot overwrite newer states or
 mark a deleted capture available. `DELETED` is terminal. The capture volume is
 mounted read-only in the engine, and the engine port is not published to the
 host.
 
 Spring-to-engine requests use a bearer token configured through
-`WITNESS_ENGINE_INTERNAL_TOKEN` in the ignored root `.env`. Generate a local
-value, for example with PowerShell:
-
-```powershell
-[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
-```
-
-Set that value in `.env` before starting Compose. In Windows PowerShell, use:
+`WITNESS_ENGINE_INTERNAL_TOKEN` in the ignored root `.env`. Generate a random
+value in Windows PowerShell with:
 
 ```powershell
 $bytes = New-Object byte[] 32

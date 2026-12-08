@@ -390,6 +390,16 @@ class CaptureApiIntegrationTests {
         when(captureEngineClient.validate(any())).thenReturn(
                 new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false));
 
+        assertThat(captureValidationWorker.processOne()).isFalse();
+        Capture requeued = captureRepository.findById(recoveredCapture.getId()).orElseThrow();
+        assertThat(requeued.getStatus()).isEqualTo(CaptureStatus.PENDING_VALIDATION);
+        assertThat(requeued.getValidationAttemptCount()).isEqualTo(1);
+        assertThat(requeued.getValidationErrorCode()).isEqualTo("VALIDATION_INTERRUPTED");
+        jdbcTemplate.update(
+                "UPDATE captures SET validation_next_attempt_at = CURRENT_TIMESTAMP - INTERVAL '1 second' "
+                        + "WHERE id = ?",
+                recoveredCapture.getId());
+
         assertThat(captureValidationWorker.processOne()).isTrue();
         Capture recovered = captureRepository.findById(recoveredCapture.getId()).orElseThrow();
         assertThat(recovered.getStatus()).isEqualTo(CaptureStatus.AVAILABLE);
@@ -446,7 +456,7 @@ class CaptureApiIntegrationTests {
         mockMvc.perform(post("/api/captures/{id}/validation", capture.getId())
                         .session(ownerSession)
                         .header(csrf.headerName(), csrf.token()))
-                .andExpect(status().isMethodNotAllowed());
+                .andExpect(status().isNotFound());
         mockMvc.perform(get("/api/captures/{id}", capture.getId()).session(otherSession))
                 .andExpect(status().isNotFound());
 
