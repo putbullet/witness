@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
+import CreateUserForm from '../components/CreateUserForm.jsx';
 import { logout } from '../services/sessionService.js';
 
 export default function AccountPage() {
@@ -70,6 +71,8 @@ export default function AccountPage() {
           <dd>{isAdmin ? 'Administrateur' : 'Utilisateur'}</dd>
         </div>
       </dl>
+
+      {isAdmin && <CreateUserForm />}
 
       {logoutError && (
         <p className="login-feedback login-feedback--error" role="alert">

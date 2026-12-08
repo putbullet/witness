@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { logout } from './sessionService.js';
+import { createUser, logout } from './sessionService.js';
 
 describe('logout service', () => {
   let fetchMock;
@@ -81,5 +81,77 @@ describe('logout service', () => {
       'Impossible de joindre le serveur. Veuillez réessayer.',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('createUser service', () => {
+  let fetchMock;
+
+  beforeEach(() => {
+    fetchMock = vi.fn();
+    vi.stubGlobal('fetch', fetchMock);
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it('retrieves CSRF and sends a credentialed JSON request', async () => {
+    const account = {
+      id: 'account-02',
+      email: 'new.user@witness.test',
+      firstName: 'New',
+      lastName: 'User',
+      role: 'USER',
+    };
+    fetchMock
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 200,
+        json: vi.fn().mockResolvedValue({
+          headerName: 'X-CSRF-TOKEN',
+          token: 'csrf-value',
+        }),
+      })
+      .mockResolvedValueOnce({
+        ok: true,
+        status: 201,
+        json: vi.fn().mockResolvedValue(account),
+      });
+
+    await expect(
+      createUser({
+        email: account.email,
+        firstName: account.firstName,
+        lastName: account.lastName,
+        password: 'NewUserPass123!',
+      }),
+    ).resolves.toEqual(account);
+
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      1,
+      '/api/auth/csrf',
+      expect.objectContaining({ credentials: 'include', cache: 'no-store' }),
+    );
+    expect(fetchMock).toHaveBeenNthCalledWith(
+      2,
+      '/api/admin/users',
+      expect.objectContaining({
+        method: 'POST',
+        credentials: 'include',
+        cache: 'no-store',
+        headers: {
+          Accept: 'application/json',
+          'X-CSRF-TOKEN': 'csrf-value',
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          email: account.email,
+          firstName: account.firstName,
+          lastName: account.lastName,
+          password: 'NewUserPass123!',
+        }),
+      }),
+    );
   });
 });

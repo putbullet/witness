@@ -8,9 +8,10 @@ import {
   useNavigationType,
 } from 'react-router';
 import AccountPage from './AccountPage.jsx';
-import { logout } from '../services/sessionService.js';
+import { createUser, logout } from '../services/sessionService.js';
 
 vi.mock('../services/sessionService.js', () => ({
+  createUser: vi.fn(),
   logout: vi.fn(),
 }));
 
@@ -68,6 +69,22 @@ describe('AccountPage logout', () => {
       ).toBeInTheDocument();
     },
   );
+
+  it('shows account creation only for ADMIN accounts', () => {
+    const adminView = renderAccount('ADMIN');
+
+    expect(
+      screen.getByRole('heading', { name: 'Créer un compte utilisateur' }),
+    ).toBeInTheDocument();
+    adminView.unmount();
+
+    renderAccount('USER');
+
+    expect(
+      screen.queryByRole('heading', { name: 'Créer un compte utilisateur' }),
+    ).not.toBeInTheDocument();
+    expect(createUser).not.toHaveBeenCalled();
+  });
 
   it('logs out and replaces the current route with login', async () => {
     logout.mockResolvedValue(undefined);

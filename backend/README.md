@@ -89,7 +89,31 @@ Routes under `/api/admin/**` require the ADMIN role. Other protected requests re
 
 The `init` profile is reserved for initialization checks. Database-backed authentication requires the normal application profile.
 
-Logout is handled separately in US02.
+## User account creation — US04
+
+An authenticated ADMIN can create an active USER account with:
+
+```text
+POST /api/admin/users
+Content-Type: application/json
+X-CSRF-TOKEN: <session CSRF token>
+```
+
+The JSON request contains `email`, `firstName`, `lastName`, and `password`.
+The email is trimmed, lowercased, validated, and checked case-insensitively for
+duplicates. The password must contain 8 to 72 characters and is encoded with
+the configured `PasswordEncoder` before persistence. The backend always sets
+the role to `USER` and the account to active.
+
+The endpoint returns `201 Created` with the safe account profile. Invalid
+fields return `400 Bad Request` with field-level messages; duplicate email
+returns `409 Conflict`. The response and validation errors never contain the
+submitted password or its hash. Anonymous requests receive `401`, and USER
+accounts receive `403`.
+
+`AuthenticationIntegrationTests` verifies the ADMIN authorization, successful
+creation and subsequent login, field validation, duplicate emails, role and
+active defaults, and the absence of credentials from responses.
 
 ### Authentication tests
 
