@@ -31,8 +31,14 @@ Only an authenticated ADMIN can call `POST /api/admin/users`. The request uses J
 The USER workspace lets an authenticated USER import `.pcap` and `.pcapng`
 files, review their metadata, and open the metadata detail panel for the
 SHA-256 digest. New imports show as **Pending validation** until WIT-7 performs
-detailed validation. The interface does not offer download, preview, or
-analysis actions.
+detailed validation. Only captures marked **Available** show the packet
+preview action.
+
+The preview shows the first 50 packets with timestamps, IP addresses, protocol,
+and captured packet length, plus whole-capture dimensions, missing-field
+counts, protocol distribution, and packet-length statistics. Pending captures
+cannot be previewed; the backend independently enforces this status check and
+ownership. Packet summaries are not flow summaries.
 
 Uploads use the session cookie and a fresh CSRF token. The frontend accepts a
 maximum file size of 50 MiB by default; this is a usability check, while the
@@ -97,7 +103,7 @@ After changing `.env.local`, restart Vite. For Docker, this value is provided at
 
 - `components/LoginForm.jsx`: credential entry, validation, and submission.
 - `components/CreateUserForm.jsx`: ADMIN creation of USER accounts.
-- `components/captures/`: USER capture import form, workspace, and metadata list.
+- `components/captures/`: USER capture import form, workspace, metadata list, and packet preview.
 - `components/ProtectedRoute.jsx`: session verification and role-based redirects.
 - `pages/LoginPage.jsx`: sign-in page and restoration of an existing session.
 - `pages/AccountPage.jsx`: details for the signed-in account.

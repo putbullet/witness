@@ -1,8 +1,10 @@
 package com.witness.backend.capture.service;
 
 import com.witness.backend.capture.dto.CaptureResponse;
+import com.witness.backend.capture.dto.CapturePreviewResponse;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
+import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
 import com.witness.backend.capture.storage.CaptureStorage;
 import com.witness.backend.capture.storage.StoredCaptureFile;
@@ -43,14 +45,17 @@ public class CaptureService {
 
     private final CaptureRepository captureRepository;
     private final CaptureStorage captureStorage;
+    private final CapturePreviewClient capturePreviewClient;
     private final TransactionTemplate transactionTemplate;
 
     public CaptureService(
             CaptureRepository captureRepository,
             CaptureStorage captureStorage,
+            CapturePreviewClient capturePreviewClient,
             PlatformTransactionManager transactionManager) {
         this.captureRepository = captureRepository;
         this.captureStorage = captureStorage;
+        this.capturePreviewClient = capturePreviewClient;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -124,9 +129,21 @@ public class CaptureService {
 
     /** Retrieves metadata only after verifying the current user owns the capture. */
     public CaptureResponse getCapture(AuthenticatedUser user, UUID captureId) {
+        return CaptureResponse.from(findOwnedCapture(user, captureId));
+    }
+
+    /** Produces a bounded packet preview only for captures accepted by validation. */
+    public CapturePreviewResponse getPreview(AuthenticatedUser user, UUID captureId) {
+        Capture capture = findOwnedCapture(user, captureId);
+        if (capture.getStatus() != CaptureStatus.AVAILABLE) {
+            throw new CapturePreviewException(CapturePreviewException.Code.CAPTURE_NOT_READY);
+        }
+        return capturePreviewClient.preview(capture);
+    }
+
+    private Capture findOwnedCapture(AuthenticatedUser user, UUID captureId) {
         Capture capture = captureRepository.findById(captureId)
                 .orElseThrow(() -> new CaptureImportException(CaptureImportException.Code.CAPTURE_NOT_FOUND));
-
         try {
             OwnershipPolicy.requireOwner(user, capture.getOwnerId());
         } catch (ResponseStatusException exception) {
@@ -139,7 +156,7 @@ public class CaptureService {
         if (capture.getDeletedAt() != null) {
             throw new CaptureImportException(CaptureImportException.Code.CAPTURE_NOT_FOUND);
         }
-        return CaptureResponse.from(capture);
+        return capture;
     }
 
     private void cleanupAfterImportFailure(StoredCaptureFile storedFile, Exception failure) {

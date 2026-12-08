@@ -137,3 +137,35 @@ Testcontainers creates an isolated PostgreSQL database for these tests. Its test
 - To expose user-owned data, load the resource and call `OwnershipPolicy.requireOwner(user, resource.getOwnerId())`.
 - A resource owned by someone else returns **404** (not 403), so its existence is not revealed.
 - ADMIN has **no implicit access** to user-owned data. Any ADMIN access must be an explicit, separate operation under `/api/admin/**`.
+
+## Capture preview and statistics — US08
+
+`GET /api/captures/{id}/preview` returns a packet-oriented view for an owned
+capture whose status is `AVAILABLE`. The controller obtains the owner from the
+authenticated session; a missing, deleted, or foreign capture returns `404`.
+Pending captures return `409` and are never sent to the engine. WIT-7 remains
+the only workflow that can validate a capture and make it available.
+
+The backend sends only the stored server-generated key and persisted byte size
+to the internal engine. The engine is not published to the host, validates the
+key and file size against its read-only capture volume, and streams the capture
+to calculate complete-dataset totals. The response includes at most the first
+50 packets, with original capture metadata remaining in the existing capture
+API. It does not expose storage paths or raw packet bytes.
+
+Preview columns are packet number, UTC timestamp, source IP, destination IP,
+protocol, and captured packet length. `missingValues` counts unavailable
+timestamp, source/destination address, and protocol cells across all packets.
+The summary includes total packets, columns, missing values, captured bytes,
+protocol distribution, and minimum, maximum, mean, and population standard
+deviation of packet lengths. Empty captures return zero observations and null
+numeric measures. These are packet statistics, not network-flow statistics.
+
+WIT-6 imports remain `PENDING_VALIDATION`; no preview is available until the
+separate validation workflow has succeeded. Integration tests exercise owner,
+foreign-user, anonymous, pending, and available-capture behavior. Run the
+backend tests with Docker available:
+
+```bash
+./mvnw -B -ntp -Dtest=CaptureApiIntegrationTests,CapturePreviewServiceTests,CaptureServiceCleanupTests test
+```

@@ -2,6 +2,7 @@ import { useRef, useState } from 'react';
 import {
   formatFileSize,
   getCapture,
+  getCapturePreview,
 } from '../../services/captureService.js';
 
 const STATUS_LABELS = {
@@ -25,9 +26,15 @@ export default function CaptureList({ captures, onSessionExpired }) {
   const [detailsById, setDetailsById] = useState({});
   const [loadingCaptureId, setLoadingCaptureId] = useState('');
   const [detailError, setDetailError] = useState({ id: '', message: '' });
+  const [openPreviewId, setOpenPreviewId] = useState('');
+  const [previewsById, setPreviewsById] = useState({});
+  const [loadingPreviewId, setLoadingPreviewId] = useState('');
+  const [previewError, setPreviewError] = useState({ id: '', message: '' });
 
   async function toggleDetails(capture) {
     const requestId = ++detailRequest.current;
+    setOpenPreviewId('');
+    setLoadingPreviewId('');
     if (openCaptureId === capture.id) {
       setOpenCaptureId('');
       setLoadingCaptureId('');
@@ -66,13 +73,56 @@ export default function CaptureList({ captures, onSessionExpired }) {
     }
   }
 
+  async function togglePreview(capture) {
+    const requestId = ++detailRequest.current;
+    setOpenCaptureId('');
+    setLoadingCaptureId('');
+    if (openPreviewId === capture.id) {
+      setOpenPreviewId('');
+      setLoadingPreviewId('');
+      setPreviewError({ id: '', message: '' });
+      return;
+    }
+
+    if (previewsById[capture.id]) {
+      setLoadingPreviewId('');
+      setOpenPreviewId(capture.id);
+      setPreviewError({ id: '', message: '' });
+      return;
+    }
+
+    setLoadingPreviewId(capture.id);
+    setOpenPreviewId('');
+    setPreviewError({ id: '', message: '' });
+    try {
+      const preview = await getCapturePreview(capture.id);
+      if (requestId !== detailRequest.current) return;
+      setPreviewsById((current) => ({ ...current, [capture.id]: preview }));
+      setOpenPreviewId(capture.id);
+    } catch (error) {
+      if (requestId !== detailRequest.current) return;
+      if (!onSessionExpired?.(error)) {
+        setPreviewError({
+          id: capture.id,
+          message: error instanceof Error
+            ? error.message
+            : 'Unable to load the capture preview. Please try again.',
+        });
+      }
+    } finally {
+      if (requestId === detailRequest.current) setLoadingPreviewId('');
+    }
+  }
+
   return (
     <div className="capture-list" aria-labelledby="capture-list-title">
       <h3 id="capture-list-title">Imported captures</h3>
       <ul className="capture-list__items">
         {captures.map((capture) => {
           const detailsId = `capture-details-${capture.id}`;
+          const previewId = `capture-preview-${capture.id}`;
           const isOpen = openCaptureId === capture.id;
+          const isPreviewOpen = openPreviewId === capture.id;
 
           return (
             <li className="capture-card" key={capture.id}>
@@ -97,6 +147,22 @@ export default function CaptureList({ captures, onSessionExpired }) {
                       ? 'Hide metadata'
                       : 'Show metadata'}
                 </button>
+                {capture.status === 'AVAILABLE' && (
+                  <button
+                    type="button"
+                    className="capture-button capture-button--secondary"
+                    onClick={() => togglePreview(capture)}
+                    disabled={loadingPreviewId === capture.id}
+                    aria-expanded={isPreviewOpen}
+                    aria-controls={previewId}
+                  >
+                    {loadingPreviewId === capture.id
+                      ? 'Loading preview…'
+                      : isPreviewOpen
+                        ? 'Hide preview'
+                        : 'Preview dataset'}
+                  </button>
+                )}
               </div>
 
               <dl className="capture-card__metadata">
@@ -135,10 +201,118 @@ export default function CaptureList({ captures, onSessionExpired }) {
                   </dl>
                 </div>
               )}
+
+              {capture.status === 'PENDING_VALIDATION' && (
+                <p className="capture-file-help">
+                  Preview available after validation succeeds.
+                </p>
+              )}
+
+              {previewError.id === capture.id && (
+                <p className="capture-feedback capture-feedback--error" role="alert">
+                  {previewError.message}
+                </p>
+              )}
+
+              {isPreviewOpen && previewsById[capture.id] && (
+                <CapturePreview
+                  id={previewId}
+                  preview={previewsById[capture.id]}
+                />
+              )}
             </li>
           );
         })}
       </ul>
     </div>
+  );
+}
+
+function CapturePreview({ id, preview }) {
+  const { summary } = preview;
+  const numeric = summary.packetLength;
+
+  return (
+    <section id={id} className="capture-card__preview" aria-label="Capture preview">
+      <h5>Packet dataset preview</h5>
+      <dl className="capture-preview__summary">
+        <div>
+          <dt>Observations (packets)</dt>
+          <dd>{summary.totalObservations.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Columns</dt>
+          <dd>{summary.totalColumns}</dd>
+        </div>
+        <div>
+          <dt>Missing values</dt>
+          <dd>{summary.missingValues.toLocaleString()}</dd>
+        </div>
+        <div>
+          <dt>Captured bytes</dt>
+          <dd>{formatFileSize(summary.totalCapturedBytes)}</dd>
+        </div>
+      </dl>
+
+      <div className="capture-preview__statistics">
+        <h6>Packet length statistics</h6>
+        {numeric.minimum === null ? (
+          <p>No numeric packet lengths are available.</p>
+        ) : (
+          <dl>
+            <div><dt>Minimum</dt><dd>{numeric.minimum}</dd></div>
+            <div><dt>Maximum</dt><dd>{numeric.maximum}</dd></div>
+            <div>
+              <dt>Mean</dt>
+              <dd>{numeric.mean?.toLocaleString(undefined, { maximumFractionDigits: 2 }) ?? '—'}</dd>
+            </div>
+            <div>
+              <dt>Standard deviation</dt>
+              <dd>{numeric.standardDeviation?.toLocaleString(undefined, { maximumFractionDigits: 2 }) ?? '—'}</dd>
+            </div>
+          </dl>
+        )}
+      </div>
+
+      <div className="capture-preview__statistics">
+        <h6>Protocol distribution</h6>
+        {Object.keys(summary.protocolDistribution).length === 0 ? (
+          <p>No protocol values are available.</p>
+        ) : (
+          <ul>
+            {Object.entries(summary.protocolDistribution).map(([protocol, count]) => (
+              <li key={protocol}>{protocol}: {count.toLocaleString()}</li>
+            ))}
+          </ul>
+        )}
+      </div>
+
+      {preview.rows.length === 0 ? (
+        <p className="capture-empty">No packets are available to preview.</p>
+      ) : (
+        <div className="capture-preview__table-wrapper">
+          <table className="capture-preview__table">
+            <caption>First {preview.rows.length} packets</caption>
+            <thead>
+              <tr>
+                {preview.columns.map((column) => <th key={column} scope="col">{column}</th>)}
+              </tr>
+            </thead>
+            <tbody>
+              {preview.rows.map((row) => (
+                <tr key={row.packetNumber}>
+                  <td>{row.packetNumber}</td>
+                  <td>{row.timestamp || '—'}</td>
+                  <td>{row.sourceIp || '—'}</td>
+                  <td>{row.destinationIp || '—'}</td>
+                  <td>{row.protocol || '—'}</td>
+                  <td>{row.length}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </section>
   );
 }

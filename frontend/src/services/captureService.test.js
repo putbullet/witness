@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   CaptureApiError,
   getCapture,
+  getCapturePreview,
   listCaptures,
   MAX_CAPTURE_FILE_SIZE_BYTES,
   uploadCapture,
@@ -16,6 +17,30 @@ const capture = {
   sha256: 'a'.repeat(64),
   status: 'PENDING_VALIDATION',
   createdAt: '2026-12-08T12:00:00Z',
+};
+const preview = {
+  summary: {
+    totalObservations: 2,
+    totalColumns: 6,
+    missingValues: 1,
+    totalCapturedBytes: 86,
+    protocolDistribution: { UDP: 2 },
+    packetLength: {
+      minimum: 42,
+      maximum: 44,
+      mean: 43,
+      standardDeviation: 1,
+    },
+  },
+  columns: ['Packet', 'Timestamp (UTC)', 'Source IP', 'Destination IP', 'Protocol', 'Length'],
+  rows: [{
+    packetNumber: 1,
+    timestamp: '2026-12-08T12:00:00Z',
+    sourceIp: '192.0.2.1',
+    destinationIp: '198.51.100.2',
+    protocol: 'UDP',
+    length: 42,
+  }],
 };
 
 function jsonResponse(status, body) {
@@ -89,6 +114,29 @@ describe('captureService', () => {
       credentials: 'include',
       cache: 'no-store',
     }));
+  });
+
+  it('retrieves a validated capture preview from the preview endpoint', async () => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, preview));
+
+    await expect(getCapturePreview('capture with space')).resolves.toEqual(preview);
+
+    expect(fetchMock).toHaveBeenCalledWith(
+      '/api/captures/capture%20with%20space/preview',
+      expect.objectContaining({ credentials: 'include', cache: 'no-store' }),
+    );
+  });
+
+  it.each([
+    [409, 'This capture is not available for preview.'],
+    [503, 'A preview cannot be generated for this capture right now.'],
+  ])('maps preview response status %i to a safe message', async (status, message) => {
+    fetchMock.mockResolvedValueOnce(jsonResponse(status, { code: 'INTERNAL_ERROR' }));
+
+    await expect(getCapturePreview('capture-01')).rejects.toMatchObject({
+      status,
+      message,
+    });
   });
 
   it('maps backend upload limits and errors to safe messages', async () => {

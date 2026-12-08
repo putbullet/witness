@@ -3,6 +3,7 @@ package com.witness.backend.capture.service;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.mockito.Mockito.mock;
 
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
@@ -102,7 +103,11 @@ class CaptureServiceCleanupTests {
             CaptureRepository repository,
             PlatformTransactionManager transactionManager) {
         CaptureStorage storage = new CaptureStorage(storageRoot.toString(), DataSize.ofBytes(1024));
-        return new CaptureService(repository, storage, transactionManager);
+        return new CaptureService(
+                repository,
+                storage,
+                mock(CapturePreviewClient.class),
+                transactionManager);
     }
 
     private static CaptureRepository repositoryThatFailsOnSave() {
