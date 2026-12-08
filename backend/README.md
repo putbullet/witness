@@ -18,6 +18,33 @@ Flyway reads SQL files from the repository's single migration source,
 create the 11 persistence tables and the model evaluation metrics view. Hibernate
 uses `ddl-auto=validate`, and Open EntityManager in View is disabled.
 
+## Package layout
+
+Business functionality is organized by module first, then by implementation
+layer. Spring Modulith treats the direct packages under
+`com.witness.backend` as modules; their nested packages are internal details.
+
+```text
+com.witness.backend
+├── identity/{controller,dto,model,repository,service}
+├── capture/{model,repository}
+├── analysis/{model,repository}
+├── explanation/{model,repository}
+├── modelregistry/{model,repository}
+├── audit/{model,repository}
+├── integration/
+├── reporting/
+└── shared/security/{config,controller}
+```
+
+`analysis.PredictionLabel` remains at the analysis module root because the
+explanation module uses it as a narrow public module type. Other entities,
+repositories, DTOs, controllers, and configuration classes remain inside their
+own module packages. The `integration` and `reporting` modules currently contain
+their module descriptors only; no empty implementation layers are created.
+The application class remains at `com.witness.backend`, so component, JPA and
+repository scanning continue to include all nested packages.
+
 Run `./mvnw -B -ntp clean verify` from this directory to build the backend and
 run its PostgreSQL Testcontainers persistence tests. Docker must be available
 for those tests. See [../docs/database.md](../docs/database.md) for the schema,

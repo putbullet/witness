@@ -8,9 +8,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.witness.backend.identity.User;
-import com.witness.backend.identity.UserRepository;
-import com.witness.backend.identity.UserRole;
+import com.witness.backend.identity.model.User;
+import com.witness.backend.identity.repository.UserRepository;
+import com.witness.backend.identity.model.UserRole;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
