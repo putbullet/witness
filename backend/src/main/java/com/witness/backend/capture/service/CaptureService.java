@@ -45,17 +45,17 @@ public class CaptureService {
 
     private final CaptureRepository captureRepository;
     private final CaptureStorage captureStorage;
-    private final CapturePreviewClient capturePreviewClient;
+    private final CaptureEngineClient captureEngineClient;
     private final TransactionTemplate transactionTemplate;
 
     public CaptureService(
             CaptureRepository captureRepository,
             CaptureStorage captureStorage,
-            CapturePreviewClient capturePreviewClient,
+            CaptureEngineClient captureEngineClient,
             PlatformTransactionManager transactionManager) {
         this.captureRepository = captureRepository;
         this.captureStorage = captureStorage;
-        this.capturePreviewClient = capturePreviewClient;
+        this.captureEngineClient = captureEngineClient;
         this.transactionTemplate = new TransactionTemplate(transactionManager);
         this.transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
     }
@@ -138,7 +138,8 @@ public class CaptureService {
         if (capture.getStatus() != CaptureStatus.AVAILABLE) {
             throw new CapturePreviewException(CapturePreviewException.Code.CAPTURE_NOT_READY);
         }
-        return capturePreviewClient.preview(capture);
+        return captureEngineClient.preview(new CaptureEngineRequest(
+                capture.getStorageKey(), capture.getSizeBytes(), capture.getSha256()));
     }
 
     private Capture findOwnedCapture(AuthenticatedUser user, UUID captureId) {

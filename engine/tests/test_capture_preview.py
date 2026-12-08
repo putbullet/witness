@@ -1,7 +1,10 @@
 """Tests for bounded, packet-oriented capture previews."""
 
 from pathlib import Path
+import hashlib
 import math
+import os
+import struct
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -12,17 +15,35 @@ from scapy.layers.l2 import ARP, Ether
 from scapy.packet import Raw
 from scapy.utils import PcapNgWriter, PcapWriter
 
-from app.main import PREVIEW_LIMIT, capture_preview
+from app.main import PREVIEW_LIMIT, capture_preview, validate_capture
 
 
 class CapturePreviewTests(unittest.TestCase):
+    internal_token = "test-engine-token"
+
     def setUp(self) -> None:
         self.temporary_directory = tempfile.TemporaryDirectory()
         self.capture_directory = Path(self.temporary_directory.name)
         self.capture_key = "12345678-1234-1234-1234-123456789abc.pcap"
+        self.environment = patch.dict(os.environ, {"WITNESS_ENGINE_INTERNAL_TOKEN": self.internal_token})
+        self.environment.start()
 
     def tearDown(self) -> None:
+        self.environment.stop()
         self.temporary_directory.cleanup()
+
+    def preview(self, storage_key: str, expected_size_bytes: int):
+        return capture_preview(storage_key, expected_size_bytes, f"Bearer {self.internal_token}")
+
+    def validate(self, path: Path, storage_key: str | None = None, expected_size: int | None = None,
+                 expected_digest: str | None = None):
+        with patch("app.main.CAPTURES_PATH", self.capture_directory):
+            return validate_capture(
+                storage_key or path.name,
+                path.stat().st_size if expected_size is None else expected_size,
+                expected_digest or hashlib.sha256(path.read_bytes()).hexdigest(),
+                f"Bearer {self.internal_token}",
+            )
 
     def test_preview_is_limited_but_statistics_cover_the_full_capture(self) -> None:
         capture_path = self.capture_directory / self.capture_key
@@ -36,7 +57,7 @@ class CapturePreviewTests(unittest.TestCase):
                 writer.write(packet)
 
         with patch("app.main.CAPTURES_PATH", self.capture_directory):
-            preview = capture_preview(self.capture_key, capture_path.stat().st_size)
+            preview = self.preview(self.capture_key, capture_path.stat().st_size)
 
         self.assertEqual(preview.summary.total_observations, PREVIEW_LIMIT + 1)
         self.assertEqual(preview.summary.total_columns, 6)
@@ -61,7 +82,7 @@ class CapturePreviewTests(unittest.TestCase):
             writer.write(Ether() / ARP())
 
         with patch("app.main.CAPTURES_PATH", self.capture_directory):
-            preview = capture_preview(
+            preview = self.preview(
                 capture_path.name,
                 capture_path.stat().st_size,
             )
@@ -81,7 +102,7 @@ class CapturePreviewTests(unittest.TestCase):
             pass
 
         with patch("app.main.CAPTURES_PATH", self.capture_directory):
-            preview = capture_preview(self.capture_key, capture_path.stat().st_size)
+            preview = self.preview(self.capture_key, capture_path.stat().st_size)
 
         self.assertEqual(preview.summary.total_observations, 0)
         self.assertEqual(preview.summary.missing_values, 0)
@@ -93,7 +114,7 @@ class CapturePreviewTests(unittest.TestCase):
 
     def test_rejects_non_server_generated_storage_keys(self) -> None:
         with self.assertRaises(HTTPException) as failure:
-            capture_preview("../outside.pcap", 1)
+            self.preview("../outside.pcap", 1)
 
         self.assertEqual(failure.exception.status_code, 404)
 
@@ -104,7 +125,7 @@ class CapturePreviewTests(unittest.TestCase):
 
         with patch("app.main.CAPTURES_PATH", self.capture_directory):
             with self.assertRaises(HTTPException) as failure:
-                capture_preview(self.capture_key, capture_path.stat().st_size + 1)
+                self.preview(self.capture_key, capture_path.stat().st_size + 1)
 
         self.assertEqual(failure.exception.status_code, 422)
 
@@ -114,7 +135,7 @@ class CapturePreviewTests(unittest.TestCase):
 
         with patch("app.main.CAPTURES_PATH", self.capture_directory):
             with self.assertRaises(HTTPException) as failure:
-                capture_preview(self.capture_key, capture_path.stat().st_size)
+                self.preview(self.capture_key, capture_path.stat().st_size)
 
         self.assertEqual(failure.exception.status_code, 422)
 
@@ -124,7 +145,7 @@ class CapturePreviewTests(unittest.TestCase):
             writer.write(Ether() / IP() / UDP())
 
         with patch("app.main.CAPTURES_PATH", self.capture_directory):
-            preview = capture_preview(
+            preview = self.preview(
                 self.capture_key,
                 capture_path.stat().st_size,
             )
@@ -134,6 +155,115 @@ class CapturePreviewTests(unittest.TestCase):
         self.assertIn("packetLength", payload["summary"])
         self.assertEqual(payload["rows"][0]["packetNumber"], 1)
         self.assertEqual(payload["rows"][0]["sourceIp"], "127.0.0.1")
+
+    def test_validation_accepts_pcap_pcapng_and_supported_pcap_variants(self) -> None:
+        packet = Ether() / IP(src="192.0.2.1", dst="198.51.100.2") / UDP()
+        variants = [
+            ("12345678-1234-1234-1234-123456789ab0.pcap", "<", False),
+            ("12345678-1234-1234-1234-123456789ab1.pcap", ">", False),
+            ("12345678-1234-1234-1234-123456789ab2.pcap", "<", True),
+            ("12345678-1234-1234-1234-123456789ab3.pcap", ">", True),
+        ]
+        for filename, endianness, nano in variants:
+            path = self.capture_directory / filename
+            with PcapWriter(str(path), endianness=endianness, nano=nano, sync=True) as writer:
+                writer.write(packet)
+            result = self.validate(path)
+            self.assertTrue(result.valid, filename)
+            self.assertEqual(result.packet_count, 1, filename)
+
+        pcapng_path = self.capture_directory / self.capture_key.replace(".pcap", ".pcapng")
+        with PcapNgWriter(str(pcapng_path)) as writer:
+            writer.write(packet)
+        pcapng_result = self.validate(pcapng_path)
+        self.assertTrue(pcapng_result.valid)
+        self.assertEqual(pcapng_result.packet_count, 1)
+
+    def test_validation_rejects_empty_zero_packet_malformed_and_truncated_files(self) -> None:
+        empty_path = self.capture_directory / self.capture_key
+        empty_path.write_bytes(b"")
+        empty = self.validate(empty_path)
+        self.assertEqual(empty.error_code, "EMPTY_CAPTURE")
+        self.assertEqual(empty.packet_count, 0)
+
+        zero_packet_path = self.capture_directory / "12345678-1234-1234-1234-123456789abd.pcap"
+        with PcapWriter(str(zero_packet_path), sync=True):
+            pass
+        zero_packet = self.validate(zero_packet_path)
+        self.assertEqual(zero_packet.error_code, "EMPTY_CAPTURE")
+
+        malformed_path = self.capture_directory / "12345678-1234-1234-1234-123456789abe.pcap"
+        malformed_path.write_bytes(b"not a capture")
+        malformed = self.validate(malformed_path)
+        self.assertEqual(malformed.error_code, "MALFORMED_CAPTURE")
+
+        truncated_path = self.capture_directory / "12345678-1234-1234-1234-123456789abf.pcap"
+        with PcapWriter(str(truncated_path), sync=True) as writer:
+            writer.write(Ether() / IP() / UDP())
+        truncated_path.write_bytes(truncated_path.read_bytes()[:-3])
+        truncated = self.validate(truncated_path)
+        self.assertEqual(truncated.error_code, "MALFORMED_CAPTURE")
+
+        pcapng_path = self.capture_directory / "12345678-1234-1234-1234-123456789ac0.pcapng"
+        with PcapNgWriter(str(pcapng_path)) as writer:
+            writer.write(Ether() / IP() / UDP())
+        pcapng_path.write_bytes(pcapng_path.read_bytes()[:-3])
+        truncated_pcapng = self.validate(pcapng_path)
+        self.assertEqual(truncated_pcapng.error_code, "MALFORMED_CAPTURE")
+
+    def test_validation_checks_size_digest_and_safe_capture_key(self) -> None:
+        path = self.capture_directory / self.capture_key
+        with PcapWriter(str(path), sync=True) as writer:
+            writer.write(Ether() / IP() / UDP())
+
+        size_mismatch = self.validate(path, expected_size=path.stat().st_size + 1)
+        self.assertEqual(size_mismatch.error_code, "FILE_SIZE_MISMATCH")
+        digest_mismatch = self.validate(path, expected_digest="0" * 64)
+        self.assertEqual(digest_mismatch.error_code, "SHA256_MISMATCH")
+        invalid_key = self.validate(path, storage_key="../outside.pcap")
+        self.assertEqual(invalid_key.error_code, "INVALID_STORAGE_KEY")
+
+    def test_validation_accepts_non_ip_and_snaplen_truncated_packets(self) -> None:
+        non_ip_path = self.capture_directory / self.capture_key
+        with PcapWriter(str(non_ip_path), sync=True) as writer:
+            writer.write(Ether() / ARP())
+        non_ip = self.validate(non_ip_path)
+        self.assertTrue(non_ip.valid)
+        self.assertEqual(non_ip.packet_count, 1)
+
+        snaplen_path = self.capture_directory / "12345678-1234-1234-1234-123456789abd.pcap"
+        packet = Ether() / IP() / UDP()
+        with PcapWriter(str(snaplen_path), endianness="<", sync=True) as writer:
+            writer.write(packet)
+        snaplen_bytes = bytearray(snaplen_path.read_bytes())
+        struct.pack_into("<I", snaplen_bytes, 36, len(packet) + 32)
+        snaplen_path.write_bytes(snaplen_bytes)
+        snaplen = self.validate(snaplen_path)
+        self.assertTrue(snaplen.valid)
+        self.assertEqual(snaplen.packet_count, 1)
+
+    def test_internal_preview_and_validation_require_service_authentication(self) -> None:
+        with self.assertRaises(HTTPException) as preview_failure:
+            capture_preview(self.capture_key, 1, None)
+        self.assertEqual(preview_failure.exception.status_code, 401)
+
+        with self.assertRaises(HTTPException) as validation_failure:
+            validate_capture(self.capture_key, 1, "0" * 64, None)
+        self.assertEqual(validation_failure.exception.status_code, 401)
+
+        with self.assertRaises(HTTPException) as invalid_token_failure:
+            validate_capture(self.capture_key, 1, "0" * 64, "Bearer incorrect-token")
+        self.assertEqual(invalid_token_failure.exception.status_code, 401)
+
+        with patch.dict(os.environ, {"WITNESS_ENGINE_INTERNAL_TOKEN": ""}):
+            with self.assertRaises(HTTPException) as configuration_failure:
+                validate_capture(
+                    self.capture_key,
+                    1,
+                    "0" * 64,
+                    f"Bearer {self.internal_token}",
+                )
+        self.assertEqual(configuration_failure.exception.status_code, 503)
 
 
 if __name__ == "__main__":

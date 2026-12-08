@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import CaptureWorkspace from './CaptureWorkspace.jsx';
@@ -29,6 +29,14 @@ const capture = {
   sha256: 'a'.repeat(64),
   status: 'PENDING_VALIDATION',
   createdAt: '2026-12-08T12:00:00Z',
+  validation: {
+    attemptCount: 0,
+    completedAt: null,
+    parserVersion: null,
+    packetCount: null,
+    errorCode: null,
+    retryable: null,
+  },
 };
 const preview = {
   summary: {
@@ -109,6 +117,76 @@ describe('CaptureWorkspace', () => {
     );
     expect(screen.queryByRole('button', { name: /analy[sz]e|preview/i }))
       .not.toBeInTheDocument();
+  });
+
+  it('renders validating, rejected, and validation-failed states safely', async () => {
+    listCaptures.mockResolvedValue([
+      { ...capture, id: 'validating', originalFilename: 'validating.pcap', status: 'VALIDATING' },
+      {
+        ...capture,
+        id: 'rejected',
+        originalFilename: 'rejected.pcap',
+        status: 'REJECTED',
+        validation: { ...capture.validation, errorCode: 'MALFORMED_CAPTURE' },
+      },
+      {
+        ...capture,
+        id: 'failed',
+        originalFilename: 'failed.pcap',
+        status: 'VALIDATION_FAILED',
+        validation: { ...capture.validation, errorCode: 'ENGINE_UNAVAILABLE', retryable: true },
+      },
+    ]);
+    renderWorkspace();
+
+    expect(await screen.findByText('Validation in progress')).toBeInTheDocument();
+    expect(screen.getByText('Rejected')).toBeInTheDocument();
+    expect(screen.getByText('Validation failed')).toBeInTheDocument();
+    expect(screen.getByText('This PCAP/PCAPNG file is malformed or truncated.'))
+      .toBeInTheDocument();
+    expect(screen.getByText(/could not complete its checks/i)).toBeInTheDocument();
+  });
+
+  it('polls pending validation and stops polling after the capture becomes available', async () => {
+    vi.useFakeTimers();
+    try {
+      listCaptures
+        .mockResolvedValueOnce([capture])
+        .mockResolvedValueOnce([{
+          ...capture,
+          status: 'AVAILABLE',
+          validation: {
+            attemptCount: 1,
+            completedAt: '2026-12-08T12:01:00Z',
+            parserVersion: 'scapy-2.6.1',
+            packetCount: 1,
+            errorCode: null,
+            retryable: false,
+          },
+        }]);
+      renderWorkspace();
+
+      await act(async () => {
+        await Promise.resolve();
+        await Promise.resolve();
+      });
+      expect(screen.getByText('Pending validation')).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(1500);
+        await Promise.resolve();
+      });
+      expect(listCaptures).toHaveBeenCalledTimes(2);
+      expect(screen.getByText('Available')).toBeInTheDocument();
+      expect(screen.getByRole('button', { name: 'Preview dataset' })).toBeInTheDocument();
+
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5000);
+      });
+      expect(listCaptures).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('uses the detail endpoint when the owner opens capture metadata', async () => {

@@ -14,7 +14,8 @@ public record CaptureResponse(
         long sizeBytes,
         String sha256,
         CaptureStatus status,
-        Instant createdAt) {
+        Instant createdAt,
+        CaptureValidationDetails validation) {
 
     public static CaptureResponse from(Capture capture) {
         return new CaptureResponse(
@@ -24,6 +25,7 @@ public record CaptureResponse(
                 capture.getSizeBytes(),
                 capture.getSha256(),
                 capture.getStatus(),
-                capture.getCreatedAt());
+                capture.getCreatedAt(),
+                CaptureValidationDetails.from(capture));
     }
 }

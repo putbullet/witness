@@ -6,7 +6,7 @@
 git clone https://github.com/putbullet/witness.git
 cd witness
 cp .env.example .env
-# Set a local development password in .env
+# Set a local database password and generate WITNESS_ENGINE_INTERNAL_TOKEN in .env
 docker compose up -d --build
 docker compose ps
 ```
@@ -29,8 +29,10 @@ password. Keep the local value consistent with that database.
 Compose provides one private default bridge network. Services use the DNS names
 `backend`, `engine`, and `db`. Nginx proxies `/api/` to Spring Boot and supports
 future SSE routes with buffering disabled. Actuator endpoints are not proxied.
-The frontend image copies in `infrastructure/nginx/default.conf` and the static
-placeholder; it does not mount repository files at runtime. Frontend and backend
+Spring calls FastAPI over the private Compose network for validation and
+preview; the engine port is not published to the host. The frontend image
+copies in `infrastructure/nginx/default.conf` and the built React application;
+it does not mount repository files at runtime. Frontend and backend
 build from the repository root using `.dockerignore`; the engine uses
 `engine/.dockerignore` with its own build context.
 
@@ -45,6 +47,7 @@ build from the repository root using `.dockerignore`; the engine uses
 | `POSTGRES_PASSWORD` | Local development password passed to PostgreSQL and Spring Boot. |
 | `WITNESS_UPLOAD_MAX_FILE_SIZE` | Maximum individual upload; defaults to `50MB` (50 MiB). |
 | `WITNESS_UPLOAD_MAX_REQUEST_SIZE` | Maximum multipart request; defaults to `55MB` (55 MiB). |
+| `WITNESS_ENGINE_INTERNAL_TOKEN` | Shared bearer credential for Spring-to-engine routes; generate a random value and keep it in ignored `.env`. |
 
 Spring Boot applies these values to both multipart parsing and the capture
 streaming limit. Nginx allows `55m` in `infrastructure/nginx/default.conf` and
@@ -59,7 +62,9 @@ match the backend. For local Vite development, set the same file-size value in
 
 Internal hostnames, ports, storage paths, and the JDBC URL are fixed in Compose
 or Spring configuration, so they do not need duplicate `.env` entries. Compose
-requires the three PostgreSQL variables to be set.
+requires the PostgreSQL variables and the engine token to be set. Generate the
+engine token with a cryptographically secure random number generator; Compose
+fails fast when it is empty.
 
 ## Persistent volumes
 
@@ -74,7 +79,8 @@ are kept stable to reuse existing local data.
 
 Backend and engine run as UID/GID `10001:10001`; the image directories initialize
 fresh application volumes with compatible ownership. Docker read-only mounts
-enforce the cross-service write boundaries.
+enforce the cross-service write boundaries. Spring writes the capture volume;
+the engine reads it only while validating or previewing.
 
 ## Common commands
 

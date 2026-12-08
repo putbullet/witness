@@ -3,11 +3,15 @@ import {
   formatFileSize,
   getCapture,
   getCapturePreview,
+  validationMessageForCapture,
 } from '../../services/captureService.js';
 
 const STATUS_LABELS = {
   PENDING_VALIDATION: 'Pending validation',
+  VALIDATING: 'Validation in progress',
   AVAILABLE: 'Available',
+  REJECTED: 'Rejected',
+  VALIDATION_FAILED: 'Validation failed',
   DELETED: 'Deleted',
 };
 
@@ -204,7 +208,17 @@ export default function CaptureList({ captures, onSessionExpired }) {
 
               {capture.status === 'PENDING_VALIDATION' && (
                 <p className="capture-file-help">
-                  Preview available after validation succeeds.
+                  Validation is queued. Preview will be available if it succeeds.
+                </p>
+              )}
+              {capture.status === 'VALIDATING' && (
+                <p className="capture-file-help" role="status" aria-live="polite">
+                  The capture is being checked. Preview will be available if validation succeeds.
+                </p>
+              )}
+              {(capture.status === 'REJECTED' || capture.status === 'VALIDATION_FAILED') && (
+                <p className="capture-feedback capture-feedback--error" role="status">
+                  {validationMessageForCapture(capture)}
                 </p>
               )}
 

@@ -14,9 +14,9 @@ Compose sets `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and
 engine URL is `http://engine:8000`.
 
 Flyway reads SQL files from the repository's single migration source,
-`database/migrations/`, packaged at `classpath:db/migration`. Six migrations
-create the 11 persistence tables and the model evaluation metrics view. Hibernate
-uses `ddl-auto=validate`, and Open EntityManager in View is disabled.
+`database/migrations/`, packaged at `classpath:db/migration`. Nine migrations
+create the persistence schema and lifecycle constraints. Hibernate uses
+`ddl-auto=validate`, and Open EntityManager in View is disabled.
 
 ## Package layout
 
@@ -27,7 +27,7 @@ layer. Spring Modulith treats the direct packages under
 ```text
 com.witness.backend
 ├── identity/{controller,dto,model,repository,service}
-├── capture/{model,repository}
+├── capture/{controller,dto,model,repository,service,storage}
 ├── analysis/{model,repository}
 ├── explanation/{model,repository}
 ├── modelregistry/{model,repository}
@@ -162,10 +162,63 @@ deviation of packet lengths. Empty captures return zero observations and null
 numeric measures. These are packet statistics, not network-flow statistics.
 
 WIT-6 imports remain `PENDING_VALIDATION`; no preview is available until the
-separate validation workflow has succeeded. Integration tests exercise owner,
-foreign-user, anonymous, pending, and available-capture behavior. Run the
-backend tests with Docker available:
+validation workflow described below has succeeded. Integration tests exercise
+owner, foreign-user, anonymous, pending, and available-capture behavior. Run
+the backend tests with Docker available:
 
 ```bash
 ./mvnw -B -ntp -Dtest=CaptureApiIntegrationTests,CapturePreviewServiceTests,CaptureServiceCleanupTests test
 ```
+
+## Capture validation lifecycle — US07
+
+The database-backed `CaptureValidationWorker` claims one pending capture at a
+time using PostgreSQL `FOR UPDATE SKIP LOCKED`. It calls the internal FastAPI
+endpoint with only the server-generated storage key, recorded size, and
+SHA-256. The engine verifies file readability, size and digest, then parses the
+complete PCAP/PCAPNG stream with Scapy and counts packets without retaining the
+packet list. Non-IP traffic and snaplen-truncated packet payloads are accepted;
+validation does not perform flow extraction or model compatibility checks.
+
+```text
+PENDING_VALIDATION -> VALIDATING -> AVAILABLE
+                              \-> REJECTED
+                              \-> PENDING_VALIDATION (retry delay)
+                              \-> VALIDATION_FAILED (retry exhaustion)
+```
+
+Content and integrity failures are permanently `REJECTED`. Transient engine or
+storage failures are retried up to three total attempts with 1- and 2-second
+backoffs; exhaustion becomes `VALIDATION_FAILED`. Attempts, completion time,
+Scapy version, successful packet count, allowlisted error code, and retryable
+flag are stored on the capture. Raw exceptions, paths, and packet payloads are
+never persisted or returned. There is no user retry endpoint.
+
+Each claim has a 30-minute lease (the engine HTTP read timeout is 20 minutes).
+The worker recovers expired claims during its next database poll: attempts
+below three return to the queue; an expired third attempt becomes
+`VALIDATION_FAILED`. Completion updates match the active status, attempt
+number, and unexpired lease, so stale workers cannot overwrite newer states or
+mark a deleted capture available. `DELETED` is terminal. The capture volume is
+mounted read-only in the engine, and the engine port is not published to the
+host.
+
+Spring-to-engine requests use a bearer token configured through
+`WITNESS_ENGINE_INTERNAL_TOKEN` in the ignored root `.env`. Generate a local
+value, for example with PowerShell:
+
+```powershell
+[Convert]::ToHexString([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+```
+
+Set that value in `.env` before starting Compose. In Windows PowerShell, use:
+
+```powershell
+$bytes = New-Object byte[] 32
+$rng = [Security.Cryptography.RandomNumberGenerator]::Create()
+$rng.GetBytes($bytes)
+[BitConverter]::ToString($bytes).Replace('-', '').ToLowerInvariant()
+```
+
+The engine fails closed if the token is absent; the credential is not sent to
+browser clients.

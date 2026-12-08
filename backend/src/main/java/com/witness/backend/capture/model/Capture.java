@@ -59,6 +59,33 @@ public class Capture {
     @Column(name = "deleted_at", nullable = true)
     private Instant deletedAt;
 
+    @Column(name = "validation_attempt_count", nullable = false)
+    private int validationAttemptCount;
+
+    @Column(name = "validation_started_at")
+    private Instant validationStartedAt;
+
+    @Column(name = "validation_lease_until")
+    private Instant validationLeaseUntil;
+
+    @Column(name = "validation_next_attempt_at")
+    private Instant validationNextAttemptAt;
+
+    @Column(name = "validation_completed_at")
+    private Instant validationCompletedAt;
+
+    @Column(name = "validation_parser_version", length = 64)
+    private String validationParserVersion;
+
+    @Column(name = "validation_packet_count")
+    private Long validationPacketCount;
+
+    @Column(name = "validation_error_code", length = 64)
+    private String validationErrorCode;
+
+    @Column(name = "validation_retryable")
+    private Boolean validationRetryable;
+
     /** Required by JPA. Use the public constructor when registering a new file. */
     protected Capture() {
     }
@@ -110,6 +137,9 @@ public class Capture {
         }
         status = CaptureStatus.DELETED;
         this.deletedAt = deletedAt;
+        validationStartedAt = null;
+        validationLeaseUntil = null;
+        validationNextAttemptAt = null;
     }
 
     public UUID getId() {
@@ -150,6 +180,30 @@ public class Capture {
 
     public Instant getDeletedAt() {
         return deletedAt;
+    }
+
+    public int getValidationAttemptCount() {
+        return validationAttemptCount;
+    }
+
+    public Instant getValidationCompletedAt() {
+        return validationCompletedAt;
+    }
+
+    public String getValidationParserVersion() {
+        return validationParserVersion;
+    }
+
+    public Long getValidationPacketCount() {
+        return validationPacketCount;
+    }
+
+    public String getValidationErrorCode() {
+        return validationErrorCode;
+    }
+
+    public Boolean getValidationRetryable() {
+        return validationRetryable;
     }
 
     private static String requireRelativeKey(String storageKey) {

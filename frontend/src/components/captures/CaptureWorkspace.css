@@ -204,9 +204,20 @@
   background: #fff4d6;
 }
 
+.capture-status--validating {
+  color: #175cd3;
+  background: #eff8ff;
+}
+
 .capture-status--available {
   color: #166534;
   background: #e8f5ec;
+}
+
+.capture-status--rejected,
+.capture-status--validation_failed {
+  color: #b42318;
+  background: #fef3f2;
 }
 
 .capture-card__metadata {

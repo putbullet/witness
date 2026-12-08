@@ -106,7 +106,7 @@ class CaptureServiceCleanupTests {
         return new CaptureService(
                 repository,
                 storage,
-                mock(CapturePreviewClient.class),
+                mock(CaptureEngineClient.class),
                 transactionManager);
     }
 

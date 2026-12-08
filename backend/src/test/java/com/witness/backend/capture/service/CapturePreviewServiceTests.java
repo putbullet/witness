@@ -29,7 +29,7 @@ import org.springframework.util.unit.DataSize;
 class CapturePreviewServiceTests {
 
     private final CaptureRepository repository = mock(CaptureRepository.class);
-    private final CapturePreviewClient previewClient = mock(CapturePreviewClient.class);
+    private final CaptureEngineClient previewClient = mock(CaptureEngineClient.class);
     private final CaptureService service = new CaptureService(
             repository,
             new CaptureStorage(System.getProperty("java.io.tmpdir"), DataSize.ofMegabytes(1)),
@@ -55,10 +55,10 @@ class CapturePreviewServiceTests {
                         new CapturePreviewResponse.NumericStatistics(64L, 64L, 64.0, 0.0)),
                 List.of("Packet", "Timestamp (UTC)", "Source IP", "Destination IP", "Protocol", "Length"),
                 List.of());
-        when(previewClient.preview(capture)).thenReturn(response);
+        when(previewClient.preview(any())).thenReturn(response);
 
         assertEquals(response, service.getPreview(user(ownerId), captureId));
-        verify(previewClient).preview(capture);
+        verify(previewClient).preview(any());
     }
 
     @Test
