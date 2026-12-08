@@ -64,7 +64,7 @@ public class Capture {
     }
 
     /**
-     * Registers an available capture and assigns its UUID in the application.
+     * Registers a pending capture and assigns its UUID in the application.
      *
      * @param ownerId identifier of the user who owns the capture
      * @param originalFilename name supplied with the uploaded file
@@ -92,7 +92,7 @@ public class Capture {
         this.storageKey = requireRelativeKey(storageKey);
         this.sizeBytes = sizeBytes;
         this.sha256 = normalizeSha256(sha256);
-        this.status = CaptureStatus.AVAILABLE;
+        this.status = CaptureStatus.PENDING_VALIDATION;
         this.createdAt = Instant.now();
     }
 

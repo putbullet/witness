@@ -23,6 +23,7 @@ import com.witness.backend.audit.repository.AuditLogRepository;
 import com.witness.backend.audit.model.AuditOutcome;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
+import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
 import com.witness.backend.explanation.model.AnalysisFeatureImportance;
 import com.witness.backend.explanation.repository.AnalysisFeatureImportanceRepository;
@@ -38,17 +39,28 @@ import com.witness.backend.modelregistry.repository.ModelEvaluationRepository;
 import com.witness.backend.modelregistry.model.ModelVersion;
 import com.witness.backend.modelregistry.repository.ModelVersionRepository;
 import java.net.InetAddress;
+import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicInteger;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
+import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.MigrationVersion;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.junit.jupiter.Container;
@@ -75,6 +87,9 @@ class PersistenceIntegrationTests {
 
     @Autowired
     private JdbcTemplate jdbcTemplate;
+
+    @Autowired
+    private DataSource dataSource;
 
     @Autowired
     private UserRepository userRepository;
@@ -137,7 +152,7 @@ class PersistenceIntegrationTests {
                 String.class);
 
         assertTrue(actualTables.containsAll(businessTables));
-        assertEquals(6, jdbcTemplate.queryForObject(
+        assertEquals(8, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class));
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.views "
@@ -154,6 +169,7 @@ class PersistenceIntegrationTests {
         ModelVersion model = modelVersionRepository.saveAndFlush(inactiveModel);
         Capture capture = captureRepository.saveAndFlush(new Capture(
                 user.getId(), "sample.pcapng", CaptureFormat.PCAPNG, "captures/sample.pcapng", 1024, SHA256));
+        markAvailableForAnalysis(capture);
         Analysis analysis = analysisRepository.saveAndFlush(new Analysis(
                 capture.getId(), user.getId(), model.getId(), Instant.now().plusSeconds(600)));
         AnalysisEvent event = analysisEventRepository.save(new AnalysisEvent(
@@ -274,6 +290,7 @@ class PersistenceIntegrationTests {
         ModelVersion model = modelVersionRepository.saveAndFlush(activeModel("v-constraints-1"));
         Capture capture = captureRepository.saveAndFlush(new Capture(
                 owner.getId(), "owner.pcap", CaptureFormat.PCAP, "captures/owner.pcap", 128, SHA256));
+        markAvailableForAnalysis(capture);
         Analysis analysis = analysisRepository.saveAndFlush(
                 new Analysis(capture.getId(), owner.getId(), model.getId(), null));
 
@@ -319,5 +336,136 @@ class PersistenceIntegrationTests {
                 "1",
                 0.5,
                 true);
+    }
+
+    @Test
+    void pendingCaptureCannotBeSelectedForAnalysis() {
+        User user = userRepository.saveAndFlush(new User(
+                "pending-capture@example.org", "encoded-test-hash", "Pending", "Capture", UserRole.USER));
+        ModelVersion inactiveModel = activeModel("v-pending-capture");
+        inactiveModel.deactivate();
+        ModelVersion model = modelVersionRepository.saveAndFlush(inactiveModel);
+        Capture capture = captureRepository.saveAndFlush(new Capture(
+                user.getId(), "pending.pcap", CaptureFormat.PCAP, "captures/pending.pcap", 64, SHA256));
+
+        assertEquals(CaptureStatus.PENDING_VALIDATION, capture.getStatus());
+        assertThrows(DataIntegrityViolationException.class, () -> analysisRepository.saveAndFlush(
+                new Analysis(capture.getId(), user.getId(), model.getId(), null)));
+    }
+
+    @Test
+    void concurrentStatusChangePreventsNewAnalysis() throws Exception {
+        User user = userRepository.saveAndFlush(new User(
+                "concurrent-capture@example.org", "encoded-test-hash", "Concurrent", "Capture", UserRole.USER));
+        ModelVersion inactiveModel = activeModel("v-concurrent-capture");
+        inactiveModel.deactivate();
+        ModelVersion model = modelVersionRepository.saveAndFlush(inactiveModel);
+        Capture capture = captureRepository.saveAndFlush(new Capture(
+                user.getId(), "concurrent.pcap", CaptureFormat.PCAP, "captures/concurrent.pcap", 64, SHA256));
+        markAvailableForAnalysis(capture);
+
+        ExecutorService executor = Executors.newSingleThreadExecutor();
+        AtomicInteger insertBackendPid = new AtomicInteger();
+        try (Connection statusChange = dataSource.getConnection()) {
+            statusChange.setAutoCommit(false);
+            try (var update = statusChange.prepareStatement(
+                    "UPDATE captures SET status = 'PENDING_VALIDATION' WHERE id = ?")) {
+                update.setObject(1, capture.getId());
+                update.executeUpdate();
+            }
+
+            Future<String> insertion = executor.submit(() -> {
+                try (Connection connection = dataSource.getConnection()) {
+                    try (var pidQuery = connection.prepareStatement("SELECT pg_backend_pid()");
+                            var result = pidQuery.executeQuery()) {
+                        result.next();
+                        insertBackendPid.set(result.getInt(1));
+                    }
+                    try (var insert = connection.prepareStatement(
+                            "INSERT INTO analyses (id, capture_id, requested_by, model_version_id, "
+                                    + "status, status_version, created_at) VALUES (?, ?, ?, ?, 'PENDING', 0, ?)")) {
+                        insert.setObject(1, UUID.randomUUID());
+                        insert.setObject(2, capture.getId());
+                        insert.setObject(3, user.getId());
+                        insert.setObject(4, model.getId());
+                        insert.setTimestamp(5, Timestamp.from(Instant.now()));
+                        insert.executeUpdate();
+                    }
+                    return "INSERTED";
+                } catch (SQLException failure) {
+                    return failure.getSQLState();
+                }
+            });
+
+            long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(5);
+            boolean waitingForCapture = false;
+            while (System.nanoTime() < deadline && !waitingForCapture) {
+                int pid = insertBackendPid.get();
+                if (pid != 0) {
+                    waitingForCapture = Boolean.TRUE.equals(jdbcTemplate.queryForObject(
+                            "SELECT wait_event_type = 'Lock' FROM pg_stat_activity WHERE pid = ?",
+                            Boolean.class, pid));
+                }
+                if (!waitingForCapture) {
+                    Thread.sleep(20);
+                }
+            }
+            assertTrue(waitingForCapture, "analysis insert should wait for the capture status update");
+            statusChange.commit();
+            assertEquals("23514", insertion.get(5, TimeUnit.SECONDS));
+        } finally {
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void versionSevenMigrationPreservesExistingCaptureRecordsAndStatus() {
+        String schema = "capture_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        String baseJdbcUrl = POSTGRES.getJdbcUrl();
+        String querySeparator = baseJdbcUrl.contains("?") ? "&" : "?";
+        String jdbcUrl = baseJdbcUrl + querySeparator + "currentSchema=" + schema;
+        DriverManagerDataSource dataSource = new DriverManagerDataSource(
+                jdbcUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
+
+        Flyway.configure()
+                .dataSource(dataSource)
+                .schemas(schema)
+                .defaultSchema(schema)
+                .locations("classpath:db/migration")
+                .target(MigrationVersion.fromVersion("6"))
+                .load()
+                .migrate();
+
+        JdbcTemplate legacyDatabase = new JdbcTemplate(dataSource);
+        UUID ownerId = UUID.randomUUID();
+        UUID captureId = UUID.randomUUID();
+        Timestamp createdAt = Timestamp.from(Instant.now());
+        legacyDatabase.update(
+                "INSERT INTO users (id, email, password_hash, first_name, last_name, role, active, created_at, updated_at) "
+                        + "VALUES (?, ?, ?, ?, ?, 'USER', TRUE, ?, ?)",
+                ownerId, "legacy-capture@example.org", "encoded-test-hash", "Legacy", "Owner", createdAt, createdAt);
+        legacyDatabase.update(
+                "INSERT INTO captures (id, owner_id, original_filename, file_format, storage_key, size_bytes, sha256, "
+                        + "status, created_at) VALUES (?, ?, ?, 'PCAP', ?, 64, ?, 'AVAILABLE', ?)",
+                captureId, ownerId, "legacy.pcap", "legacy/legacy.pcap", SHA256, createdAt);
+
+        Flyway.configure()
+                .dataSource(dataSource)
+                .schemas(schema)
+                .defaultSchema(schema)
+                .locations("classpath:db/migration")
+                .load()
+                .migrate();
+
+        assertEquals(1, legacyDatabase.queryForObject(
+                "SELECT COUNT(*) FROM captures WHERE id = ? AND status = 'AVAILABLE'", Integer.class, captureId));
+        assertEquals("7", legacyDatabase.queryForObject(
+                "SELECT version FROM flyway_schema_history WHERE description = 'add pending validation capture status' "
+                        + "AND success",
+                String.class));
+    }
+
+    private void markAvailableForAnalysis(Capture capture) {
+        jdbcTemplate.update("UPDATE captures SET status = 'AVAILABLE' WHERE id = ?", capture.getId());
     }
 }

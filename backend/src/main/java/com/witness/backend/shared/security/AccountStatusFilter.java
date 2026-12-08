@@ -49,6 +49,11 @@ public class AccountStatusFilter extends OncePerRequestFilter {
             }
 
             response.setStatus(HttpServletResponse.SC_UNAUTHORIZED);
+            CaptureSecurityErrorWriter.writeIfCaptureRequest(
+                    request,
+                    response,
+                    "AUTHENTICATION_REQUIRED",
+                    "Authentication is required.");
             return;
         }
 

@@ -45,4 +45,10 @@
 **/captures/
 **/results/
 **/storage/
+# The frontend capture workspace is source code, not stored capture data.
+!frontend/src/components/captures/
+!frontend/src/components/captures/**
+# The capture module's Java package contains production source, not stored data.
+!backend/src/main/java/com/witness/backend/capture/storage/
+!backend/src/main/java/com/witness/backend/capture/storage/**
 **/datasets/

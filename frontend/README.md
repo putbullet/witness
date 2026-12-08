@@ -5,7 +5,7 @@ React application written in JavaScript with Vite. Sign-in uses the Spring Boot 
 ## Sign-in — US01
 
 - `/login` displays the sign-in form.
-- `/espace` displays the signed-in USER account details.
+- `/espace` displays the signed-in USER account details and capture workspace.
 - `/admin` displays the signed-in ADMIN account details.
 - Requests without a session are redirected to `/login`.
 - Accounts with a different role are redirected to the route for their role.
@@ -25,6 +25,22 @@ From the admin dashboard, an administrator can create an active USER account by 
 The form reports missing and invalid fields. The backend also validates the data and rejects email addresses that are already in use. On success, the form confirms account creation and clears the submitted fields.
 
 Only an authenticated ADMIN can call `POST /api/admin/users`. The request uses JSON and the session's CSRF token. The backend sets the role and active state; it hashes the password and never returns it in the response.
+
+## Capture import — WIT-6
+
+The USER workspace lets an authenticated USER import `.pcap` and `.pcapng`
+files, review their metadata, and open the metadata detail panel for the
+SHA-256 digest. New imports show as **Pending validation** until WIT-7 performs
+detailed validation. The interface does not offer download, preview, or
+analysis actions.
+
+Uploads use the session cookie and a fresh CSRF token. The frontend accepts a
+maximum file size of 50 MiB by default; this is a usability check, while the
+backend remains authoritative. In Docker, Compose passes
+`WITNESS_UPLOAD_MAX_FILE_SIZE` to the frontend build. For local Vite work, set
+`VITE_CAPTURE_MAX_FILE_SIZE` in `frontend/.env.local` to match the backend
+value. See the [infrastructure guide](../docs/infrastructure.md) when changing
+upload limits.
 
 ## Run with Docker
 
@@ -81,11 +97,13 @@ After changing `.env.local`, restart Vite. For Docker, this value is provided at
 
 - `components/LoginForm.jsx`: credential entry, validation, and submission.
 - `components/CreateUserForm.jsx`: ADMIN creation of USER accounts.
+- `components/captures/`: USER capture import form, workspace, and metadata list.
 - `components/ProtectedRoute.jsx`: session verification and role-based redirects.
 - `pages/LoginPage.jsx`: sign-in page and restoration of an existing session.
 - `pages/AccountPage.jsx`: details for the signed-in account.
 - `services/apiConfig.js`: API base URL.
 - `services/sessionService.js`: CSRF, sign-in, and account lookup requests.
+- `services/captureService.js`: credentialed capture API requests and client-side file checks.
 - `App.jsx`: route definitions.
 
 The backend also enforces API permissions.
@@ -112,5 +130,7 @@ Manual checks:
 - Keep the session after refreshing the page.
 - Redirect to sign-in when no session exists.
 - Redirect to the correct dashboard for each role.
+- Import synthetic PCAP and PCAPNG files as a USER and confirm pending status.
+- Confirm ADMIN pages do not expose the capture workspace.
 
 An active account must exist in the local database to test sign-in in a browser. Backend automated tests create accounts in a separate temporary PostgreSQL database.

@@ -15,6 +15,12 @@ vi.mock('../services/sessionService.js', () => ({
   logout: vi.fn(),
 }));
 
+vi.mock('../components/captures/CaptureWorkspace.jsx', () => ({
+  default: () => (
+    <section aria-label="Capture workspace">Capture import</section>
+  ),
+}));
+
 const account = {
   id: 'account-01',
   email: 'member@witness.test',
@@ -84,6 +90,23 @@ describe('AccountPage logout', () => {
       screen.queryByRole('heading', { name: 'Create a user account' }),
     ).not.toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
+  });
+
+  it('shows the capture workspace only for USER accounts', () => {
+    const userView = renderAccount('USER');
+    expect(
+      screen.getByRole('region', { name: 'Capture workspace' }),
+    ).toBeInTheDocument();
+    userView.unmount();
+
+    renderAccount('ADMIN');
+
+    expect(
+      screen.queryByRole('region', { name: 'Capture workspace' }),
+    ).not.toBeInTheDocument();
+    expect(
+      screen.getByRole('heading', { name: 'Create a user account' }),
+    ).toBeInTheDocument();
   });
 
   it('logs out and replaces the current route with login', async () => {

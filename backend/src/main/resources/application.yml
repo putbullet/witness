@@ -1,6 +1,10 @@
 spring:
   application:
     name: witness-backend
+  servlet:
+    multipart:
+      max-file-size: ${WITNESS_UPLOAD_MAX_FILE_SIZE:50MB}
+      max-request-size: ${WITNESS_UPLOAD_MAX_REQUEST_SIZE:55MB}
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/witness}
     username: ${SPRING_DATASOURCE_USERNAME:witness}
@@ -38,3 +42,5 @@ witness:
   storage:
     captures-path: /data/captures
     results-path: /data/results
+  upload:
+    max-file-size: ${WITNESS_UPLOAD_MAX_FILE_SIZE:50MB}

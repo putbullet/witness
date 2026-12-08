@@ -9,7 +9,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface CaptureRepository extends JpaRepository<Capture, UUID> {
 
     /**
-     * Lists available captures for an owner, newest first.
+     * Lists non-deleted captures for an owner, newest first.
+     *
+     * <p>Pending captures are included so the owner can see import status; callers
+     * that offer analysis must separately require {@code AVAILABLE}.
      *
      * @param ownerId identifier of the owning user
      * @return non-deleted captures ordered by creation time

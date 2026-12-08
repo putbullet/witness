@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useOutletContext } from 'react-router';
 import CreateUserForm from '../components/CreateUserForm.jsx';
+import CaptureWorkspace from '../components/captures/CaptureWorkspace.jsx';
 import { logout } from '../services/sessionService.js';
 
 export default function AccountPage() {
@@ -50,7 +51,10 @@ export default function AccountPage() {
   }
 
   return (
-    <main className="account-page" aria-labelledby="account-title">
+    <main
+      className={`account-page${isAdmin ? '' : ' account-page--user'}`}
+      aria-labelledby="account-title"
+    >
       <h1 id="account-title" ref={headingRef} tabIndex={-1}>
         {title}
       </h1>
@@ -73,6 +77,7 @@ export default function AccountPage() {
       </dl>
 
       {isAdmin && <CreateUserForm />}
+      {account.role === 'USER' && <CaptureWorkspace />}
 
       {logoutError && (
         <p className="login-feedback login-feedback--error" role="alert">
