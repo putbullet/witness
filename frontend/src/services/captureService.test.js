@@ -17,6 +17,14 @@ const capture = {
   sha256: 'a'.repeat(64),
   status: 'PENDING_VALIDATION',
   createdAt: '2026-12-08T12:00:00Z',
+  validation: {
+    attemptCount: 0,
+    completedAt: null,
+    parserVersion: null,
+    packetCount: null,
+    errorCode: null,
+    retryable: null,
+  },
 };
 const preview = {
   summary: {
@@ -186,5 +194,23 @@ describe('captureService', () => {
   it('rejects unexpected capture response structures', async () => {
     fetchMock.mockResolvedValueOnce(jsonResponse(200, [{ ...capture, format: 'CSV' }]));
     await expect(listCaptures()).rejects.toBeInstanceOf(CaptureApiError);
+  });
+
+  it('accepts validation lifecycle statuses and safe result metadata', async () => {
+    const validatedCapture = {
+      ...capture,
+      status: 'AVAILABLE',
+      validation: {
+        attemptCount: 1,
+        completedAt: '2026-12-08T12:01:00Z',
+        parserVersion: 'scapy-2.6.1',
+        packetCount: 4,
+        errorCode: null,
+        retryable: false,
+      },
+    };
+    fetchMock.mockResolvedValueOnce(jsonResponse(200, [validatedCapture]));
+
+    await expect(listCaptures()).resolves.toEqual([validatedCapture]);
   });
 });

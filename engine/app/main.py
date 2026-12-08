@@ -1,8 +1,11 @@
-"""FastAPI service for WITNESS packet previews and AI engine health."""
+"""FastAPI service for WITNESS capture validation, packet previews, and health."""
 
+import hashlib
+import hmac
 import math
 import os
 import re
+import secrets
 from collections import Counter
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
@@ -10,7 +13,7 @@ from pathlib import Path
 from struct import error as StructError
 from typing import Any
 
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
@@ -45,6 +48,7 @@ PROTOCOL_NAMES = {
     58: "ICMPv6",
     132: "SCTP",
 }
+PARSER_VERSION = "scapy-" + version("scapy")
 
 EXPECTED_DEPENDENCIES = {
     "fastapi": "0.165.1",
@@ -61,7 +65,7 @@ EXPECTED_DEPENDENCIES = {
 
 app = FastAPI(
     title="WITNESS AI Engine",
-    description="Validated capture previews and infrastructure health; analysis is not implemented.",
+    description="Structural capture validation, packet previews, and infrastructure health; analysis is not implemented.",
     version=APP_VERSION,
 )
 
@@ -99,6 +103,37 @@ class CapturePreview(ApiModel):
     summary: PreviewSummary
     columns: list[str]
     rows: list[PacketRow]
+
+
+class CaptureValidation(ApiModel):
+    valid: bool
+    parser_version: str
+    packet_count: int | None
+    error_code: str | None
+    retryable: bool
+
+
+class CaptureReadFailure(Exception):
+    def __init__(self, code: str, retryable: bool) -> None:
+        super().__init__(code)
+        self.code = code
+        self.retryable = retryable
+
+
+class StrictCaptureStream:
+    """Preserves Scapy parsing while rejecting short reads inside file structures."""
+
+    def __init__(self, stream: Any) -> None:
+        self._stream = stream
+
+    def read(self, size: int = -1) -> bytes:
+        data = self._stream.read(size)
+        if size > 0 and data and len(data) < size:
+            raise CaptureReadFailure("MALFORMED_CAPTURE", False)
+        return data
+
+    def __getattr__(self, name: str) -> Any:
+        return getattr(self._stream, name)
 
 
 def _dependency_status() -> dict[str, dict[str, str | bool]]:
@@ -158,24 +193,14 @@ def health_check() -> JSONResponse:
 def capture_preview(
     storage_key: str,
     expected_size_bytes: int = Query(gt=0),
+    authorization: str | None = Header(default=None),
 ) -> CapturePreview:
-    if not CAPTURE_KEY_PATTERN.fullmatch(storage_key):
-        raise HTTPException(status_code=404, detail="Capture not found.")
-
     try:
-        root = CAPTURES_PATH.resolve(strict=True)
-        path = root / storage_key
-        if path.is_symlink():
-            raise HTTPException(status_code=404, detail="Capture not found.")
-        resolved_path = path.resolve(strict=True)
-        if resolved_path.parent != root or not resolved_path.is_file():
-            raise HTTPException(status_code=404, detail="Capture not found.")
-        if resolved_path.stat().st_size != expected_size_bytes:
-            raise HTTPException(status_code=422, detail="Capture data is unavailable.")
-    except FileNotFoundError as exception:
-        raise HTTPException(status_code=404, detail="Capture not found.") from exception
-    except OSError as exception:
-        raise HTTPException(status_code=422, detail="Capture data is unavailable.") from exception
+        _require_internal_access(authorization)
+        resolved_path = _resolve_capture_path(storage_key, expected_size_bytes)
+    except CaptureReadFailure as failure:
+        status_code = 404 if failure.code == "INVALID_STORAGE_KEY" else 422
+        raise HTTPException(status_code=status_code, detail="Capture data is unavailable.") from failure
 
     rows: list[PacketRow] = []
     protocols: Counter[str] = Counter()
@@ -189,7 +214,7 @@ def capture_preview(
 
     try:
         with resolved_path.open("rb") as capture_stream:
-            with PcapReader(capture_stream) as reader:
+            with PcapReader(StrictCaptureStream(capture_stream)) as reader:
                 for packet in reader:
                     packet_count += 1
                     timestamp = _packet_timestamp(packet)
@@ -230,6 +255,8 @@ def capture_preview(
                             protocol=protocol,
                             length=packet_length,
                         ))
+    except CaptureReadFailure as exception:
+        raise HTTPException(status_code=422, detail="Capture data is unavailable.") from exception
     except (OSError, EOFError, ValueError, StructError, Scapy_Exception) as exception:
         raise HTTPException(status_code=422, detail="Capture data is unavailable.") from exception
 
@@ -250,6 +277,163 @@ def capture_preview(
         ),
         columns=PREVIEW_COLUMNS,
         rows=rows,
+    )
+
+
+@app.post(
+    "/internal/captures/{storage_key}/validate",
+    response_model=CaptureValidation,
+    tags=["Captures"],
+    summary="Validate a stored capture",
+)
+def validate_capture(
+    storage_key: str,
+    expected_size_bytes: int = Query(ge=0),
+    expected_sha256: str = Query(pattern=r"^[0-9a-f]{64}$"),
+    authorization: str | None = Header(default=None),
+) -> CaptureValidation:
+    _require_internal_access(authorization)
+
+    try:
+        path = _resolve_capture_path(storage_key, expected_size_bytes)
+    except CaptureReadFailure as failure:
+        return _validation_failure_or_retry(failure)
+
+    try:
+        digest = hashlib.sha256()
+        with path.open("rb") as capture_stream:
+            for chunk in iter(lambda: capture_stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+    except OSError as exception:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "CAPTURE_FILE_UNAVAILABLE"},
+        ) from exception
+
+    if not hmac.compare_digest(digest.hexdigest(), expected_sha256):
+        return CaptureValidation(
+            valid=False,
+            parser_version=PARSER_VERSION,
+            packet_count=None,
+            error_code="SHA256_MISMATCH",
+            retryable=False,
+        )
+
+    if expected_size_bytes == 0:
+        return CaptureValidation(
+            valid=False,
+            parser_version=PARSER_VERSION,
+            packet_count=0,
+            error_code="EMPTY_CAPTURE",
+            retryable=False,
+        )
+
+    packet_count = 0
+    try:
+        with path.open("rb") as capture_stream:
+            with PcapReader(StrictCaptureStream(capture_stream)) as reader:
+                for packet in reader:
+                    if len(packet) > getattr(packet, "wirelen", len(packet)):
+                        return CaptureValidation(
+                            valid=False,
+                            parser_version=PARSER_VERSION,
+                            packet_count=None,
+                            error_code="MALFORMED_CAPTURE",
+                            retryable=False,
+                        )
+                    packet_count += 1
+    except CaptureReadFailure as exception:
+        if exception.retryable:
+            raise HTTPException(
+                status_code=503,
+                detail={"code": exception.code},
+            ) from exception
+        return CaptureValidation(
+            valid=False,
+            parser_version=PARSER_VERSION,
+            packet_count=None,
+            error_code=exception.code,
+            retryable=False,
+        )
+    except OSError as exception:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "CAPTURE_FILE_UNAVAILABLE"},
+        ) from exception
+    except (EOFError, ValueError, StructError, Scapy_Exception) as exception:
+        return CaptureValidation(
+            valid=False,
+            parser_version=PARSER_VERSION,
+            packet_count=None,
+            error_code="MALFORMED_CAPTURE",
+            retryable=False,
+        )
+
+    if packet_count == 0:
+        return CaptureValidation(
+            valid=False,
+            parser_version=PARSER_VERSION,
+            packet_count=0,
+            error_code="EMPTY_CAPTURE",
+            retryable=False,
+        )
+
+    return CaptureValidation(
+        valid=True,
+        parser_version=PARSER_VERSION,
+        packet_count=packet_count,
+        error_code=None,
+        retryable=False,
+    )
+
+
+def _require_internal_access(authorization: str | None) -> None:
+    configured_token = os.environ.get("WITNESS_ENGINE_INTERNAL_TOKEN", "")
+    if not configured_token:
+        raise HTTPException(status_code=503, detail="Internal service authentication is unavailable.")
+    if authorization is None or not authorization.startswith("Bearer "):
+        raise HTTPException(status_code=401, detail="Internal service authentication is required.")
+    supplied_token = authorization[len("Bearer "):]
+    if not secrets.compare_digest(
+        supplied_token.encode("utf-8"),
+        configured_token.encode("utf-8"),
+    ):
+        raise HTTPException(status_code=401, detail="Internal service authentication is required.")
+
+
+def _resolve_capture_path(storage_key: str, expected_size_bytes: int) -> Path:
+    if not CAPTURE_KEY_PATTERN.fullmatch(storage_key):
+        raise CaptureReadFailure("INVALID_STORAGE_KEY", False)
+
+    try:
+        root = CAPTURES_PATH.resolve(strict=True)
+        path = root / storage_key
+        if path.is_symlink():
+            raise CaptureReadFailure("INVALID_STORAGE_KEY", False)
+        resolved_path = path.resolve(strict=True)
+        if resolved_path.parent != root or not resolved_path.is_file():
+            raise CaptureReadFailure("INVALID_STORAGE_KEY", False)
+        if resolved_path.stat().st_size != expected_size_bytes:
+            raise CaptureReadFailure("FILE_SIZE_MISMATCH", False)
+        return resolved_path
+    except FileNotFoundError as exception:
+        raise CaptureReadFailure("CAPTURE_FILE_UNAVAILABLE", True) from exception
+    except OSError as exception:
+        raise CaptureReadFailure("CAPTURE_FILE_UNAVAILABLE", True) from exception
+
+
+def _validation_failure_or_retry(failure: CaptureReadFailure) -> CaptureValidation:
+    if failure.retryable:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": failure.code},
+        ) from failure
+    return CaptureValidation(
+        valid=False,
+        parser_version=PARSER_VERSION,
+        packet_count=None,
+        error_code=failure.code,
+        retryable=False,
     )
 
 

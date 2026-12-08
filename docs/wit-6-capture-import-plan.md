@@ -1,5 +1,11 @@
 # WIT-6 — PCAP/PCAPNG Import (Phase 1 Plan)
 
+> **Implementation status:** This document records the original WIT-6 design
+> before the later WIT-7/WIT-8 work. Capture import is implemented, and the
+> WIT-7 validation worker now reads pending captures through the internal
+> authenticated FastAPI validation endpoint. See the backend and engine
+> READMEs for the current lifecycle and operational contract.
+
 ## 1. Current architecture findings
 
 - Inspected `feature/WIT-6-capture-import`; the working tree was clean. The existing `stash@{0}` was listed and left untouched. No repository or parent `AGENTS.md` was found; the supplied project instructions apply.
@@ -67,9 +73,9 @@ Use a safe JSON error shape such as `{"code":"UNSUPPORTED_FORMAT","message":"Onl
 ## 7. WIT-7 / WIT-8 integration boundaries
 
 - **WIT-6 owns:** upload bytes, generated storage key, owner, digest/size metadata, and the `PENDING_VALIDATION` state.
-- **WIT-7 owns:** full PCAP/PCAPNG structure, compatibility validation, and validation outcome. Integration contract: address a capture by UUID, read it through a narrow read-only API added with WIT-7 (not the storage implementation package), and transition it to `AVAILABLE` only after success. WIT-6 adds no validation transition or failure status; WIT-7 must agree failure representation and retry policy.
+- **WIT-7 owns:** full PCAP/PCAPNG structure, integrity validation, and validation outcome. The implemented backend worker addresses captures by UUID, claims them in PostgreSQL, and calls the internal authenticated FastAPI validation route; only a successful worker result makes a capture `AVAILABLE`. WIT-6 adds no validation transition or failure status.
 - **WIT-8 owns:** preview and statistics, consuming only `AVAILABLE` captures or WIT-7's validated output. WIT-6 computes no preview or statistics.
-- There is no analysis endpoint today, and the existing FK enforces ownership but not capture readiness. Any later analysis/preview entry point must explicitly require `AVAILABLE`.
+- The existing FK enforces ownership but not capture readiness. The WIT-8 preview endpoint and future analysis entry points must explicitly require `AVAILABLE`.
 
 ## 8. Testing strategy
 
@@ -92,14 +98,14 @@ Use a safe JSON error shape such as `{"code":"UNSUPPORTED_FORMAT","message":"Onl
 
 - WIT-6 uses `PENDING_VALIDATION`; WIT-7 alone may make captures `AVAILABLE` after successful validation.
 - Upload limits are set to 50 MiB per file and 55 MiB per request in Spring, with a 55m Nginx cap. Keep them aligned when changing deployment settings.
-- **Coordination:** agree WIT-7's read-only capture API, validation-success transition, and failed/retry lifecycle before parallel implementation.
+- **Resolved for WIT-7:** validation uses the read-only capture volume, a backend-owned 30-minute lease, three total attempts with bounded backoff, permanent rejection for malformed/integrity failures, and `VALIDATION_FAILED` after retry exhaustion.
 - **Operational risk:** PostgreSQL and the volume are not one transaction. Compensation handles ordinary failures, but failed cleanup can leave an orphan; automated orphan reconciliation is outside WIT-6 unless the team requests it.
-- **Scope boundary:** WIT-6 performs only non-empty/size/signature checks needed to accept PCAP/PCAPNG safely. Full validation remains WIT-7; preview/statistics remain WIT-8.
+- **Scope boundary:** WIT-6 performs only non-empty/size/signature checks needed to accept PCAP/PCAPNG safely. Full validation is implemented by WIT-7; preview/statistics remain WIT-8.
 
 ## Phase 2 implementation contract
 
-- The implemented API is upload, owner-scoped list, and owner-scoped metadata detail only. It has no raw download, deletion, preview, analysis, or engine endpoint.
+- The WIT-6 API is upload, owner-scoped list, and owner-scoped metadata detail only. WIT-8 adds preview, and WIT-7 adds backend-to-engine validation; neither exposes raw download or a browser-facing engine endpoint.
 - V7 adds `PENDING_VALIDATION` without changing existing capture rows. New and retargeted analysis rows are database-rejected unless the capture is `AVAILABLE`.
 - V8 serializes that eligibility check with concurrent capture status updates by locking the capture row.
-- WIT-7 must provide the read-only validation integration and the only transition from `PENDING_VALIDATION` to `AVAILABLE` after success. Failure status and retry behavior remain for WIT-7 agreement.
+- WIT-7 provides the read-only internal validation integration and the only transition from `PENDING_VALIDATION` to `AVAILABLE` after success. Failure statuses and automatic retries are recorded in the additive V9 migration and backend README.
 - Development defaults are `WITNESS_UPLOAD_MAX_FILE_SIZE=50MB` and `WITNESS_UPLOAD_MAX_REQUEST_SIZE=55MB`; update `client_max_body_size` in Nginx if the request limit changes.

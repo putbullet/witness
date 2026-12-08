@@ -5,6 +5,8 @@ import CaptureList from './CaptureList.jsx';
 import './CaptureWorkspace.css';
 import { listCaptures } from '../../services/captureService.js';
 
+const VALIDATION_POLL_INTERVAL_MS = 1500;
+
 export default function CaptureWorkspace() {
   const navigate = useNavigate();
   const requestSequence = useRef(0);
@@ -29,9 +31,9 @@ export default function CaptureWorkspace() {
     }
   }, [handleSessionExpired]);
 
-  const refreshCaptures = useCallback(async (signal) => {
+  const refreshCaptures = useCallback(async (signal, { quiet = false } = {}) => {
     const requestId = ++requestSequence.current;
-    setIsLoading(true);
+    if (!quiet) setIsLoading(true);
     setListError('');
 
     try {
@@ -42,7 +44,7 @@ export default function CaptureWorkspace() {
       if (signal?.aborted || requestId !== requestSequence.current) return;
       handleListFailure(error);
     } finally {
-      if (!signal?.aborted && requestId === requestSequence.current) {
+      if (!quiet && !signal?.aborted && requestId === requestSequence.current) {
         setIsLoading(false);
       }
     }
@@ -71,6 +73,29 @@ export default function CaptureWorkspace() {
 
     return () => controller.abort();
   }, [handleListFailure]);
+
+  const hasActiveValidation = captures.some(
+    ({ status }) => status === 'PENDING_VALIDATION' || status === 'VALIDATING',
+  );
+
+  useEffect(() => {
+    if (!hasActiveValidation) return undefined;
+
+    const controller = new AbortController();
+    let timeoutId;
+    const poll = async () => {
+      await refreshCaptures(controller.signal, { quiet: true });
+      if (!controller.signal.aborted) {
+        timeoutId = window.setTimeout(poll, VALIDATION_POLL_INTERVAL_MS);
+      }
+    };
+
+    timeoutId = window.setTimeout(poll, VALIDATION_POLL_INTERVAL_MS);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeoutId);
+    };
+  }, [hasActiveValidation, refreshCaptures]);
 
   return (
     <section className="capture-workspace" aria-labelledby="captures-title">

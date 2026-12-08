@@ -8,14 +8,14 @@ WITNESS is an Explainable Artificial Intelligence (XAI) network intrusion detect
 
 ## Project overview
 
-WITNESS is being developed as a four-service Docker Compose stack. The frontend is currently a static Nginx placeholder. The Spring Boot backend is the only service intended to own business logic, authentication, authorization, database access, and analysis orchestration. The FastAPI engine currently provides infrastructure health checks only; no extraction, prediction, or explanation pipeline is implemented.
+WITNESS is developed as a four-service Docker Compose stack. The React frontend is served by Nginx. Spring Boot owns authentication, authorization, capture metadata, persistence, and validation orchestration. The internal FastAPI engine validates and previews stored PCAP/PCAPNG captures using Scapy. Flow extraction, prediction, and explanation are not implemented.
 
 ```mermaid
 flowchart LR
-    Browser[Browser] -->|HTTP| Nginx[Nginx placeholder]
-    Nginx -->|REST and future SSE| Backend[Spring Boot backend]
-    Backend -->|Internal HTTP| Engine[FastAPI AI engine]
-    Backend -->|JDBC| Database[(PostgreSQL)]
+    Browser[Browser] -->|HTTP| Nginx[Nginx + React]
+    Nginx -->|REST| Backend[Spring Boot backend]
+    Backend -->|Authenticated internal HTTP| Engine[FastAPI engine]
+    Backend -->|JDBC + validation worker| Database[(PostgreSQL)]
     Backend -->|Read/write| Captures[(Capture volume)]
     Engine -->|Read-only| Captures
     Engine -->|Read/write| Results[(Results volume)]
@@ -28,9 +28,9 @@ Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spr
 
 | Component | Technology | Current status |
 |---|---|---|
-| Frontend | Nginx; React + TypeScript planned | Static placeholder only |
-| Backend | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0 | Infrastructure foundation; no business endpoints yet |
-| AI engine | Python 3.12, FastAPI | `/health` only |
+| Frontend | React, JavaScript, Vite, Nginx | Authenticated capture import, status, and preview UI |
+| Backend | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0 | Authentication, capture APIs, ownership enforcement, database-backed validation worker |
+| AI engine | Python 3.12, FastAPI, Scapy | Internal PCAP/PCAPNG validation and packet preview; `/health` |
 | Flow extraction | CICFlowMeter 0.5.0 candidate | Compatibility with model training data pending |
 | Classifier | CatBoost 1.2.10 | Planned; no trained model |
 | Explanations | SHAP 0.54.1 | Planned; no explanation pipeline |
@@ -39,7 +39,7 @@ Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spr
 
 ## Planned capabilities
 
-- [ ] PCAP and PCAPNG upload and analysis
+- [x] PCAP and PCAPNG import, structural validation, and packet preview (WIT-6/7/8)
 - [ ] Network flow extraction and feature preprocessing
 - [ ] Machine learning classification
 - [ ] SHAP explanations
@@ -49,9 +49,9 @@ Only Nginx is published to the host, at <http://localhost:3000>. PostgreSQL, Spr
 
 ```text
 witness/
-├── frontend/                 # Nginx placeholder
+├── frontend/                 # React application and Nginx image
 ├── backend/                  # Spring Boot modular monolith
-├── engine/                   # FastAPI infrastructure foundation
+├── engine/                   # FastAPI validation and preview service
 ├── database/migrations/      # Flyway migration source
 ├── infrastructure/nginx/     # Reverse proxy configuration
 ├── docs/
@@ -70,7 +70,7 @@ git clone https://github.com/putbullet/witness.git
 cd witness
 
 cp .env.example .env
-# Set a local development password in .env
+# Set a local database password and generate WITNESS_ENGINE_INTERNAL_TOKEN in .env
 
 docker compose up -d --build
 docker compose ps

@@ -2,6 +2,7 @@ package com.witness.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.times;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -17,7 +18,9 @@ import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
 import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
-import com.witness.backend.capture.service.CapturePreviewClient;
+import com.witness.backend.capture.dto.CaptureValidationResponse;
+import com.witness.backend.capture.service.CaptureEngineClient;
+import com.witness.backend.capture.service.CaptureValidationWorker;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
@@ -28,6 +31,9 @@ import java.util.HexFormat;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -88,6 +94,7 @@ class CaptureApiIntegrationTests {
         properties.add("spring.servlet.multipart.max-file-size", () -> "1KB");
         properties.add("spring.servlet.multipart.max-request-size", () -> "2KB");
         properties.add("witness.upload.max-file-size", () -> "1KB");
+        properties.add("witness.validation.enabled", () -> "false");
     }
 
     @Autowired
@@ -106,7 +113,10 @@ class CaptureApiIntegrationTests {
     private JdbcTemplate jdbcTemplate;
 
     @MockitoBean
-    private CapturePreviewClient capturePreviewClient;
+    private CaptureEngineClient captureEngineClient;
+
+    @Autowired
+    private CaptureValidationWorker captureValidationWorker;
 
     @BeforeEach
     void createAccounts() {
@@ -274,7 +284,7 @@ class CaptureApiIntegrationTests {
                 List.of("Packet", "Timestamp (UTC)", "Source IP", "Destination IP", "Protocol", "Length"),
                 List.of(new CapturePreviewResponse.PacketRow(
                         1, "2026-12-08T12:00:00Z", "192.0.2.1", "198.51.100.2", "UDP", 42)));
-        when(capturePreviewClient.preview(any())).thenReturn(preview);
+        when(captureEngineClient.preview(any())).thenReturn(preview);
 
         mockMvc.perform(get("/api/captures/{id}/preview", availableCapture.getId()).session(ownerSession))
                 .andExpect(status().isOk())
@@ -299,7 +309,159 @@ class CaptureApiIntegrationTests {
                 .andExpect(jsonPath("$.code").value("CAPTURE_NOT_FOUND"));
         mockMvc.perform(get("/api/captures/{id}/preview", availableCapture.getId()))
                 .andExpect(status().isUnauthorized());
-        verify(capturePreviewClient).preview(any());
+        verify(captureEngineClient).preview(any());
+    }
+
+    @Test
+    void claimsPendingCaptureAndPersistsSuccessfulValidation() throws Exception {
+        MockHttpSession ownerSession = loginAs(OWNER_EMAIL);
+        Capture capture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        when(captureEngineClient.validate(any())).thenReturn(
+                new CaptureValidationResponse(true, "scapy-2.6.1", 3L, null, false));
+
+        assertThat(captureValidationWorker.processOne()).isTrue();
+
+        Capture validated = captureRepository.findById(capture.getId()).orElseThrow();
+        assertThat(validated.getStatus()).isEqualTo(CaptureStatus.AVAILABLE);
+        assertThat(validated.getValidationAttemptCount()).isEqualTo(1);
+        assertThat(validated.getValidationCompletedAt()).isNotNull();
+        assertThat(validated.getValidationParserVersion()).isEqualTo("scapy-2.6.1");
+        assertThat(validated.getValidationPacketCount()).isEqualTo(3L);
+        assertThat(validated.getValidationErrorCode()).isNull();
+
+        mockMvc.perform(get("/api/captures/{id}", capture.getId()).session(ownerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.validation.attemptCount").value(1))
+                .andExpect(jsonPath("$.validation.packetCount").value(3))
+                .andExpect(jsonPath("$.validation.parserVersion").value("scapy-2.6.1"));
+    }
+
+    @Test
+    void rejectsMalformedCaptureWithoutRetrying() {
+        Capture capture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        when(captureEngineClient.validate(any())).thenReturn(
+                new CaptureValidationResponse(false, "scapy-2.6.1", null, "MALFORMED_CAPTURE", false));
+
+        assertThat(captureValidationWorker.processOne()).isTrue();
+
+        Capture rejected = captureRepository.findById(capture.getId()).orElseThrow();
+        assertThat(rejected.getStatus()).isEqualTo(CaptureStatus.REJECTED);
+        assertThat(rejected.getValidationAttemptCount()).isEqualTo(1);
+        assertThat(rejected.getValidationErrorCode()).isEqualTo("MALFORMED_CAPTURE");
+        assertThat(rejected.getValidationRetryable()).isFalse();
+    }
+
+    @Test
+    void retriesTransientFailuresAndExhaustsAfterThreeAttempts() {
+        Capture capture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        when(captureEngineClient.validate(any())).thenReturn(
+                CaptureValidationResponse.infrastructureFailure("ENGINE_UNAVAILABLE"));
+
+        for (int attempt = 1; attempt <= 3; attempt++) {
+            assertThat(captureValidationWorker.processOne()).isTrue();
+            Capture afterAttempt = captureRepository.findById(capture.getId()).orElseThrow();
+            assertThat(afterAttempt.getValidationAttemptCount()).isEqualTo(attempt);
+            if (attempt < 3) {
+                assertThat(afterAttempt.getStatus()).isEqualTo(CaptureStatus.PENDING_VALIDATION);
+                assertThat(afterAttempt.getValidationRetryable()).isTrue();
+                jdbcTemplate.update(
+                        "UPDATE captures SET validation_next_attempt_at = CURRENT_TIMESTAMP - INTERVAL '1 second' "
+                                + "WHERE id = ?",
+                        capture.getId());
+            } else {
+                assertThat(afterAttempt.getStatus()).isEqualTo(CaptureStatus.VALIDATION_FAILED);
+                assertThat(afterAttempt.getValidationCompletedAt()).isNotNull();
+                assertThat(afterAttempt.getValidationErrorCode()).isEqualTo("ENGINE_UNAVAILABLE");
+                assertThat(afterAttempt.getValidationRetryable()).isTrue();
+            }
+        }
+
+        assertThat(captureValidationWorker.processOne()).isFalse();
+    }
+
+    @Test
+    void recoversExpiredClaimsAndIgnoresResultsForDeletedCaptures() throws Exception {
+        Capture recoveredCapture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        jdbcTemplate.update(
+                "UPDATE captures SET status = 'VALIDATING', validation_attempt_count = 1, "
+                        + "validation_started_at = CURRENT_TIMESTAMP - INTERVAL '31 minutes', "
+                        + "validation_lease_until = CURRENT_TIMESTAMP - INTERVAL '1 second' WHERE id = ?",
+                recoveredCapture.getId());
+        when(captureEngineClient.validate(any())).thenReturn(
+                new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false));
+
+        assertThat(captureValidationWorker.processOne()).isFalse();
+        Capture requeued = captureRepository.findById(recoveredCapture.getId()).orElseThrow();
+        assertThat(requeued.getStatus()).isEqualTo(CaptureStatus.PENDING_VALIDATION);
+        assertThat(requeued.getValidationAttemptCount()).isEqualTo(1);
+        assertThat(requeued.getValidationErrorCode()).isEqualTo("VALIDATION_INTERRUPTED");
+        jdbcTemplate.update(
+                "UPDATE captures SET validation_next_attempt_at = CURRENT_TIMESTAMP - INTERVAL '1 second' "
+                        + "WHERE id = ?",
+                recoveredCapture.getId());
+
+        assertThat(captureValidationWorker.processOne()).isTrue();
+        Capture recovered = captureRepository.findById(recoveredCapture.getId()).orElseThrow();
+        assertThat(recovered.getStatus()).isEqualTo(CaptureStatus.AVAILABLE);
+        assertThat(recovered.getValidationAttemptCount()).isEqualTo(2);
+
+        Capture deletedCapture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        when(captureEngineClient.validate(any())).thenAnswer(invocation -> {
+            jdbcTemplate.update(
+                    "UPDATE captures SET status = 'DELETED', deleted_at = CURRENT_TIMESTAMP, "
+                            + "validation_started_at = NULL, validation_lease_until = NULL WHERE id = ?",
+                    deletedCapture.getId());
+            return new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false);
+        });
+
+        assertThat(captureValidationWorker.processOne()).isTrue();
+        assertThat(captureRepository.findById(deletedCapture.getId()).orElseThrow().getStatus())
+                .isEqualTo(CaptureStatus.DELETED);
+    }
+
+    @Test
+    void concurrentWorkersCannotClaimTheSameCapture() throws Exception {
+        createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        CountDownLatch validationStarted = new CountDownLatch(1);
+        CountDownLatch releaseValidation = new CountDownLatch(1);
+        when(captureEngineClient.validate(any())).thenAnswer(invocation -> {
+            validationStarted.countDown();
+            if (!releaseValidation.await(10, TimeUnit.SECONDS)) {
+                throw new IllegalStateException("Timed out waiting to release test validation");
+            }
+            return new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false);
+        });
+
+        var executor = Executors.newSingleThreadExecutor();
+        try {
+            var firstWorker = executor.submit(captureValidationWorker::processOne);
+            assertThat(validationStarted.await(10, TimeUnit.SECONDS)).isTrue();
+            assertThat(captureValidationWorker.processOne()).isFalse();
+            releaseValidation.countDown();
+            assertThat(firstWorker.get(10, TimeUnit.SECONDS)).isTrue();
+            verify(captureEngineClient, times(1)).validate(any());
+        } finally {
+            releaseValidation.countDown();
+            executor.shutdownNow();
+        }
+    }
+
+    @Test
+    void usersCannotChangeValidationStatusAndForeignUsersCannotReadResult() throws Exception {
+        MockHttpSession ownerSession = loginAs(OWNER_EMAIL);
+        MockHttpSession otherSession = loginAs(OTHER_EMAIL);
+        Capture capture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        CsrfToken csrf = fetchCsrf(ownerSession);
+
+        mockMvc.perform(post("/api/captures/{id}/validation", capture.getId())
+                        .session(ownerSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(get("/api/captures/{id}", capture.getId()).session(otherSession))
+                .andExpect(status().isNotFound());
+
+        assertThat(captureRepository.findById(capture.getId()).orElseThrow().getStatus())
+                .isEqualTo(CaptureStatus.PENDING_VALIDATION);
     }
 
     private Capture createCapture(String ownerEmail, CaptureStatus status) {

@@ -39,6 +39,10 @@ management:
 witness:
   engine:
     base-url: ${ENGINE_BASE_URL:http://localhost:8000}
+    internal-token: ${WITNESS_ENGINE_INTERNAL_TOKEN:}
+  validation:
+    enabled: ${WITNESS_VALIDATION_ENABLED:true}
+    poll-interval-ms: ${WITNESS_VALIDATION_POLL_INTERVAL_MS:1000}
   storage:
     captures-path: /data/captures
     results-path: /data/results

@@ -28,6 +28,49 @@ const CAPTURE_ERROR_MESSAGES = {
   PREVIEW_UNAVAILABLE: 'A preview cannot be generated for this capture right now.',
 };
 
+const VALIDATION_ERROR_MESSAGES = {
+  EMPTY_CAPTURE: 'No packets were found in this capture.',
+  MALFORMED_CAPTURE: 'This PCAP/PCAPNG file is malformed or truncated.',
+  FILE_SIZE_MISMATCH: 'The stored capture did not pass its integrity check.',
+  SHA256_MISMATCH: 'The stored capture did not pass its integrity check.',
+};
+
+const CAPTURE_STATUSES = [
+  'PENDING_VALIDATION',
+  'VALIDATING',
+  'AVAILABLE',
+  'REJECTED',
+  'VALIDATION_FAILED',
+  'DELETED',
+];
+
+function isCaptureValidation(value) {
+  return Boolean(
+    value &&
+      Number.isSafeInteger(value.attemptCount) &&
+      value.attemptCount >= 0 &&
+      (value.completedAt === null ||
+        (typeof value.completedAt === 'string' &&
+          Number.isFinite(Date.parse(value.completedAt)))) &&
+      (value.parserVersion === null || typeof value.parserVersion === 'string') &&
+      (value.packetCount === null ||
+        (Number.isSafeInteger(value.packetCount) && value.packetCount >= 0)) &&
+      (value.errorCode === null || typeof value.errorCode === 'string') &&
+      (value.retryable === null || typeof value.retryable === 'boolean'),
+  );
+}
+
+export function validationMessageForCapture(capture) {
+  if (capture.status === 'REJECTED') {
+    return VALIDATION_ERROR_MESSAGES[capture.validation.errorCode] ||
+      'This capture could not be validated. Import a valid PCAP/PCAPNG file.';
+  }
+  if (capture.status === 'VALIDATION_FAILED') {
+    return 'The validation service could not complete its checks. Please try importing the capture again later.';
+  }
+  return '';
+}
+
 function configuredMaxFileSize() {
   const configuredValue = import.meta.env.VITE_CAPTURE_MAX_FILE_SIZE?.trim();
   if (!configuredValue) return DEFAULT_MAX_FILE_SIZE_BYTES;
@@ -92,9 +135,10 @@ function isCaptureResponse(value) {
       value.sizeBytes > 0 &&
       typeof value.sha256 === 'string' &&
       /^[a-f\d]{64}$/i.test(value.sha256) &&
-      ['PENDING_VALIDATION', 'AVAILABLE', 'DELETED'].includes(value.status) &&
+      CAPTURE_STATUSES.includes(value.status) &&
       typeof value.createdAt === 'string' &&
-      Number.isFinite(Date.parse(value.createdAt)),
+      Number.isFinite(Date.parse(value.createdAt)) &&
+      isCaptureValidation(value.validation),
   );
 }
 

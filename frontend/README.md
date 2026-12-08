@@ -30,9 +30,11 @@ Only an authenticated ADMIN can call `POST /api/admin/users`. The request uses J
 
 The USER workspace lets an authenticated USER import `.pcap` and `.pcapng`
 files, review their metadata, and open the metadata detail panel for the
-SHA-256 digest. New imports show as **Pending validation** until WIT-7 performs
-detailed validation. Only captures marked **Available** show the packet
-preview action.
+SHA-256 digest. New imports show **Pending validation**, then **Validation in
+progress** while the backend worker checks the full capture. The list refreshes
+while validation is active. Successful captures show **Available** and enable
+the packet preview action. Rejected captures show a safe content/integrity
+message; exhausted infrastructure failures show a generic validation failure.
 
 The preview shows the first 50 packets with timestamps, IP addresses, protocol,
 and captured packet length, plus whole-capture dimensions, missing-field
@@ -42,7 +44,9 @@ ownership. Packet summaries are not flow summaries.
 
 Uploads use the session cookie and a fresh CSRF token. The frontend accepts a
 maximum file size of 50 MiB by default; this is a usability check, while the
-backend remains authoritative. In Docker, Compose passes
+backend remains authoritative. Status transitions and the three-attempt
+backend retry policy are described in [the backend README](../backend/README.md).
+In Docker, Compose passes
 `WITNESS_UPLOAD_MAX_FILE_SIZE` to the frontend build. For local Vite work, set
 `VITE_CAPTURE_MAX_FILE_SIZE` in `frontend/.env.local` to match the backend
 value. See the [infrastructure guide](../docs/infrastructure.md) when changing
