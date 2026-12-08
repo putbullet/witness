@@ -93,6 +93,20 @@ public class User {
         }
     }
 
+    /**
+     * Updates the editable profile information of an account.
+     *
+     * @param email new email address
+     * @param firstName new first name
+     * @param lastName new last name
+     */
+    public void updateProfile(String email, String firstName, String lastName) {
+        this.email = normalizeEmail(email);
+        this.firstName = Objects.requireNonNull(firstName, "firstName").trim();
+        this.lastName = Objects.requireNonNull(lastName, "lastName").trim();
+        this.updatedAt = Instant.now();
+    }
+
     public UUID getId() {
         return id;
     }

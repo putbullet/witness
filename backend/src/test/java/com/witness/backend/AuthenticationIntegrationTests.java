@@ -6,6 +6,8 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.patch;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.put;
 
 import com.jayway.jsonpath.JsonPath;
 import com.witness.backend.identity.model.User;
@@ -367,6 +369,266 @@ class AuthenticationIntegrationTests {
         assertThat(send(browser.client(), "GET", "/api/auth/me", null)
                 .statusCode()).isEqualTo(200);
     }
+
+    @Test
+    void adminCanListUserAccounts() throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+
+        mockMvc.perform(get("/api/admin/users").session(adminSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.length()").value(2))
+                .andExpect(jsonPath("$[0].role").value("USER"))
+                .andExpect(jsonPath("$[0].active").exists());
+    }
+
+    @Test
+    void anonymousAndUserCannotListAccounts() throws Exception {
+        mockMvc.perform(get("/api/admin/users"))
+                .andExpect(status().isUnauthorized());
+
+        MockHttpSession userSession = loginAs(USER_EMAIL);
+
+        mockMvc.perform(get("/api/admin/users").session(userSession))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void adminCanUpdateUserProfile() throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+
+        String requestBody = """
+                {
+                  "email": "  updated@witness.test  ",
+                  "firstName": "  Updated  ",
+                  "lastName": "  Account  "
+                }
+                """;
+
+        CsrfData csrf = fetchCsrf(adminSession);
+
+        mockMvc.perform(put("/api/admin/users/" + user.getId())
+                        .session(adminSession)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.email")
+                        .value("updated@witness.test"))
+                .andExpect(jsonPath("$.firstName").value("Updated"))
+                .andExpect(jsonPath("$.lastName").value("Account"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.active").value(true));
+
+        User updated = userRepository.findById(user.getId()).orElseThrow();
+
+        assertThat(updated.getEmail()).isEqualTo("updated@witness.test");
+        assertThat(updated.getFirstName()).isEqualTo("Updated");
+        assertThat(updated.getLastName()).isEqualTo("Account");
+    }
+
+
+    @Test
+    void duplicateEmailUpdateIsRejectedWithoutChangingAccount()
+            throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+
+        String requestBody = """
+                {
+                  "email": "ADMIN@WITNESS.TEST",
+                  "firstName": "Changed",
+                  "lastName": "Account"
+                }
+                """;
+
+        CsrfData csrf = fetchCsrf(adminSession);
+
+        mockMvc.perform(put("/api/admin/users/" + user.getId())
+                        .session(adminSession)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isConflict());
+
+        User unchanged = userRepository.findById(user.getId())
+                .orElseThrow();
+
+        assertThat(unchanged.getEmail()).isEqualTo(USER_EMAIL);
+        assertThat(unchanged.getFirstName()).isEqualTo("Test");
+        assertThat(unchanged.getLastName()).isEqualTo("Account");
+    }
+
+    @Test
+    void invalidUpdateIsRejectedWithoutChangingAccount() throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+
+        String requestBody = """
+                {
+                  "email": "invalid-email",
+                  "firstName": " ",
+                  "lastName": ""
+                }
+                """;
+
+        CsrfData csrf = fetchCsrf(adminSession);
+
+        mockMvc.perform(put("/api/admin/users/" + user.getId())
+                        .session(adminSession)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.firstName").exists())
+                .andExpect(jsonPath("$.fieldErrors.lastName").exists());
+
+        User unchanged = userRepository.findById(user.getId())
+                .orElseThrow();
+
+        assertThat(unchanged.getEmail()).isEqualTo(USER_EMAIL);
+        assertThat(unchanged.getFirstName()).isEqualTo("Test");
+        assertThat(unchanged.getLastName()).isEqualTo("Account");
+    }
+
+    @Test
+    void userCannotUpdateAnotherAccount() throws Exception {
+        MockHttpSession userSession = loginAs(USER_EMAIL);
+        CsrfData csrf = fetchCsrf(userSession);
+
+        String requestBody = """
+                {
+                  "email": "changed@witness.test",
+                  "firstName": "Changed",
+                  "lastName": "Account"
+                }
+                """;
+
+        mockMvc.perform(put("/api/admin/users/" + user.getId())
+                        .session(userSession)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isForbidden());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow()
+                .getEmail()).isEqualTo(USER_EMAIL);
+    }
+
+
+    @Test
+    void adminCanDeactivateUserAccount() throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        CsrfData csrf = fetchCsrf(adminSession);
+
+        mockMvc.perform(patch(
+                        "/api/admin/users/" + user.getId() + "/deactivate")
+                        .session(adminSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false))
+                .andExpect(jsonPath("$.email").value(USER_EMAIL));
+
+        User deactivated = userRepository.findById(user.getId())
+                .orElseThrow();
+
+        assertThat(deactivated.isActive()).isFalse();
+    }
+
+
+    @Test
+    void deactivatedUserCannotReuseExistingSession() throws Exception {
+        MockHttpSession userSession = loginAs(USER_EMAIL);
+
+        // Confirm that the user's session initially works.
+        mockMvc.perform(get("/api/auth/me").session(userSession))
+                .andExpect(status().isOk());
+
+        // An administrator deactivates the account.
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        CsrfData csrf = fetchCsrf(adminSession);
+
+        mockMvc.perform(patch(
+                        "/api/admin/users/" + user.getId() + "/deactivate")
+                        .session(adminSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(false));
+
+        // The previously authenticated user's next request must fail.
+        mockMvc.perform(get("/api/auth/me").session(userSession))
+                .andExpect(status().isUnauthorized());
+
+        assertThat(userSession.isInvalid()).isTrue();
+    }
+
+
+    @Test
+    void anonymousAndUserCannotDeactivateAccounts() throws Exception {
+        MockHttpSession anonymousSession = new MockHttpSession();
+        CsrfData anonymousCsrf = fetchCsrf(anonymousSession);
+
+        mockMvc.perform(patch(
+                        "/api/admin/users/" + user.getId() + "/deactivate")
+                        .session(anonymousSession)
+                        .header(anonymousCsrf.headerName(), anonymousCsrf.token()))
+                .andExpect(status().isUnauthorized());
+
+        MockHttpSession userSession = loginAs(USER_EMAIL);
+        CsrfData csrf = fetchCsrf(userSession);
+
+        mockMvc.perform(patch(
+                        "/api/admin/users/" + user.getId() + "/deactivate")
+                        .session(userSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isForbidden());
+
+        assertThat(userRepository.findById(user.getId()).orElseThrow()
+                .isActive()).isTrue();
+    }
+
+    @Test
+    void adminCannotDeactivateAnotherAdmin() throws Exception {
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        CsrfData csrf = fetchCsrf(adminSession);
+
+        mockMvc.perform(patch(
+                        "/api/admin/users/" + admin.getId() + "/deactivate")
+                        .session(adminSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isNotFound());
+
+        assertThat(userRepository.findById(admin.getId()).orElseThrow()
+                .isActive()).isTrue();
+    }
+
+
+    @Test
+    void anonymousCannotUpdateUserAccount() throws Exception {
+        MockHttpSession anonymousSession = new MockHttpSession();
+        CsrfData csrf = fetchCsrf(anonymousSession);
+
+        String requestBody = """
+                {
+                  "email": "changed@witness.test",
+                  "firstName": "Changed",
+                  "lastName": "Account"
+                }
+                """;
+
+        mockMvc.perform(put("/api/admin/users/" + user.getId())
+                        .session(anonymousSession)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(requestBody))
+                .andExpect(status().isUnauthorized());
+
+        User unchanged = userRepository.findById(user.getId())
+                .orElseThrow();
+
+        assertThat(unchanged.getEmail()).isEqualTo(USER_EMAIL);
+        assertThat(unchanged.getFirstName()).isEqualTo("Test");
+    }
+
+
 
     private User createAccount(
             String email, UserRole role, boolean active) {

@@ -4,6 +4,8 @@ import java.util.Optional;
 import java.util.UUID;
 import com.witness.backend.identity.model.User;
 import org.springframework.data.jpa.repository.JpaRepository;
+import java.util.List;
+import com.witness.backend.identity.model.UserRole;
 
 /** Persistence operations for user accounts owned by the identity module. */
 public interface UserRepository extends JpaRepository<User, UUID> {
@@ -23,4 +25,14 @@ public interface UserRepository extends JpaRepository<User, UUID> {
      * @return true when the address is already in use
      */
     boolean existsByEmailIgnoreCase(String email);
+
+    /**
+     * Checks whether another account already uses the given email.
+     */
+    boolean existsByEmailIgnoreCaseAndIdNot(String email, UUID id);
+
+    /**
+     * Retrieves accounts belonging to a specific role.
+     */
+    List<User> findAllByRoleOrderByCreatedAtDesc(UserRole role);
 }

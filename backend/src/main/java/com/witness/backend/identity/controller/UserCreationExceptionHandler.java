@@ -14,6 +14,7 @@ import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.validation.FieldError;
+import com.witness.backend.identity.service.UserNotFoundException;
 
 /** Returns safe, field-level errors for administrator account creation. */
 @RestControllerAdvice(basePackageClasses = UserManagementController.class)
@@ -57,6 +58,14 @@ public class UserCreationExceptionHandler {
     @ExceptionHandler(DataIntegrityViolationException.class)
     public ResponseEntity<UserCreationErrorResponse> concurrentEmailAlreadyUsed() {
         return duplicateEmailResponse();
+    }
+
+    @ExceptionHandler(UserNotFoundException.class)
+    public ResponseEntity<UserCreationErrorResponse> userNotFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(
+                new UserCreationErrorResponse(
+                        "The requested user account was not found.",
+                        Map.of()));
     }
 
     private ResponseEntity<UserCreationErrorResponse> duplicateEmailResponse() {
