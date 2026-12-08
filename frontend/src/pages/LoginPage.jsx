@@ -12,7 +12,7 @@ export default function LoginPage() {
   });
 
   useEffect(() => {
-    document.title = 'Witness | Connexion';
+    document.title = 'Witness | Sign in';
 
     const controller = new AbortController();
 
@@ -40,7 +40,7 @@ export default function LoginPage() {
           error:
             error instanceof Error
               ? error.message
-              : 'Impossible de vérifier votre session.',
+              : 'Unable to verify your session.',
         });
       });
 
@@ -49,10 +49,10 @@ export default function LoginPage() {
 
   return (
     <main className="login-page" aria-labelledby="login-title">
-      <h1 id="login-title">Connexion à Witness</h1>
+      <h1 id="login-title">Sign in to Witness</h1>
 
       {sessionCheck.status === 'loading' && (
-        <p role="status">Vérification de votre session…</p>
+        <p role="status">Checking your session…</p>
       )}
 
       {sessionCheck.status === 'error' && (
@@ -69,7 +69,7 @@ export default function LoginPage() {
             className="login-submit"
             onClick={() => window.location.reload()}
           >
-            Réessayer
+            Try again
           </button>
         </div>
       )}

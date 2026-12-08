@@ -70,7 +70,7 @@ describe('logout service', () => {
       .mockResolvedValueOnce({ ok: false, status: 500 });
 
     await expect(logout()).rejects.toThrow(
-      'La déconnexion a échoué. Veuillez réessayer.',
+      'Sign-out failed. Please try again.',
     );
   });
 
@@ -78,7 +78,7 @@ describe('logout service', () => {
     fetchMock.mockRejectedValueOnce(new TypeError('offline'));
 
     await expect(logout()).rejects.toThrow(
-      'Impossible de joindre le serveur. Veuillez réessayer.',
+      'Unable to connect to the server. Please try again.',
     );
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });

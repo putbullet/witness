@@ -4,6 +4,6 @@ package com.witness.backend.identity.service;
 public class UserAlreadyExistsException extends RuntimeException {
 
     public UserAlreadyExistsException() {
-        super("Cette adresse email est déjà utilisée.");
+        super("This email address is already in use.");
     }
 }

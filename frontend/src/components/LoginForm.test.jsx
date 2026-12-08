@@ -17,12 +17,12 @@ function renderLoginForm() {
 
         <Route
           path="/admin"
-          element={<h1>Espace administrateur</h1>}
+          element={<h1>Admin dashboard</h1>}
         />
 
         <Route
           path="/espace"
-          element={<h1>Espace utilisateur</h1>}
+          element={<h1>User dashboard</h1>}
         />
       </Routes>
     </MemoryRouter>
@@ -33,18 +33,18 @@ function fillCredentials(
   email = 'user@witness.test',
   password = 'UserPass123!',
 ) {
-  fireEvent.change(screen.getByLabelText(/adresse email/i), {
+  fireEvent.change(screen.getByLabelText(/email address/i), {
     target: { value: email },
   });
 
-  fireEvent.change(screen.getByLabelText(/mot de passe/i), {
+  fireEvent.change(screen.getByLabelText(/password/i), {
     target: { value: password },
   });
 }
 
 function submitForm() {
   fireEvent.click(
-    screen.getByRole('button', { name: /se connecter/i })
+    screen.getByRole('button', { name: /sign in/i })
   );
 }
 
@@ -59,7 +59,7 @@ describe('LoginForm', () => {
     submitForm();
 
     expect(
-      screen.getByText('Veuillez saisir votre adresse email.')
+      screen.getByText('Please enter your email address.')
     ).toBeInTheDocument();
 
     expect(login).not.toHaveBeenCalled();
@@ -73,7 +73,7 @@ describe('LoginForm', () => {
     submitForm();
 
     expect(
-      screen.getByText('Veuillez saisir une adresse email valide.')
+      screen.getByText('Please enter a valid email address.')
     ).toBeInTheDocument();
 
     expect(login).not.toHaveBeenCalled();
@@ -87,7 +87,7 @@ describe('LoginForm', () => {
     submitForm();
 
     expect(
-      screen.getByText('Veuillez saisir votre mot de passe.')
+      screen.getByText('Please enter your password.')
     ).toBeInTheDocument();
 
     expect(login).not.toHaveBeenCalled();
@@ -110,7 +110,7 @@ describe('LoginForm', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Espace utilisateur',
+        name: 'User dashboard',
       })
     ).toBeInTheDocument();
 
@@ -139,7 +139,7 @@ describe('LoginForm', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Espace administrateur',
+        name: 'Admin dashboard',
       })
     ).toBeInTheDocument();
 
@@ -148,7 +148,7 @@ describe('LoginForm', () => {
 
   it('displays an error when authentication fails', async () => {
     login.mockRejectedValue(
-      new Error('Adresse email ou mot de passe incorrect.')
+      new Error('Incorrect email address or password.')
     );
 
     renderLoginForm();
@@ -159,12 +159,12 @@ describe('LoginForm', () => {
 
     expect(
       await screen.findByText(
-        'Adresse email ou mot de passe incorrect.'
+        'Incorrect email address or password.'
       )
     ).toBeInTheDocument();
 
     expect(
-      screen.getByRole('button', { name: /se connecter/i })
+      screen.getByRole('button', { name: /sign in/i })
     ).toBeEnabled();
 
     expect(login).toHaveBeenCalledTimes(1);

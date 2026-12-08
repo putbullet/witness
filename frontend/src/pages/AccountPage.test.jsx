@@ -36,7 +36,7 @@ function AccountOutlet({ role }) {
 
 function LoginDestination() {
   const navigationType = useNavigationType();
-  return <h1>Connexion {navigationType}</h1>;
+  return <h1>Sign in {navigationType}</h1>;
 }
 
 function renderAccount(role = 'USER') {
@@ -65,7 +65,7 @@ describe('AccountPage logout', () => {
       renderAccount(role);
 
       expect(
-        screen.getByRole('button', { name: 'Se déconnecter' }),
+        screen.getByRole('button', { name: 'Sign out' }),
       ).toBeInTheDocument();
     },
   );
@@ -74,14 +74,14 @@ describe('AccountPage logout', () => {
     const adminView = renderAccount('ADMIN');
 
     expect(
-      screen.getByRole('heading', { name: 'Créer un compte utilisateur' }),
+      screen.getByRole('heading', { name: 'Create a user account' }),
     ).toBeInTheDocument();
     adminView.unmount();
 
     renderAccount('USER');
 
     expect(
-      screen.queryByRole('heading', { name: 'Créer un compte utilisateur' }),
+      screen.queryByRole('heading', { name: 'Create a user account' }),
     ).not.toBeInTheDocument();
     expect(createUser).not.toHaveBeenCalled();
   });
@@ -90,10 +90,10 @@ describe('AccountPage logout', () => {
     logout.mockResolvedValue(undefined);
     renderAccount();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(
-      await screen.findByRole('heading', { name: 'Connexion REPLACE' }),
+      await screen.findByRole('heading', { name: 'Sign in REPLACE' }),
     ).toBeInTheDocument();
     expect(logout).toHaveBeenCalledTimes(1);
   });
@@ -107,11 +107,11 @@ describe('AccountPage logout', () => {
     );
     renderAccount();
 
-    const button = screen.getByRole('button', { name: 'Se déconnecter' });
+    const button = screen.getByRole('button', { name: 'Sign out' });
     fireEvent.click(button);
 
     const pendingButton = screen.getByRole('button', {
-      name: 'Déconnexion en cours…',
+      name: 'Signing out…',
     });
     expect(pendingButton).toBeDisabled();
     fireEvent.click(pendingButton);
@@ -119,26 +119,26 @@ describe('AccountPage logout', () => {
 
     completeLogout();
     expect(
-      await screen.findByRole('heading', { name: 'Connexion REPLACE' }),
+      await screen.findByRole('heading', { name: 'Sign in REPLACE' }),
     ).toBeInTheDocument();
   });
 
-  it('shows a French error and stays on the account when logout fails', async () => {
+  it('shows an error and stays on the account when logout fails', async () => {
     logout.mockRejectedValue(
-      new Error('La déconnexion a échoué. Veuillez réessayer.'),
+      new Error('Sign-out failed. Please try again.'),
     );
     renderAccount();
 
-    fireEvent.click(screen.getByRole('button', { name: 'Se déconnecter' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'La déconnexion a échoué. Veuillez réessayer.',
+      'Sign-out failed. Please try again.',
     );
     expect(
-      screen.getByRole('heading', { name: 'Espace utilisateur' }),
+      screen.getByRole('heading', { name: 'User dashboard' }),
     ).toBeInTheDocument();
     expect(
-      screen.getByRole('button', { name: 'Se déconnecter' }),
+      screen.getByRole('button', { name: 'Sign out' }),
     ).toBeEnabled();
   });
 });

@@ -12,14 +12,14 @@ function renderProtectedRoute() {
   return render(
     <MemoryRouter initialEntries={['/espace']}>
       <Routes>
-        <Route path="/login" element={<h1>Connexion</h1>} />
+        <Route path="/login" element={<h1>Sign in</h1>} />
         <Route
           path="/espace"
           element={<ProtectedRoute allowedRole="USER" />}
         >
           <Route
             index
-            element={<h1>Privé: member@witness.test</h1>}
+            element={<h1>Private: member@witness.test</h1>}
           />
         </Route>
       </Routes>
@@ -37,7 +37,7 @@ describe('ProtectedRoute', () => {
     renderProtectedRoute();
 
     expect(
-      await screen.findByRole('heading', { name: 'Connexion' }),
+      await screen.findByRole('heading', { name: 'Sign in' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/member@witness.test/)).not.toBeInTheDocument();
   });
@@ -56,7 +56,7 @@ describe('ProtectedRoute', () => {
 
     expect(
       await screen.findByRole('heading', {
-        name: 'Privé: member@witness.test',
+        name: 'Private: member@witness.test',
       }),
     ).toBeInTheDocument();
 
@@ -65,7 +65,7 @@ describe('ProtectedRoute', () => {
     fireEvent(window, pageShow);
 
     expect(
-      await screen.findByRole('heading', { name: 'Connexion' }),
+      await screen.findByRole('heading', { name: 'Sign in' }),
     ).toBeInTheDocument();
     expect(screen.queryByText(/member@witness.test/)).not.toBeInTheDocument();
     expect(getCurrentUser).toHaveBeenCalledTimes(2);

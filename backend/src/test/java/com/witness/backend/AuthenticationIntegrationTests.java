@@ -261,7 +261,7 @@ class AuthenticationIntegrationTests {
                 validCreateUserRequest("USER@WITNESS.TEST", "NewUserPass123!"))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.message")
-                        .value("Cette adresse email est déjà utilisée."));
+                        .value("This email address is already in use."));
 
         assertThat(userRepository.count()).isEqualTo(3L);
     }

@@ -20,7 +20,7 @@ async function apiRequest(path, options = {}) {
     }
 
     throw new Error(
-      'Impossible de joindre le serveur. Veuillez réessayer.',
+      'Unable to connect to the server. Please try again.',
       { cause: error },
     );
   }
@@ -35,14 +35,14 @@ async function readJson(response) {
     }
 
     throw new Error(
-      'Le serveur a renvoyé une réponse inattendue. Veuillez réessayer.',
+      'The server returned an unexpected response. Please try again.',
       { cause: error },
     );
   }
 }
 
 async function getCsrfHeaders(
-  failureMessage = 'Impossible de préparer la demande.',
+  failureMessage = 'Unable to prepare the request.',
 ) {
   const response = await apiRequest('/auth/csrf');
 
@@ -80,13 +80,13 @@ export async function getCurrentUser({ signal } = {}) {
   }
 
   if (!response.ok) {
-    throw new Error('Impossible de vérifier votre session.');
+    throw new Error('Unable to verify your session.');
   }
 
   const account = await readJson(response);
 
   if (!isAccountResponse(account)) {
-    throw new Error('Les informations du compte sont invalides.');
+    throw new Error('Account information is invalid.');
   }
 
   return account;
@@ -94,7 +94,7 @@ export async function getCurrentUser({ signal } = {}) {
 
 export async function login({ email, password }) {
   const csrfHeaders = await getCsrfHeaders(
-    'Impossible de préparer la connexion.',
+    'Unable to prepare sign-in.',
   );
 
   const response = await apiRequest('/auth/login', {
@@ -110,21 +110,21 @@ export async function login({ email, password }) {
   });
 
   if (response.status === 401) {
-    throw new Error('Adresse email ou mot de passe incorrect.');
+    throw new Error('Incorrect email address or password.');
   }
 
   if (response.status === 403) {
-    throw new Error('La demande de connexion a expiré. Réessayez.');
+    throw new Error('Your sign-in request expired. Please try again.');
   }
 
   if (response.status !== 204) {
-    throw new Error('Le service de connexion est indisponible.');
+    throw new Error('The sign-in service is unavailable.');
   }
 
   const account = await getCurrentUser();
 
   if (!account) {
-    throw new Error('La session n’a pas pu être vérifiée.');
+    throw new Error('The session could not be verified.');
   }
 
   return account;
@@ -137,7 +137,7 @@ export async function login({ email, password }) {
  */
 export async function logout() {
   const csrfHeaders = await getCsrfHeaders(
-    'Impossible de préparer la déconnexion.',
+    'Unable to prepare sign-out.',
   );
   const response = await apiRequest('/auth/logout', {
     method: 'POST',
@@ -145,11 +145,11 @@ export async function logout() {
   });
 
   if (response.status === 403) {
-    throw new Error('La demande de déconnexion a expiré. Réessayez.');
+    throw new Error('Your sign-out request expired. Please try again.');
   }
 
   if (response.status !== 204) {
-    throw new Error('La déconnexion a échoué. Veuillez réessayer.');
+    throw new Error('Sign-out failed. Please try again.');
   }
 }
 
@@ -169,19 +169,19 @@ export async function createUser({ email, firstName, lastName, password }) {
     const error = new Error(
       typeof problem.message === 'string'
         ? problem.message
-        : 'Vérifiez les informations saisies.',
+        : 'Please check the submitted information.',
     );
     error.fieldErrors = problem.fieldErrors ?? {};
     throw error;
   }
 
   if (response.status === 401) {
-    throw new Error('Votre session a expiré. Reconnectez-vous.');
+    throw new Error('Your session has expired. Please sign in again.');
   }
 
   if (response.status === 403) {
     throw new Error(
-      'La création a été refusée. Actualisez la page et vérifiez vos droits.',
+      'Account creation was denied. Refresh the page and check your permissions.',
     );
   }
 
@@ -190,18 +190,18 @@ export async function createUser({ email, firstName, lastName, password }) {
     throw new Error(
       typeof problem.message === 'string'
         ? problem.message
-        : 'Cette adresse email est déjà utilisée.',
+        : 'This email address is already in use.',
     );
   }
 
   if (response.status !== 201) {
-    throw new Error('Le compte n’a pas pu être créé. Réessayez.');
+    throw new Error('Unable to create the account. Please try again.');
   }
 
   const account = await readJson(response);
 
   if (!isAccountResponse(account) || account.role !== 'USER') {
-    throw new Error('Les informations du compte créé sont invalides.');
+    throw new Error('The server returned invalid account information.');
   }
 
   return account;

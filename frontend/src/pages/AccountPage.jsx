@@ -13,8 +13,8 @@ export default function AccountPage() {
 
   const isAdmin = account.role === 'ADMIN';
   const title = isAdmin
-    ? 'Espace administrateur'
-    : 'Espace utilisateur';
+    ? 'Admin dashboard'
+    : 'User dashboard';
 
   const fullName =
     `${account.firstName} ${account.lastName}`.trim() || account.email;
@@ -24,7 +24,7 @@ export default function AccountPage() {
     headingRef.current?.focus();
 
     return () => {
-      document.title = 'Witness | Connexion';
+      document.title = 'Witness | Sign in';
     };
   }, [title]);
 
@@ -42,7 +42,7 @@ export default function AccountPage() {
       setLogoutError(
         error instanceof Error
           ? error.message
-          : 'La déconnexion a échoué. Veuillez réessayer.',
+          : 'Sign-out failed. Please try again.',
       );
       logoutInProgress.current = false;
       setIsLoggingOut(false);
@@ -57,18 +57,18 @@ export default function AccountPage() {
 
       <dl className="account-details">
         <div>
-          <dt>Nom</dt>
+          <dt>Name</dt>
           <dd>{fullName}</dd>
         </div>
 
         <div>
-          <dt>Adresse email</dt>
+          <dt>Email address</dt>
           <dd>{account.email}</dd>
         </div>
 
         <div>
-          <dt>Rôle</dt>
-          <dd>{isAdmin ? 'Administrateur' : 'Utilisateur'}</dd>
+          <dt>Role</dt>
+          <dd>{isAdmin ? 'Administrator' : 'User'}</dd>
         </div>
       </dl>
 
@@ -87,7 +87,7 @@ export default function AccountPage() {
         disabled={isLoggingOut}
         aria-busy={isLoggingOut}
       >
-        {isLoggingOut ? 'Déconnexion en cours…' : 'Se déconnecter'}
+        {isLoggingOut ? 'Signing out…' : 'Sign out'}
       </button>
     </main>
   );

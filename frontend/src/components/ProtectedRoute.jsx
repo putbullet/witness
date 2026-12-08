@@ -56,7 +56,7 @@ export default function ProtectedRoute({ allowedRole }) {
             error:
               error instanceof Error
                 ? error.message
-                : 'Impossible de vérifier votre session.',
+                : 'Unable to verify your session.',
           });
         });
     }
@@ -79,7 +79,7 @@ export default function ProtectedRoute({ allowedRole }) {
   if (session.status === 'error') {
     return (
       <main className="account-page" aria-labelledby="session-title">
-        <h1 id="session-title">Vérification impossible</h1>
+        <h1 id="session-title">Unable to verify session</h1>
 
         <p
           className="login-feedback login-feedback--error"
@@ -93,7 +93,7 @@ export default function ProtectedRoute({ allowedRole }) {
           className="login-submit"
           onClick={() => window.location.reload()}
         >
-          Réessayer
+          Try again
         </button>
       </main>
     );
@@ -107,8 +107,8 @@ export default function ProtectedRoute({ allowedRole }) {
   if (!canRender) {
     return (
       <main className="account-page" aria-labelledby="session-title">
-        <h1 id="session-title">Votre espace</h1>
-        <p role="status">Vérification de votre session…</p>
+        <h1 id="session-title">Your dashboard</h1>
+        <p role="status">Checking your session…</p>
       </main>
     );
   }

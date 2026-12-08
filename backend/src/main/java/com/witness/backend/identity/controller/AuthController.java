@@ -42,7 +42,7 @@ public class AuthController {
     private static ResponseStatusException authenticationRequired() {
         return new ResponseStatusException(
                 HttpStatus.UNAUTHORIZED,
-                "Veuillez vous reconnecter."
+                "Please sign in again."
         );
     }
 }
