@@ -13,7 +13,6 @@ import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
 import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
-import com.witness.backend.capture.storage.CaptureStorage;
 import com.witness.backend.identity.AuthenticatedUser;
 import java.util.List;
 import java.util.Map;
@@ -23,18 +22,13 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.security.core.authority.AuthorityUtils;
 import org.springframework.test.util.ReflectionTestUtils;
-import org.springframework.transaction.PlatformTransactionManager;
-import org.springframework.util.unit.DataSize;
 
 class CapturePreviewServiceTests {
 
     private final CaptureRepository repository = mock(CaptureRepository.class);
     private final CaptureEngineClient previewClient = mock(CaptureEngineClient.class);
-    private final CaptureService service = new CaptureService(
-            repository,
-            new CaptureStorage(System.getProperty("java.io.tmpdir"), DataSize.ofMegabytes(1)),
-            previewClient,
-            mock(PlatformTransactionManager.class));
+    private final CapturePreviewService service = new CapturePreviewService(
+            new CaptureQueryService(repository), previewClient);
 
     private final UUID ownerId = UUID.randomUUID();
     private final UUID captureId = UUID.randomUUID();
@@ -63,6 +57,18 @@ class CapturePreviewServiceTests {
 
     @Test
     void rejectsPendingCapturesWithoutCallingThePreviewEngine() {
+        CapturePreviewException failure = assertThrows(
+                CapturePreviewException.class,
+                () -> service.getPreview(user(ownerId), captureId));
+
+        assertEquals(CapturePreviewException.Code.CAPTURE_NOT_READY, failure.getCode());
+        verify(previewClient, never()).preview(any());
+    }
+
+    @Test
+    void rejectsRejectedCapturesWithoutCallingThePreviewEngine() {
+        ReflectionTestUtils.setField(capture, "status", CaptureStatus.REJECTED);
+
         CapturePreviewException failure = assertThrows(
                 CapturePreviewException.class,
                 () -> service.getPreview(user(ownerId), captureId));

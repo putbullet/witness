@@ -45,7 +45,7 @@ class CaptureServiceCleanupTests {
         Path existingFile = storageRoot.resolve("legacy-capture.pcap");
         Files.write(existingFile, new byte[] {9, 8, 7});
         CaptureRepository repository = repositoryThatFailsOnSave();
-        CaptureService service = service(repository, transactionManager(false));
+        CaptureImportService service = service(repository, transactionManager(false));
 
         CaptureImportException exception = assertThrows(CaptureImportException.class,
                 () -> service.importCapture(user(), upload("new.pcap")));
@@ -58,7 +58,7 @@ class CaptureServiceCleanupTests {
     @Test
     void removesNewCaptureFileWhenTransactionCommitFails() throws Exception {
         CaptureRepository repository = repositoryThatReturnsCapture();
-        CaptureService service = service(repository, transactionManager(true));
+        CaptureImportService service = service(repository, transactionManager(true));
 
         CaptureImportException exception = assertThrows(CaptureImportException.class,
                 () -> service.importCapture(user(), upload("new.pcap")));
@@ -77,7 +77,7 @@ class CaptureServiceCleanupTests {
             }
             return null;
         });
-        CaptureService service = service(repository, transactionManager(false));
+        CaptureImportService service = service(repository, transactionManager(false));
         MockMultipartFile file = new MockMultipartFile(
                 "file", "new.pcap", "application/octet-stream", PCAP_CONTENT) {
             @Override
@@ -99,14 +99,14 @@ class CaptureServiceCleanupTests {
         assertEquals(0, fileCount());
     }
 
-    private CaptureService service(
+    private CaptureImportService service(
             CaptureRepository repository,
             PlatformTransactionManager transactionManager) {
         CaptureStorage storage = new CaptureStorage(storageRoot.toString(), DataSize.ofBytes(1024));
-        return new CaptureService(
+        return new CaptureImportService(
                 repository,
                 storage,
-                mock(CaptureEngineClient.class),
+                new CaptureFileInspector(),
                 transactionManager);
     }
 
