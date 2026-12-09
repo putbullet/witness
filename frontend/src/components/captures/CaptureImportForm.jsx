@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import WorkspaceIcon from '../layout/WorkspaceIcon.jsx';
 import {
   formatFileSize,
   MAX_CAPTURE_FILE_SIZE_BYTES,
@@ -74,10 +75,12 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
   return (
     <form
       className="capture-import"
+      id="capture-import"
       onSubmit={submitUpload}
       aria-busy={isUploading}
       aria-labelledby="capture-import-title"
     >
+      <span className="capture-import__icon"><WorkspaceIcon name="upload" /></span>
       <h3 id="capture-import-title">Import a capture</h3>
       <p id="capture-file-help" className="capture-file-help">
         Supported formats: PCAP and PCAPNG. Maximum file size: {MAX_FILE_SIZE_LABEL}.

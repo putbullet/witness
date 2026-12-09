@@ -1,0 +1,247 @@
+body:has(.auth-page) #root {
+  display: grid;
+  place-items: center;
+  padding: clamp(1rem, 3vw, 2rem);
+}
+
+.auth-page {
+  display: grid;
+  width: min(100%, 68rem);
+  min-height: 37.5rem;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+  color: #202d2b;
+  background: #fff;
+  border: 1px solid #dce4de;
+  border-radius: 0.9rem;
+  box-shadow: 0 10px 32px rgb(20 43 35 / 6%);
+  overflow: hidden;
+}
+
+.auth-story {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+  padding: clamp(1.75rem, 3vw, 2.5rem);
+  color: #f0f5f1;
+  background: #132b28;
+}
+
+.auth-story .dashboard-brand {
+  padding: 0;
+}
+
+.auth-story__content {
+  width: min(100%, 32rem);
+  margin-block: auto;
+}
+
+.auth-eyebrow {
+  margin: 0 0 1.25rem;
+  font-size: 0.67rem;
+  font-weight: 700;
+  letter-spacing: 0.15em;
+}
+
+.auth-story .auth-eyebrow {
+  color: #a5bfb3;
+}
+
+.auth-story h2 {
+  margin: 0;
+  font-size: clamp(1.875rem, 2.6vw, 2.65rem);
+  font-weight: 450;
+  letter-spacing: -0.055em;
+  line-height: 1.15;
+}
+
+.auth-story__content > p:not(.auth-eyebrow) {
+  max-width: 23rem;
+  margin: 1.1rem 0 0;
+  color: #aabfb7;
+  font-size: 0.875rem;
+  line-height: 1.65;
+}
+
+.auth-network {
+  margin-top: 1.75rem;
+  overflow: hidden;
+  border: 1px solid #345149;
+  border-radius: 0.65rem;
+}
+
+.auth-network__caption,
+.auth-network__footer {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.75rem 1rem;
+  color: #9fb7ac;
+  font-size: 0.57rem;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+}
+
+.auth-network__caption {
+  border-bottom: 1px solid #29453e;
+}
+
+.auth-network__footer {
+  padding-top: 0.25rem;
+}
+
+.auth-network svg {
+  display: block;
+  width: 100%;
+  max-height: 8rem;
+  padding: 0.5rem 0;
+}
+
+.auth-network__track {
+  stroke: #2b443c;
+  stroke-dasharray: 2 7;
+}
+
+.auth-network__route {
+  stroke: #a2c4ad;
+  stroke-width: 2;
+}
+
+.auth-network__route--secondary {
+  stroke: #456c5d;
+  stroke-width: 1.5;
+}
+
+.auth-network__nodes {
+  fill: #b9d8bf;
+  stroke: #132b28;
+  stroke-width: 2;
+}
+
+.auth-story__footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 0;
+  color: #a0b5aa;
+  font-size: 0.66rem;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+}
+
+.auth-story__footer span {
+  color: #9aafa5;
+  font-size: 0.72rem;
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.auth-entry {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  justify-content: center;
+  padding: 3rem clamp(2rem, 4vw, 3.5rem) 4rem;
+}
+
+.auth-entry__content {
+  width: min(100%, 22rem);
+  margin: auto;
+}
+
+.auth-entry__heading {
+  margin-bottom: 1.75rem;
+}
+
+.auth-entry .auth-eyebrow {
+  margin-bottom: 0.9rem;
+  color: #58776a;
+}
+
+.auth-entry h1 {
+  margin: 0;
+  font-size: clamp(1.65rem, 2.1vw, 1.875rem);
+  font-weight: 550;
+  letter-spacing: -0.045em;
+  line-height: 1.2;
+}
+
+.auth-entry__heading > p:last-child {
+  margin: 0.85rem 0 0;
+  color: #63736d;
+  font-size: 0.9rem;
+}
+
+.auth-entry .login-form {
+  gap: 1rem;
+}
+
+.auth-entry .form-field label {
+  font-size: 0.82rem;
+  font-weight: 550;
+}
+
+.auth-entry .form-field input {
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
+  border-color: #c8d3cc;
+  border-radius: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.auth-entry .login-submit {
+  min-height: 2.75rem;
+  padding-block: 0.625rem;
+  margin-top: 0.35rem;
+  border-radius: 0.45rem;
+  font-size: 0.875rem;
+}
+
+.auth-entry .login-feedback:empty {
+  min-height: 0;
+}
+
+.auth-entry .login-feedback {
+  font-size: 0.84rem;
+}
+
+.auth-entry__help {
+  margin: 0.75rem 0 0;
+  padding-top: 1.1rem;
+  color: #63736d;
+  border-top: 1px solid #e5e9e7;
+  font-size: 0.8rem;
+  line-height: 1.6;
+}
+
+.auth-entry__footer {
+  position: absolute;
+  inset: auto 1.5rem 1.5rem;
+  margin: 0;
+  color: #6c7c74;
+  font-size: 0.73rem;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .auth-page {
+    max-width: 30rem;
+    min-height: 0;
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .auth-story {
+    padding: 1rem 1.5rem;
+  }
+
+  .auth-story__content,
+  .auth-story__footer {
+    display: none;
+  }
+
+  .auth-entry {
+    padding: 2rem 1.5rem 4rem;
+  }
+}

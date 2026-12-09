@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import CaptureImportForm from './CaptureImportForm.jsx';
 import CaptureList from './CaptureList.jsx';
+import WorkspaceIcon from '../layout/WorkspaceIcon.jsx';
 import './CaptureWorkspace.css';
 import { listCaptures } from '../../services/captureService.js';
 
@@ -115,35 +116,42 @@ export default function CaptureWorkspace() {
         </button>
       </div>
 
-      <CaptureImportForm
-        onImported={() => refreshCaptures()}
-        onSessionExpired={handleSessionExpired}
-      />
-
-      {listError && (
-        <p className="capture-feedback capture-feedback--error" role="alert">
-          {listError}
-        </p>
-      )}
-
-      {isLoading && captures.length === 0 && !listError && (
-        <p className="capture-loading" role="status" aria-live="polite">
-          Loading captures…
-        </p>
-      )}
-
-      {!isLoading && !listError && captures.length === 0 && (
-        <p className="capture-empty" role="status">
-          No captures imported yet.
-        </p>
-      )}
-
-      {captures.length > 0 && (
-        <CaptureList
-          captures={captures}
+      <div className="capture-workspace__grid">
+        <CaptureImportForm
           onSessionExpired={handleSessionExpired}
+          onImported={() => refreshCaptures()}
         />
-      )}
+
+        <div className="capture-library" id="capture-library">
+          {captures.length === 0 && <h3>Imported captures</h3>}
+          {listError && (
+            <p className="capture-feedback capture-feedback--error" role="alert">
+              {listError}
+            </p>
+          )}
+
+          {isLoading && captures.length === 0 && !listError && (
+            <p className="capture-loading" role="status" aria-live="polite">
+              Loading captures…
+            </p>
+          )}
+
+          {!isLoading && !listError && captures.length === 0 && (
+            <p className="capture-empty" role="status">
+              <WorkspaceIcon name="files" />
+              <span>No captures imported yet.</span>
+              <small>Choose a PCAP or PCAPNG file to get started.</small>
+            </p>
+          )}
+
+          {captures.length > 0 && (
+            <CaptureList
+              captures={captures}
+              onSessionExpired={handleSessionExpired}
+            />
+          )}
+        </div>
+      </div>
     </section>
   );
 }
