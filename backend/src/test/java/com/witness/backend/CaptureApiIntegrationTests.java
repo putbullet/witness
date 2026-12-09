@@ -20,7 +20,7 @@ import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
 import com.witness.backend.capture.dto.CaptureValidationResponse;
 import com.witness.backend.capture.service.CaptureEngineClient;
-import com.witness.backend.capture.service.CaptureValidationWorker;
+import com.witness.backend.capture.service.CaptureValidationService;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
@@ -34,6 +34,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -51,6 +52,7 @@ import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import org.testcontainers.postgresql.PostgreSQLContainer;
@@ -116,7 +118,7 @@ class CaptureApiIntegrationTests {
     private CaptureEngineClient captureEngineClient;
 
     @Autowired
-    private CaptureValidationWorker captureValidationWorker;
+    private CaptureValidationService captureValidationService;
 
     @BeforeEach
     void createAccounts() {
@@ -316,10 +318,14 @@ class CaptureApiIntegrationTests {
     void claimsPendingCaptureAndPersistsSuccessfulValidation() throws Exception {
         MockHttpSession ownerSession = loginAs(OWNER_EMAIL);
         Capture capture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
-        when(captureEngineClient.validate(any())).thenReturn(
-                new CaptureValidationResponse(true, "scapy-2.6.1", 3L, null, false));
+        AtomicBoolean engineCalledInsideTransaction = new AtomicBoolean(true);
+        when(captureEngineClient.validate(any())).thenAnswer(invocation -> {
+            engineCalledInsideTransaction.set(TransactionSynchronizationManager.isActualTransactionActive());
+            return new CaptureValidationResponse(true, "scapy-2.6.1", 3L, null, false);
+        });
 
-        assertThat(captureValidationWorker.processOne()).isTrue();
+        assertThat(captureValidationService.processOne()).isTrue();
+        assertThat(engineCalledInsideTransaction).isFalse();
 
         Capture validated = captureRepository.findById(capture.getId()).orElseThrow();
         assertThat(validated.getStatus()).isEqualTo(CaptureStatus.AVAILABLE);
@@ -342,7 +348,7 @@ class CaptureApiIntegrationTests {
         when(captureEngineClient.validate(any())).thenReturn(
                 new CaptureValidationResponse(false, "scapy-2.6.1", null, "MALFORMED_CAPTURE", false));
 
-        assertThat(captureValidationWorker.processOne()).isTrue();
+        assertThat(captureValidationService.processOne()).isTrue();
 
         Capture rejected = captureRepository.findById(capture.getId()).orElseThrow();
         assertThat(rejected.getStatus()).isEqualTo(CaptureStatus.REJECTED);
@@ -358,7 +364,7 @@ class CaptureApiIntegrationTests {
                 CaptureValidationResponse.infrastructureFailure("ENGINE_UNAVAILABLE"));
 
         for (int attempt = 1; attempt <= 3; attempt++) {
-            assertThat(captureValidationWorker.processOne()).isTrue();
+            assertThat(captureValidationService.processOne()).isTrue();
             Capture afterAttempt = captureRepository.findById(capture.getId()).orElseThrow();
             assertThat(afterAttempt.getValidationAttemptCount()).isEqualTo(attempt);
             if (attempt < 3) {
@@ -376,7 +382,7 @@ class CaptureApiIntegrationTests {
             }
         }
 
-        assertThat(captureValidationWorker.processOne()).isFalse();
+        assertThat(captureValidationService.processOne()).isFalse();
     }
 
     @Test
@@ -390,7 +396,7 @@ class CaptureApiIntegrationTests {
         when(captureEngineClient.validate(any())).thenReturn(
                 new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false));
 
-        assertThat(captureValidationWorker.processOne()).isFalse();
+        assertThat(captureValidationService.processOne()).isFalse();
         Capture requeued = captureRepository.findById(recoveredCapture.getId()).orElseThrow();
         assertThat(requeued.getStatus()).isEqualTo(CaptureStatus.PENDING_VALIDATION);
         assertThat(requeued.getValidationAttemptCount()).isEqualTo(1);
@@ -400,7 +406,7 @@ class CaptureApiIntegrationTests {
                         + "WHERE id = ?",
                 recoveredCapture.getId());
 
-        assertThat(captureValidationWorker.processOne()).isTrue();
+        assertThat(captureValidationService.processOne()).isTrue();
         Capture recovered = captureRepository.findById(recoveredCapture.getId()).orElseThrow();
         assertThat(recovered.getStatus()).isEqualTo(CaptureStatus.AVAILABLE);
         assertThat(recovered.getValidationAttemptCount()).isEqualTo(2);
@@ -414,7 +420,7 @@ class CaptureApiIntegrationTests {
             return new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false);
         });
 
-        assertThat(captureValidationWorker.processOne()).isTrue();
+        assertThat(captureValidationService.processOne()).isTrue();
         assertThat(captureRepository.findById(deletedCapture.getId()).orElseThrow().getStatus())
                 .isEqualTo(CaptureStatus.DELETED);
     }
@@ -434,9 +440,9 @@ class CaptureApiIntegrationTests {
 
         var executor = Executors.newSingleThreadExecutor();
         try {
-            var firstWorker = executor.submit(captureValidationWorker::processOne);
+            var firstWorker = executor.submit(captureValidationService::processOne);
             assertThat(validationStarted.await(10, TimeUnit.SECONDS)).isTrue();
-            assertThat(captureValidationWorker.processOne()).isFalse();
+            assertThat(captureValidationService.processOne()).isFalse();
             releaseValidation.countDown();
             assertThat(firstWorker.get(10, TimeUnit.SECONDS)).isTrue();
             verify(captureEngineClient, times(1)).validate(any());
@@ -444,6 +450,23 @@ class CaptureApiIntegrationTests {
             releaseValidation.countDown();
             executor.shutdownNow();
         }
+    }
+
+    @Test
+    void staleAttemptCannotOverwriteTheCurrentClaim() {
+        Capture capture = createCapture(OWNER_EMAIL, CaptureStatus.PENDING_VALIDATION);
+        when(captureEngineClient.validate(any())).thenAnswer(invocation -> {
+            jdbcTemplate.update("UPDATE captures SET validation_attempt_count = 2, "
+                    + "validation_lease_until = CURRENT_TIMESTAMP + INTERVAL '30 minutes' WHERE id = ?",
+                    capture.getId());
+            return new CaptureValidationResponse(true, "scapy-2.6.1", 1L, null, false);
+        });
+
+        assertThat(captureValidationService.processOne()).isTrue();
+        Capture current = captureRepository.findById(capture.getId()).orElseThrow();
+        assertThat(current.getStatus()).isEqualTo(CaptureStatus.VALIDATING);
+        assertThat(current.getValidationAttemptCount()).isEqualTo(2);
+        assertThat(current.getValidationCompletedAt()).isNull();
     }
 
     @Test
