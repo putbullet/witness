@@ -117,6 +117,7 @@ build/
 dataset/CIC-UNSW-NB15/raw/
 dataset/CIC-UNSW-NB15/processed/
 dataset/CIC-UNSW-NB15/samples/
+dataset/CIC-UNSW-NB15/*.zip
 *.part
 *.download
 

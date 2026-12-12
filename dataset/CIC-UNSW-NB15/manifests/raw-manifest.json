@@ -1,9 +1,18 @@
 {
   "dataset": "CIC-UNSW-NB15",
-  "source_used": "mirror",
+  "release_tag": "dataset-cic-unsw-nb15-v1",
+  "release_asset": "cic-unsw-nb15-v1.zip",
+  "release_asset_url": "https://github.com/putbullet/witness/releases/download/dataset-cic-unsw-nb15-v1/cic-unsw-nb15-v1.zip",
+  "release_asset_bytes": 45875625,
+  "release_asset_sha256": "72bb4c21ae40664acd221f6af99254f99375c74752fee624e005f03eb995c91b",
+  "source_used": "release",
   "official_documentation": "https://www.unb.ca/cic/datasets/cic-unsw-nb15.html",
   "mirror_documentation": "https://huggingface.co/datasets/bencorn/CIC-UNSW-NB15",
-  "generated_at": "2026-12-12T19:51:14.356503+00:00",
+  "structure": {
+    "row_count": 447915,
+    "feature_count": 76
+  },
+  "generated_at": "2026-12-12T20:13:00.682246+00:00",
   "files": [
     {
       "filename": "Data.csv",

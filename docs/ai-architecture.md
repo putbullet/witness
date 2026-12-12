@@ -1,0 +1,139 @@
+# WITNESS — AI & Machine Learning Architecture
+
+> **Status Notice:** WITNESS's AI subsystem is actively under Sprint 2 development. Sections below explicitly distinguish **Implemented** components (verified in the repository), **Scaffolded / In Progress** components (implemented in `engine/` or open PRs, awaiting integration), and **Blocked / Planned** components (awaiting collective **WIT-44** approval, Yassine's **WIT-45** dataset/protocol validation, **WIT-14** backend orchestration, or frontend UI integration).
+
+---
+
+## 1. End-to-End Pipeline Overview
+
+```mermaid
+flowchart TD
+    A["1. PCAP / PCAPNG Upload<br/>React + Spring Boot (WIT-6)<br/>[IMPLEMENTED]"] --> B["2. Capture Structural & Integrity Validation<br/>FastAPI + Scapy (WIT-7)<br/>[IMPLEMENTED]"]
+    B --> C["3. Flow Extraction<br/>cicflowmeter==0.5.0 via PcapReader + FlowSession (WIT-9)<br/>[IMPLEMENTED IN ENGINE]"]
+    C --> D["4. Feature Validation & Preprocessing<br/>FeatureSchemaContract + FlowPreprocessor (WIT-9)<br/>[INFRASTRUCTURE IMPLEMENTED; FINAL SCHEMA BLOCKED]"]
+    D --> E["5. Model Inference<br/>CatBoostClassifier via /internal/predictions/classify (WIT-11)<br/>[ENGINE ENDPOINT IMPLEMENTED; NO APPROVED MODEL LOADED]"]
+    E --> F["6. Normal / Suspicious & Attack Category Output<br/>normal/suspicious + BENIGN/MALICIOUS + predictedClass (WIT-11)<br/>[ENGINE CONTRACT IMPLEMENTED]"]
+    F --> G["7. Local & Global Explainability<br/>shap.TreeExplainer RAW space (explainer.py)<br/>[HELPER IMPLEMENTED; ORCHESTRATION PLANNED]"]
+    G --> H["8. Persistence & UI Presentation<br/>AnalysisResultService (WIT-14) + PostgreSQL + React (WIT-12)<br/>[DB SCHEMA READY; ORCHESTRATION & UI PLANNED]"]
+```
+
+---
+
+## 2. Training vs. Inference vs. Explainability
+
+| Workflow | Input Data | Purpose | Where It Runs | Current Status |
+|---|---|---|---|---|
+| **Training** | Labelled tabular flow CSVs (`CIC-UNSW-NB15` candidate: `Data.csv` + `Label.csv`) | Fit preprocessing (on training fold only), train `CatBoostClassifier`, calibrate threshold, compute confusion matrix & metrics, export `.cbm` + `.joblib` + SHA-256 `manifest.json` | Offline under `engine/training/` (`train.py`, `evaluate.py`) | **Scaffolded / Blocked** (`status: BLOCKED_PENDING_WIT_44_AND_WIT_45`; no official model trained yet) |
+| **Inference** | Validated user `.pcap` / `.pcapng` capture stored in `/data/captures` | Extract bidirectional network flows, enforce identical feature contract, classify each observation as `normal`/`suspicious` (`BENIGN`/`MALICIOUS`) + `predictedClass` | Online inside `engine` FastAPI service (`flow_extractor.py`, `preprocessing.py`, `predictor.py`) | **Engine infrastructure implemented**; returns `503 MODEL_NOT_READY` until an approved model manifest is loaded; **WIT-14** backend orchestration pending |
+| **Explainability** | Loaded `CatBoostClassifier` + prepared feature rows | Compute additive TreeSHAP feature attributions in `RAW` log-odds space explaining which flow features pushed a prediction toward attack or benign | `engine/app/services/explainer.py` (`ShapTreeExplainerService`) | **Helper implemented & unit-tested**; not yet wired into live analysis persistence (`shap_explanations`, `analysis_feature_importance`) |
+
+**How the dataset relates to training vs. PCAP files to inference:**
+- Training learns statistical patterns from a labelled flow dataset (`Data.csv` + `Label.csv`), never from arbitrary uploaded user captures.
+- Inference starts from raw `.pcap` / `.pcapng` captures uploaded by authenticated `USER` accounts, converts packets into flow rows using a flow extractor, applies the **exact same** feature schema and fitted preprocessor used during training, and scores each flow with the frozen `.cbm` model artifact.
+
+---
+
+## 3. Dataset Selection, Structure & Justification
+
+- **Primary candidate:** **CIC-UNSW-NB15 Augmented Dataset** (UNB CIC; Mohammadian et al., PST 2024 — **PENDING TEAM VALIDATION** under WIT-44 & **PENDING FORMAL VALIDATION** under WIT-45).
+- **Distribution:** `cic-unsw-nb15-v1.zip` (`45,875,625` B / `43.75 MiB`) hosted via GitHub Release `dataset-cic-unsw-nb15-v1` and setup via `python scripts/setup_dataset.py` (raw files excluded from Git; see [dataset/README.md](../dataset/README.md)).
+- **Measured structure (`447,915` rows):**
+  - `Data.csv` (`196,247,534` B): `76` numeric features (`31` `int64`, `45` `float64`), `0` NaNs, `0` Infs, `0` negatives, `9` constant-zero columns, and no IP/Port/Timestamp identifiers.
+  - `Label.csv` (`895,836` B): `447,915` aligned integer labels (`0`–`9`), `80.000%` Benign (`358,332`) and `20.000%` Attack (`89,583`) across 9 attack families (`Analysis` 385, `Backdoor` 452, `DoS` 4,467, `Exploits` 30,951, `Fuzzers` 29,613, `Generic` 4,632, `Reconnaissance` 16,735, `Shellcode` 2,102, `Worms` 246).
+  - **Audit findings affecting protocol:** `142,313` (`31.77%`) exact duplicate feature rows (`497` conflicting-label groups) require duplicate-aware group splitting (`feature_hash_group`) to prevent train/test leakage. Full audit in [docs/ml/cic-unsw-dataset-audit.md](ml/cic-unsw-dataset-audit.md).
+
+---
+
+## 4. Feature Extraction & Schema Compatibility Findings
+
+WITNESS's `engine` image (`python:3.12.16-slim-bookworm`) pins `cicflowmeter==0.5.0` and `scapy==2.6.1` without a Java runtime (`engine/Dockerfile` installs only `libgomp1`).
+
+Empirical inspection of `cicflowmeter==0.5.0` vs. `CIC-UNSW-NB15/Data.csv` established:
+
+1. **Broken CLI vs. direct `FlowSession` integration (`Implemented` in `flow_extractor.py`):**
+   - Upstream `cicflowmeter==0.5.0` CLI (`sniffer.py:main`) crashes on `create_sniffer(...)` (`AttributeError: 'bool' object has no attribute 'split'`) and passes `filter="ip and (tcp or udp)"` to Scapy's `AsyncSniffer`, which requires `tcpdump` (not installed in `engine/Dockerfile`).
+   - WITNESS invokes `scapy.utils.PcapReader` + `cicflowmeter.flow_session.FlowSession` inside an isolated subprocess (`app/services/flow_extractor_worker.py`) with a controlled `TemporaryDirectory`, timeout enforcement, and CSV row-count reconciliation — supporting both `.pcap` and `.pcapng` for IPv4 TCP/UDP packets.
+2. **Critical Train–Serve Semantic Gap (`Blocked / Pending Team Decision`):**
+   - Although both `CIC-UNSW-NB15/Data.csv` and `cicflowmeter==0.5.0` non-metadata outputs contain `76` flow features, they are **not directly interoperable** by column renaming:
+     - **Timing units ($10^6\times$):** `Data.csv` records `Flow Duration`, IAT, Active, and Idle features in **microseconds**; `cicflowmeter==0.5.0` emits **seconds**.
+     - **Packet lengths:** `Data.csv` measures **L4 TCP/UDP payload bytes** (`Packet Length Min = 0.0`); `cicflowmeter==0.5.0` measures **full L2 Ethernet frame bytes** (`len(packet)`).
+     - **Header lengths:** `Data.csv` measures **TCP/UDP transport header bytes**; `cicflowmeter==0.5.0` measures **IPv4 header bytes** (`ihl * 4`).
+     - **Bug:** `cicflowmeter==0.5.0` sets `cwr_flag_count = fwd_urg_flags`.
+   - Therefore, before training an official production model in **WIT-46**, the team must either align WITNESS's inference extractor with Java CICFlowMeter semantics or re-extract training data from raw PCAPs using WITNESS's inference extractor.
+
+---
+
+## 5. Preprocessing & Feature Contract (`WIT-9`)
+
+Implemented in `engine/app/services/preprocessing.py` and `engine/app/services/schemas.py`:
+
+- **Explicit schema contracts (`FeatureSchemaContract`):** JSON-serializable, SHA-256 checksummed feature list, metadata separation (`src_ip`, `dst_ip`, `src_port`, `dst_port`, `protocol`, `timestamp`), optional `observation_id_column`, and strict column-order enforcement.
+- **No silent mutations:** Rejects missing columns (`SCHEMA_MISSING_COLUMNS`), unexpected unmapped columns (`SCHEMA_UNEXPECTED_COLUMNS`), duplicate columns, boolean/string dtypes (`SCHEMA_TYPE_ERROR`), and `NaN`/`Inf` values (`REJECT` default).
+- **Train–serve parity:** Optional `IMPUTE_WITH_ARTIFACT` mode requires a pre-fitted `.joblib` transformer verified by SHA-256 before loading; inference **never** fits transformers.
+- **Observation identity & reconciliation:** Preserves `observation_id` (`flow-000000` or custom column), `flow_index` (`0..N-1`), and optional 5-tuple endpoint metadata; verifies `input_observation_count == output_observation_count`.
+- **Capture security:** `prepare_capture_flows(...)` enforces server-generated UUID capture keys, symlink/traversal rejection, byte-size verification, and SHA-256 verification inside read-only `/data/captures`.
+
+---
+
+## 6. Training, Evaluation & Model Artifact Versioning (`WIT-46`)
+
+Implemented as a guarded scaffold under `engine/training/` (`train.py`, `evaluate.py`, `sample.py`, `config.yaml`):
+
+- **Execution guard (`Enforced`):** `TrainingConfig.from_json_file` and `run_training_pipeline` abort unless `status == "READY_FOR_TRAINING"`. Default `config.yaml` remains `BLOCKED_PENDING_WIT_44_AND_WIT_45`.
+- **Leakage prevention:** Supports `group_column` and `feature_hash_group` splitting (`GroupShuffleSplit` on row feature hashes) so duplicate feature rows cannot span train, validation, and test sets.
+- **Training-only preprocessing:** Fits `SimpleImputer(strategy="median")` strictly on `X_train` before transforming validation and test partitions.
+- **Artifact versioning:** Exports `<version>.cbm`, `<version>-preprocessor.joblib`, `manifest.json` (with SHA-256 digests, `feature_schema`, `target_mode`, `benign_labels`, `decision_threshold`), and `evaluation_report.json` (`TP`, `TN`, `FP`, `FN`, accuracy, precision, recall, F1, false-positive rate per 1,000 benign flows, `ROC-AUC`, `PR-AUC`, per-class metrics, and limitations) matching PostgreSQL `model_versions` and `model_evaluations` (`database/migrations/V2__create_model_registry.sql`, `V6`).
+
+---
+
+## 7. Inference, Classification Outputs & SHAP Explainability (`WIT-11` / `US12`)
+
+- **Model loading (`predictor.py`):** `CatBoostPredictor` loads `.cbm` once at FastAPI startup when `WITNESS_MODEL_MANIFEST_PATH` is set, verifying artifact SHA-256 and `model.feature_names_ == manifest.feature_schema`. When unconfigured, `/health` reports `model_ready: false` and `/internal/predictions/classify` fails closed with HTTP `503 MODEL_NOT_READY`.
+- **Dual-level classification output:**
+  - `classification`: `"normal"` | `"suspicious"`
+  - `displayLabel`: `"Normal"` | `"Suspicious"` (readable text without relying solely on color)
+  - `canonicalLabel`: `"BENIGN"` | `"MALICIOUS"` (enforced by PostgreSQL `flow_predictions` check constraint `V4` and Spring Boot `PredictionLabel`)
+  - `predictedClass`: detailed class label preserved when available (e.g., `"BENIGN"`, `"ATTACK"`, `"DoS"`, `"Exploits"`) for **US12**
+  - `maliciousProbability` (`1 - sum(P(benign))`) and `confidence` in `[0.0, 1.0]`
+- **SHAP (`explainer.py`):** `ShapTreeExplainerService` wraps `shap.TreeExplainer` in `RAW` output space (verifying `base_value + sum(contributions) == model_output`) as a decoupled helper so SHAP failures never block classification.
+
+---
+
+## 8. FastAPI ↔ Spring Boot Data Flow & Failure Handling
+
+```mermaid
+sequenceDiagram
+    participant User as React UI / Browser
+    participant API as Spring Boot Backend
+    participant DB as PostgreSQL
+    participant Eng as FastAPI AI Engine
+
+    User->>API: POST /api/analyses {captureId} (WIT-10, Implemented)
+    API->>DB: Lock AVAILABLE capture & insert PENDING analysis (V8/V10)
+    API-->>User: 202 Accepted {id, status: PENDING}
+
+    Note over API,Eng: AnalysisWorker polls PENDING analyses (idle until WIT-14 AnalysisResultService)
+    API->>DB: Claim analysis -> RUNNING (AnalysisLifecycleService)
+    API->>Eng: POST /internal/predictions/classify (Bearer WITNESS_ENGINE_INTERNAL_TOKEN)
+    Eng->>Eng: Verify token, model_ready, expectedModelVersion, schema & finiteness
+    alt Success
+        Eng-->>API: 200 OK {modelVersion, totalObservations, normalCount, suspiciousCount, complete: true, predictions}
+        API->>DB: Persist flow_predictions & COMPLETED event in one transaction
+    else Engine unavailable / 503 MODEL_NOT_READY / 422 / mismatch
+        Eng-->>API: 401 / 422 / 503 error (never partial predictions)
+        API->>DB: Transition analysis -> FAILED with error_code
+    end
+```
+
+- **Failure guarantees:**
+  - Unauthenticated internal calls return `401`; missing engine token fails closed (`503`).
+  - Missing/tampered model returns `503 MODEL_NOT_READY` or `ARTIFACT_INTEGRITY_ERROR`; never fabricates predictions.
+  - Duplicate `observation_id`, duplicate/negative `flow_index`, non-finite features, or count mismatches fail the entire batch atomically (`422`); Spring Boot `AnalysisEngineClient` rejects `complete != true` or mismatched counts/versions and transitions the analysis to `FAILED` (`AnalysisExecutionService.java`).
+
+---
+
+## 9. Reproducibility & Experiment Tracking
+
+- **Pinned runtime:** `engine/requirements.txt` and `engine/requirements-lock.txt` lock Python `3.12.16` dependencies (`catboost==1.2.10`, `shap==0.54.1`, `cicflowmeter==0.5.0`, `pandas==2.2.3`, `numpy==2.3.4`, `scikit-learn==1.9.1`, `scapy==2.6.1`).
+- **Dataset reproducibility:** `python scripts/setup_dataset.py` + `dataset/CIC-UNSW-NB15/manifests/raw-manifest.json` guarantee identical byte-for-byte inputs across all 4 developers.
+- **Model & experiment traceability:** `model_versions` stores `artifact_sha256`, `preprocessing_sha256`, `feature_schema`, `extractor_config`, and `training_dataset_version`; `model_evaluations` stores `protocol` (`JSONB`), `split_strategy`, raw confusion counts, `roc_auc`, and `pr_auc`.
