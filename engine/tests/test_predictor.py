@@ -247,6 +247,102 @@ class PredictorTests(unittest.TestCase):
             places=5,
         )
 
+    def test_binary_benign_attack_labels_and_backend_camel_case_contract(self) -> None:
+        features = ["flow_duration", "tot_fwd_pkts", "flow_byts_s"]
+        X = pd.DataFrame(
+            [
+                [1.0, 2.0, 100.0],
+                [1.2, 3.0, 110.0],
+                [0.9, 2.0, 90.0],
+                [0.01, 50.0, 9000.0],
+                [0.02, 55.0, 9500.0],
+                [0.015, 52.0, 9200.0],
+            ],
+            columns=features,
+        )
+        labels = ["BENIGN", "BENIGN", "BENIGN", "ATTACK", "ATTACK", "ATTACK"]
+        model = CatBoostClassifier(iterations=20, depth=3, verbose=0, random_seed=42)
+        model.fit(X, labels)
+        artifact_path = self.dir / "benign_attack.cbm"
+        model.save_model(str(artifact_path))
+        manifest_path = self.dir / "benign_attack_manifest.json"
+        manifest_path.write_text(
+            json.dumps(
+                {
+                    "model_version": "binary-attack-v1",
+                    "algorithm": "CATBOOST",
+                    "artifact_path": artifact_path.name,
+                    "artifact_sha256": hashlib.sha256(artifact_path.read_bytes()).hexdigest(),
+                    "feature_schema": features,
+                    "benign_labels": ["BENIGN"],
+                    "label_mapping": {},
+                    "decision_threshold": 0.5,
+                }
+            ),
+            encoding="utf-8",
+        )
+
+        app_predictor.load_from_manifest(manifest_path)
+        req = ClassifyObservationsRequest.model_validate(
+            {
+                "expectedModelVersion": "binary-attack-v1",
+                "observations": [
+                    {
+                        "observationId": "obs-0",
+                        "flowIndex": 0,
+                        "features": {"flow_duration": 1.0, "tot_fwd_pkts": 2.0, "flow_byts_s": 100.0},
+                    },
+                    {
+                        "observationId": "obs-1",
+                        "flowIndex": 1,
+                        "features": {"flow_duration": 0.01, "tot_fwd_pkts": 52.0, "flow_byts_s": 9200.0},
+                    },
+                ],
+            }
+        )
+        with patch.dict(os.environ, {"WITNESS_ENGINE_INTERNAL_TOKEN": self.internal_token}):
+            response = classify_observations(req, authorization=f"Bearer {self.internal_token}")
+
+        payload = response.model_dump(by_alias=True)
+        self.assertEqual(payload["modelVersion"], "binary-attack-v1")
+        self.assertEqual(payload["totalObservations"], 2)
+        self.assertEqual(payload["normalCount"], 1)
+        self.assertEqual(payload["suspiciousCount"], 1)
+        self.assertTrue(payload["complete"])
+        self.assertEqual(payload["predictions"][0]["canonicalLabel"], "BENIGN")
+        self.assertEqual(payload["predictions"][0]["classification"], "normal")
+        self.assertEqual(payload["predictions"][1]["canonicalLabel"], "MALICIOUS")
+        self.assertEqual(payload["predictions"][1]["classification"], "suspicious")
+        self.assertEqual(payload["predictions"][1]["predictedClass"], "ATTACK")
+
+    def test_rejects_duplicate_ids_negative_flow_index_and_version_mismatch(self) -> None:
+        manifest_path = _train_temp_model(self.dir, multiclass=False)
+        predictor = CatBoostPredictor()
+        predictor.load_from_manifest(manifest_path)
+
+        base_feat = {"flow_duration": 1.0, "tot_fwd_pkts": 2.0, "flow_byts_s": 100.0}
+        with self.assertRaises(ClassificationError) as ver_exc:
+            predictor.predict_observations(
+                [ObservationInput(observation_id="flow-0", flow_index=0, features=base_feat)],
+                expected_model_version="other-version",
+            )
+        self.assertEqual(ver_exc.exception.code, "MODEL_VERSION_MISMATCH")
+
+        with self.assertRaises(ClassificationError) as neg_exc:
+            predictor.predict_observations(
+                [ObservationInput(observation_id="flow-0", flow_index=-1, features=base_feat)]
+            )
+        self.assertEqual(neg_exc.exception.code, "INVALID_OBSERVATIONS")
+
+        with self.assertRaises(ClassificationError) as dup_idx_exc:
+            predictor.predict_observations(
+                [
+                    ObservationInput(observation_id="flow-0", flow_index=0, features=base_feat),
+                    ObservationInput(observation_id="flow-1", flow_index=0, features=base_feat),
+                ]
+            )
+        self.assertEqual(dup_idx_exc.exception.code, "INVALID_OBSERVATIONS")
+
 
 if __name__ == "__main__":
     unittest.main()

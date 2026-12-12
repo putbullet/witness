@@ -200,6 +200,8 @@ class CatBoostPredictor:
     def predict_observations(
         self,
         observations: Sequence[ObservationInput],
+        *,
+        expected_model_version: str | None = None,
     ) -> ClassificationBatchResult:
         """Classify a sequence of prepared observations atomically."""
         if not self.is_ready:
@@ -208,14 +210,42 @@ class CatBoostPredictor:
         assert self._model is not None
         assert self._manifest is not None
 
+        if expected_model_version is not None and expected_model_version != self._manifest.model_version:
+            raise ClassificationError(
+                "MODEL_VERSION_MISMATCH",
+                f"Expected model version '{expected_model_version}', but '{self._manifest.model_version}' is loaded.",
+            )
+
         if not observations:
             raise ClassificationError("INVALID_OBSERVATIONS", "At least one observation is required.")
 
         expected_cols = list(self._manifest.feature_schema)
         expected_set = set(expected_cols)
         rows: list[list[float]] = []
+        seen_observation_ids: set[str] = set()
+        seen_flow_indices: set[int] = set()
 
         for obs in observations:
+            if not obs.observation_id or not obs.observation_id.strip():
+                raise ClassificationError("INVALID_OBSERVATIONS", "observation_id must not be empty.")
+            if obs.observation_id in seen_observation_ids:
+                raise ClassificationError(
+                    "INVALID_OBSERVATIONS",
+                    f"Duplicate observation_id '{obs.observation_id}' in batch.",
+                )
+            seen_observation_ids.add(obs.observation_id)
+
+            if obs.flow_index < 0:
+                raise ClassificationError(
+                    "INVALID_OBSERVATIONS",
+                    f"Observation {obs.observation_id} has negative flow_index ({obs.flow_index}).",
+                )
+            if obs.flow_index in seen_flow_indices:
+                raise ClassificationError(
+                    "INVALID_OBSERVATIONS",
+                    f"Duplicate flow_index {obs.flow_index} in batch.",
+                )
+            seen_flow_indices.add(obs.flow_index)
             provided_keys = set(obs.features.keys())
             if provided_keys != expected_set:
                 missing = sorted(expected_set - provided_keys)
