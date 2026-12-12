@@ -1,0 +1,39 @@
+{
+  "dataset": "CIC-UNSW-NB15",
+  "release_tag": "dataset-cic-unsw-nb15-v1",
+  "release_asset": "cic-unsw-nb15-v1.zip",
+  "release_asset_url": "https://github.com/putbullet/witness/releases/download/dataset-cic-unsw-nb15-v1/cic-unsw-nb15-v1.zip",
+  "release_asset_bytes": 45875625,
+  "release_asset_sha256": "72bb4c21ae40664acd221f6af99254f99375c74752fee624e005f03eb995c91b",
+  "source_used": "release",
+  "official_documentation": "https://www.unb.ca/cic/datasets/cic-unsw-nb15.html",
+  "mirror_documentation": "https://huggingface.co/datasets/bencorn/CIC-UNSW-NB15",
+  "structure": {
+    "row_count": 447915,
+    "feature_count": 76
+  },
+  "generated_at": "2026-12-12T20:13:00.682246+00:00",
+  "files": [
+    {
+      "filename": "Data.csv",
+      "size_bytes": 196247534,
+      "sha256": "60d55f4f8f1e72bdfa2e0c1c74c03ac301bd880af321fdad1ba453950a7aa16a",
+      "official_url": "https://cicresearch.ca/CICDataset/CIC-UNSW/download.php?file=Data.csv",
+      "mirror_url": "https://huggingface.co/datasets/bencorn/CIC-UNSW-NB15/resolve/main/Data.csv"
+    },
+    {
+      "filename": "Label.csv",
+      "size_bytes": 895836,
+      "sha256": "5b2fcf31dc2d03ac6a07f8791858e55d86306f05442c3a4528bcc67301956a56",
+      "official_url": "https://cicresearch.ca/CICDataset/CIC-UNSW/download.php?file=Label.csv",
+      "mirror_url": "https://huggingface.co/datasets/bencorn/CIC-UNSW-NB15/resolve/main/Lable.csv"
+    },
+    {
+      "filename": "Readme.txt",
+      "size_bytes": 111,
+      "sha256": "5850f5b8e82f5a2980030f10819dd25b8ddff9c66f753ae27e818becbeb0df31",
+      "official_url": "https://cicresearch.ca/CICDataset/CIC-UNSW/download.php?file=Readme.txt",
+      "mirror_url": "https://huggingface.co/datasets/bencorn/CIC-UNSW-NB15/resolve/main/Readme.txt"
+    }
+  ]
+}
