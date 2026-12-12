@@ -18,6 +18,8 @@ public interface AnalysisEventRepository extends Repository<AnalysisEvent, Analy
      */
     AnalysisEvent save(AnalysisEvent event);
 
+    void flush();
+
     /**
      * Looks up one status event by its composite identifier.
      *

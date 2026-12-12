@@ -21,6 +21,19 @@ public final class CaptureSecurityErrorWriter {
             return;
         }
 
+        write(response, code, message);
+    }
+
+    public static void writeIfAnalysisRequest(
+            HttpServletRequest request, HttpServletResponse response, String code, String message) throws IOException {
+        String requestPath = request.getRequestURI().substring(request.getContextPath().length());
+        if (!requestPath.equals("/api/analyses") && !requestPath.startsWith("/api/analyses/")) {
+            return;
+        }
+        write(response, code, message);
+    }
+
+    private static void write(HttpServletResponse response, String code, String message) throws IOException {
         response.setContentType("application/json");
         response.setCharacterEncoding(StandardCharsets.UTF_8.name());
         response.getWriter().write("{\"code\":\"" + code + "\",\"message\":\"" + message + "\"}");

@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** Persistence operations for the scientific evaluation history of model versions. */
 public interface ModelEvaluationRepository extends JpaRepository<ModelEvaluation, UUID> {
 
+    boolean existsByModelVersionId(UUID modelVersionId);
+
     /**
      * Lists evaluations for a model from newest to oldest.
      *

@@ -1,0 +1,60 @@
+package com.witness.backend.analysis.controller;
+
+import com.witness.backend.analysis.dto.AnalysisErrorResponse;
+import com.witness.backend.analysis.service.AnalysisSubmissionException;
+import org.springframework.context.annotation.Profile;
+import org.springframework.dao.DataAccessException;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.annotation.ExceptionHandler;
+import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.server.ResponseStatusException;
+
+/** Maps analysis submission failures to safe API responses. */
+@RestControllerAdvice(basePackageClasses = AnalysisController.class)
+@Profile("!init")
+public class AnalysisExceptionHandler {
+    @ExceptionHandler(AnalysisSubmissionException.class)
+    public ResponseEntity<AnalysisErrorResponse> submissionFailure(AnalysisSubmissionException failure) {
+        HttpStatus status = switch (failure.getCode()) {
+            case INVALID_CAPTURE_ID -> HttpStatus.BAD_REQUEST;
+            case ACCOUNT_INACTIVE -> HttpStatus.FORBIDDEN;
+            case CAPTURE_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case CAPTURE_NOT_AVAILABLE, DUPLICATE_ANALYSIS -> HttpStatus.CONFLICT;
+            case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
+        };
+        String message = switch (failure.getCode()) {
+            case INVALID_CAPTURE_ID -> "A valid capture identifier is required.";
+            case ACCOUNT_INACTIVE -> "This account cannot submit analyses.";
+            case CAPTURE_NOT_FOUND -> "The requested capture was not found.";
+            case CAPTURE_NOT_AVAILABLE -> "This capture is not available for analysis.";
+            case DUPLICATE_ANALYSIS -> "An analysis is already open for this capture.";
+            case MODEL_UNAVAILABLE -> "No validated model is available right now.";
+        };
+        return ResponseEntity.status(status).body(new AnalysisErrorResponse(failure.getCode().name(), message));
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    public ResponseEntity<AnalysisErrorResponse> invalidRequest() {
+        return ResponseEntity.badRequest().body(new AnalysisErrorResponse(
+                "INVALID_ANALYSIS_REQUEST", "The analysis request is invalid."));
+    }
+
+    @ExceptionHandler(ResponseStatusException.class)
+    public ResponseEntity<AnalysisErrorResponse> inaccessibleCapture(ResponseStatusException failure) {
+        if (failure.getStatusCode().value() == 404) {
+            return ResponseEntity.status(HttpStatus.NOT_FOUND).body(new AnalysisErrorResponse(
+                    "CAPTURE_NOT_FOUND", "The requested capture was not found."));
+        }
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new AnalysisErrorResponse(
+                "ANALYSIS_UNAVAILABLE", "The analysis could not be submitted."));
+    }
+
+    @ExceptionHandler(DataAccessException.class)
+    public ResponseEntity<AnalysisErrorResponse> persistenceFailure() {
+        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new AnalysisErrorResponse(
+                "ANALYSIS_UNAVAILABLE", "The analysis could not be submitted."));
+    }
+}

@@ -5,9 +5,23 @@ import java.util.UUID;
 import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.model.AnalysisStatus;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Lock;
+import org.springframework.data.jpa.repository.Query;
+import jakarta.persistence.LockModeType;
+import java.util.Optional;
 
 /** Persistence operations for analysis lifecycle records. */
 public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
+
+    @Query(value = "SELECT id FROM analyses WHERE status = 'PENDING' ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1", nativeQuery = true)
+    Optional<UUID> lockNextPendingId();
+
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("select analysis from Analysis analysis where analysis.id = :id")
+    Optional<Analysis> findLockedById(UUID id);
+
+    @Query(value = "SELECT id FROM analyses WHERE status = 'RUNNING' AND deadline_at <= CURRENT_TIMESTAMP ORDER BY deadline_at, id FOR UPDATE SKIP LOCKED LIMIT 1", nativeQuery = true)
+    Optional<UUID> lockNextExpiredId();
 
     /**
      * Lists a user's analyses from newest to oldest.

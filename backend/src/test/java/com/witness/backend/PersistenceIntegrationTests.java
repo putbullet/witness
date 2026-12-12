@@ -55,6 +55,7 @@ import java.util.concurrent.atomic.AtomicInteger;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.flywaydb.core.Flyway;
+import org.flywaydb.core.api.FlywayException;
 import org.flywaydb.core.api.MigrationVersion;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -152,7 +153,7 @@ class PersistenceIntegrationTests {
                 String.class);
 
         assertTrue(actualTables.containsAll(businessTables));
-        assertEquals(9, jdbcTemplate.queryForObject(
+        assertEquals(10, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class));
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.views "
@@ -463,6 +464,52 @@ class PersistenceIntegrationTests {
                 "SELECT version FROM flyway_schema_history WHERE description = 'add pending validation capture status' "
                         + "AND success",
                 String.class));
+    }
+
+    @Test
+    void versionTenMigrationRefusesExistingDuplicateOpenAnalysesWithoutChangingThem() {
+        String schema = "analysis_upgrade_" + UUID.randomUUID().toString().replace("-", "");
+        String baseJdbcUrl = POSTGRES.getJdbcUrl();
+        String jdbcUrl = baseJdbcUrl + (baseJdbcUrl.contains("?") ? "&" : "?") + "currentSchema=" + schema;
+        DriverManagerDataSource upgradeDataSource = new DriverManagerDataSource(
+                jdbcUrl, POSTGRES.getUsername(), POSTGRES.getPassword());
+
+        Flyway.configure().dataSource(upgradeDataSource).schemas(schema).defaultSchema(schema)
+                .locations("classpath:db/migration").target(MigrationVersion.fromVersion("9"))
+                .load().migrate();
+
+        JdbcTemplate upgrade = new JdbcTemplate(upgradeDataSource);
+        UUID ownerId = UUID.randomUUID();
+        UUID captureId = UUID.randomUUID();
+        UUID modelId = UUID.randomUUID();
+        Timestamp createdAt = Timestamp.from(Instant.now());
+        upgrade.update("INSERT INTO users (id, email, password_hash, first_name, last_name, role, active, "
+                        + "created_at, updated_at) VALUES (?, ?, 'hash', 'Test', 'Owner', 'USER', TRUE, ?, ?)",
+                ownerId, UUID.randomUUID() + "@example.test", createdAt, createdAt);
+        upgrade.update("INSERT INTO captures (id, owner_id, original_filename, file_format, storage_key, "
+                        + "size_bytes, sha256, status, created_at) VALUES (?, ?, 'sample.pcap', 'PCAP', ?, 64, ?, "
+                        + "'AVAILABLE', ?)", captureId, ownerId, UUID.randomUUID() + ".pcap", SHA256, createdAt);
+        upgrade.update("INSERT INTO model_versions (id, version, algorithm, artifact_key, artifact_sha256, "
+                        + "extractor_name, extractor_version, extractor_config, feature_schema, preprocessing_version, "
+                        + "preprocessing_sha256, training_dataset, training_dataset_version, decision_threshold, "
+                        + "active, created_at) VALUES (?, ?, 'CATBOOST', 'models/model.cbm', ?, 'CICFlowMeter', "
+                        + "'0.5.0', '{}'::jsonb, '{}'::jsonb, '1', ?, 'dataset', '1', 0.5, TRUE, ?)",
+                modelId, UUID.randomUUID().toString(), SHA256, SHA256, createdAt);
+        for (int i = 0; i < 2; i++) {
+            upgrade.update("INSERT INTO analyses (id, capture_id, requested_by, model_version_id, status, "
+                            + "status_version, created_at) VALUES (?, ?, ?, ?, 'PENDING', 0, ?)",
+                    UUID.randomUUID(), captureId, ownerId, modelId, createdAt);
+        }
+
+        assertThrows(FlywayException.class, () -> Flyway.configure()
+                .dataSource(upgradeDataSource).schemas(schema).defaultSchema(schema)
+                .locations("classpath:db/migration").load().migrate());
+        assertEquals(2, upgrade.queryForObject(
+                "SELECT COUNT(*) FROM analyses WHERE capture_id = ? AND status = 'PENDING'",
+                Integer.class, captureId));
+        assertEquals(0, upgrade.queryForObject(
+                "SELECT COUNT(*) FROM pg_indexes WHERE schemaname = ? AND indexname = 'uq_analyses_open_capture'",
+                Integer.class, schema));
     }
 
     private void markAvailableForAnalysis(Capture capture) {

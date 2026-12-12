@@ -100,6 +100,47 @@ public class Analysis {
         this.deadlineAt = deadlineAt;
     }
 
+    public void start(Instant at, Instant deadline) {
+        if (status != AnalysisStatus.PENDING || at.isBefore(createdAt) || deadline.isBefore(at)) {
+            throw new IllegalStateException("Analysis cannot start in its current state");
+        }
+        status = AnalysisStatus.RUNNING;
+        statusVersion++;
+        startedAt = at;
+        deadlineAt = deadline;
+    }
+
+    public void complete(Instant at, long benign, long malicious) {
+        requireRunning(at);
+        if (benign < 0 || malicious < 0) {
+            throw new IllegalArgumentException("Flow counts must be non-negative");
+        }
+        totalFlows = Math.addExact(benign, malicious);
+        benignFlows = benign;
+        maliciousFlows = malicious;
+        status = AnalysisStatus.COMPLETED;
+        statusVersion++;
+        finishedAt = at;
+    }
+
+    public void fail(Instant at, String code) {
+        requireRunning(at);
+        if (code == null || code.isBlank() || code.length() > 80) {
+            throw new IllegalArgumentException("Invalid failure code");
+        }
+        status = AnalysisStatus.FAILED;
+        statusVersion++;
+        finishedAt = at;
+        errorCode = code;
+        errorMessage = null;
+    }
+
+    private void requireRunning(Instant at) {
+        if (status != AnalysisStatus.RUNNING || at.isBefore(startedAt)) {
+            throw new IllegalStateException("Analysis is not running");
+        }
+    }
+
     public UUID getId() {
         return id;
     }

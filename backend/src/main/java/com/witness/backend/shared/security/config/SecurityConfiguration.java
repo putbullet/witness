@@ -39,6 +39,7 @@ public class SecurityConfiguration {
                                 HttpMethod.GET, "/api/auth/csrf"
                         ).permitAll()
                         .requestMatchers("/api/captures", "/api/captures/**").hasRole("USER")
+                        .requestMatchers("/api/analyses", "/api/analyses/**").hasRole("USER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")
                         .anyRequest().hasAnyRole("ADMIN", "USER")
                 )
@@ -66,6 +67,8 @@ public class SecurityConfiguration {
                                     response,
                                     "AUTHENTICATION_REQUIRED",
                                     "Authentication is required.");
+                            CaptureSecurityErrorWriter.writeIfAnalysisRequest(
+                                    request, response, "AUTHENTICATION_REQUIRED", "Authentication is required.");
                         })
                         .accessDeniedHandler((request, response, exception) -> {
                             response.setStatus(HttpServletResponse.SC_FORBIDDEN);
@@ -74,6 +77,8 @@ public class SecurityConfiguration {
                                     response,
                                     "ACCESS_DENIED",
                                     "Access to this capture resource is denied.");
+                            CaptureSecurityErrorWriter.writeIfAnalysisRequest(
+                                    request, response, "ACCESS_DENIED", "Access to this resource is denied.");
                         })
                 )
                 .requestCache(AbstractHttpConfigurer::disable)
