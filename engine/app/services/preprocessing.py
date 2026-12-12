@@ -22,6 +22,12 @@ import joblib
 import numpy as np
 import pandas as pd
 
+from app.services.flow_extractor import (
+    DEFAULT_TIMEOUT_SECONDS,
+    extract_flows_from_capture,
+    resolve_validated_capture_path,
+)
+
 CICFLOWMETER_METADATA_COLUMNS: tuple[str, ...] = (
     "src_ip",
     "dst_ip",
@@ -50,6 +56,7 @@ class FeatureSchemaContract:
     schema_version: str
     feature_columns: tuple[str, ...]
     metadata_columns: tuple[str, ...] = CICFLOWMETER_METADATA_COLUMNS
+    observation_id_column: str | None = None
     strict_column_order: bool = False
     non_finite_policy: str = "REJECT"
     preprocessing_version: str = "schema-contract-v1"
@@ -64,24 +71,55 @@ class FeatureSchemaContract:
         overlap = set(self.feature_columns) & set(self.metadata_columns)
         if overlap:
             raise ValueError(f"feature_columns overlap metadata_columns: {sorted(overlap)}")
+        if self.observation_id_column is not None and self.observation_id_column in self.feature_columns:
+            raise ValueError("observation_id_column cannot be listed as a model feature")
         if self.non_finite_policy not in SUPPORTED_NON_FINITE_POLICIES:
             raise ValueError(
                 f"Unsupported non_finite_policy '{self.non_finite_policy}'. "
                 f"Expected one of {sorted(SUPPORTED_NON_FINITE_POLICIES)}."
             )
 
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "schema_version": self.schema_version,
+            "feature_columns": list(self.feature_columns),
+            "metadata_columns": list(self.metadata_columns),
+            "observation_id_column": self.observation_id_column,
+            "strict_column_order": self.strict_column_order,
+            "non_finite_policy": self.non_finite_policy,
+            "preprocessing_version": self.preprocessing_version,
+        }
+
+    @classmethod
+    def from_dict(cls, raw: dict[str, Any]) -> "FeatureSchemaContract":
+        return cls(
+            schema_version=str(raw["schema_version"]),
+            feature_columns=tuple(str(c) for c in raw["feature_columns"]),
+            metadata_columns=tuple(
+                str(c) for c in raw.get("metadata_columns", CICFLOWMETER_METADATA_COLUMNS)
+            ),
+            observation_id_column=(
+                str(raw["observation_id_column"])
+                if raw.get("observation_id_column") is not None
+                else None
+            ),
+            strict_column_order=bool(raw.get("strict_column_order", False)),
+            non_finite_policy=str(raw.get("non_finite_policy", "REJECT")),
+            preprocessing_version=str(raw.get("preprocessing_version", "schema-contract-v1")),
+        )
+
+    @classmethod
+    def from_json_file(cls, contract_path: Path) -> "FeatureSchemaContract":
+        if not contract_path.is_file() or contract_path.is_symlink():
+            raise PreprocessingError("INVALID_SCHEMA_CONFIG", "Schema contract file is unavailable.")
+        try:
+            raw = json.loads(contract_path.read_text(encoding="utf-8"))
+        except Exception as exc:
+            raise PreprocessingError("INVALID_SCHEMA_CONFIG", f"Invalid schema contract JSON: {exc}") from exc
+        return cls.from_dict(raw)
+
     def contract_sha256(self) -> str:
-        payload = json.dumps(
-            {
-                "schema_version": self.schema_version,
-                "feature_columns": list(self.feature_columns),
-                "metadata_columns": list(self.metadata_columns),
-                "strict_column_order": self.strict_column_order,
-                "non_finite_policy": self.non_finite_policy,
-                "preprocessing_version": self.preprocessing_version,
-            },
-            sort_keys=True,
-        ).encode("utf-8")
+        payload = json.dumps(self.to_dict(), sort_keys=True).encode("utf-8")
         return hashlib.sha256(payload).hexdigest()
 
 
@@ -212,6 +250,8 @@ class FlowPreprocessor:
 
         expected_features = list(self.contract.feature_columns)
         allowed_metadata = set(self.contract.metadata_columns)
+        if self.contract.observation_id_column is not None:
+            allowed_metadata.add(self.contract.observation_id_column)
         expected_feature_set = set(expected_features)
 
         missing = [col for col in expected_features if col not in columns]
@@ -307,7 +347,11 @@ class FlowPreprocessor:
         else:
             feature_frame = feature_frame.reset_index(drop=True)
 
-        observations = _extract_observation_metadata(dataframe, self.contract.metadata_columns)
+        observations = _extract_observation_metadata(
+            dataframe,
+            self.contract.metadata_columns,
+            observation_id_column=self.contract.observation_id_column,
+        )
         output_count = len(feature_frame)
         if output_count != input_count or len(observations) != input_count:
             raise PreprocessingError(
@@ -327,13 +371,48 @@ class FlowPreprocessor:
         )
 
 
+def prepare_capture_flows(
+    captures_root: Path,
+    storage_key: str,
+    expected_size_bytes: int,
+    expected_sha256: str,
+    preprocessor: FlowPreprocessor,
+    *,
+    timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
+) -> PreparedDataset:
+    """Safely extract flows from an authorized capture and prepare model features atomically."""
+    resolved_path = resolve_validated_capture_path(
+        captures_root,
+        storage_key,
+        expected_size_bytes,
+        expected_sha256,
+    )
+    extracted = extract_flows_from_capture(
+        resolved_path,
+        timeout_seconds=timeout_seconds,
+        require_non_empty=True,
+    )
+    return preprocessor.prepare_dataframe(
+        extracted.dataframe,
+        expected_flow_count=extracted.flow_count,
+    )
+
+
 def _extract_observation_metadata(
     dataframe: pd.DataFrame,
     metadata_columns: tuple[str, ...],
+    *,
+    observation_id_column: str | None = None,
 ) -> list[ObservationMetadata]:
     present = set(dataframe.columns) & set(metadata_columns)
+    use_custom_id = observation_id_column is not None and observation_id_column in dataframe.columns
     observations: list[ObservationMetadata] = []
     for flow_index, (_, row) in enumerate(dataframe.iterrows()):
+        obs_id = (
+            str(row[observation_id_column]).strip()
+            if use_custom_id and pd.notna(row[observation_id_column]) and str(row[observation_id_column]).strip()
+            else f"flow-{flow_index:06d}"
+        )
         src_ip = _valid_ip(row["src_ip"]) if "src_ip" in present else None
         dst_ip = _valid_ip(row["dst_ip"]) if "dst_ip" in present else None
         src_port = _valid_port(row["src_port"]) if "src_port" in present else None
@@ -342,7 +421,7 @@ def _extract_observation_metadata(
         started_at = _valid_timestamp(row["timestamp"]) if "timestamp" in present else None
         observations.append(
             ObservationMetadata(
-                observation_id=f"flow-{flow_index:06d}",
+                observation_id=obs_id,
                 flow_index=flow_index,
                 source_ip=src_ip,
                 destination_ip=dst_ip,
