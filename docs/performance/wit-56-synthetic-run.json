@@ -1,0 +1,187 @@
+{
+  "scope": "engine_csv_preparation_and_classification_in_process",
+  "model_kind": "synthetic_test_only",
+  "model_version": "synthetic-benchmark-only",
+  "input": {
+    "file": "synthetic_flows_valid.csv",
+    "bytes": 352,
+    "sha256": "0aea569746af73fbc809fe1d8127c4a5c81488dc8ada1d1eea1b282599af032b",
+    "observations": 3
+  },
+  "results": {
+    "normal": 3,
+    "suspicious": 0
+  },
+  "environment": {
+    "python": "3.12.16",
+    "architecture": "x86_64",
+    "catboost": "1.2.10",
+    "pandas": "2.2.3"
+  },
+  "timings_ms": {
+    "warmups": 3,
+    "runs": 30,
+    "samples": [
+      {
+        "preparation": 13.242,
+        "classification": 1.846,
+        "total": 15.088
+      },
+      {
+        "preparation": 18.111,
+        "classification": 1.961,
+        "total": 20.072
+      },
+      {
+        "preparation": 18.046,
+        "classification": 1.839,
+        "total": 19.885
+      },
+      {
+        "preparation": 17.35,
+        "classification": 1.309,
+        "total": 18.659
+      },
+      {
+        "preparation": 16.988,
+        "classification": 1.319,
+        "total": 18.307
+      },
+      {
+        "preparation": 16.519,
+        "classification": 1.294,
+        "total": 17.813
+      },
+      {
+        "preparation": 15.94,
+        "classification": 1.313,
+        "total": 17.253
+      },
+      {
+        "preparation": 16.688,
+        "classification": 1.458,
+        "total": 18.146
+      },
+      {
+        "preparation": 17.426,
+        "classification": 3.382,
+        "total": 20.808
+      },
+      {
+        "preparation": 12.257,
+        "classification": 1.255,
+        "total": 13.512
+      },
+      {
+        "preparation": 13.435,
+        "classification": 1.285,
+        "total": 14.72
+      },
+      {
+        "preparation": 13.515,
+        "classification": 1.464,
+        "total": 14.979
+      },
+      {
+        "preparation": 13.755,
+        "classification": 1.321,
+        "total": 15.077
+      },
+      {
+        "preparation": 14.978,
+        "classification": 2.043,
+        "total": 17.022
+      },
+      {
+        "preparation": 14.662,
+        "classification": 1.305,
+        "total": 15.967
+      },
+      {
+        "preparation": 14.787,
+        "classification": 1.291,
+        "total": 16.078
+      },
+      {
+        "preparation": 14.592,
+        "classification": 1.956,
+        "total": 16.548
+      },
+      {
+        "preparation": 13.766,
+        "classification": 1.335,
+        "total": 15.101
+      },
+      {
+        "preparation": 13.761,
+        "classification": 1.32,
+        "total": 15.081
+      },
+      {
+        "preparation": 14.573,
+        "classification": 1.708,
+        "total": 16.282
+      },
+      {
+        "preparation": 14.803,
+        "classification": 3.526,
+        "total": 18.329
+      },
+      {
+        "preparation": 15.86,
+        "classification": 2.041,
+        "total": 17.901
+      },
+      {
+        "preparation": 15.721,
+        "classification": 1.502,
+        "total": 17.223
+      },
+      {
+        "preparation": 15.18,
+        "classification": 1.365,
+        "total": 16.545
+      },
+      {
+        "preparation": 16.052,
+        "classification": 1.405,
+        "total": 17.457
+      },
+      {
+        "preparation": 15.676,
+        "classification": 1.318,
+        "total": 16.994
+      },
+      {
+        "preparation": 15.555,
+        "classification": 1.341,
+        "total": 16.897
+      },
+      {
+        "preparation": 15.397,
+        "classification": 1.298,
+        "total": 16.695
+      },
+      {
+        "preparation": 15.773,
+        "classification": 1.419,
+        "total": 17.191
+      },
+      {
+        "preparation": 15.01,
+        "classification": 1.365,
+        "total": 16.375
+      }
+    ],
+    "median_total": 16.945,
+    "p95_total": 20.072,
+    "median_preparation": 15.288,
+    "median_classification": 1.365
+  },
+  "excluded": [
+    "model training and loading",
+    "PCAP extraction",
+    "HTTP and container networking",
+    "Spring Boot processing and PostgreSQL persistence"
+  ]
+}
