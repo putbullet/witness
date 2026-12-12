@@ -5,19 +5,24 @@
 status: BLOCKED_PENDING_WIT_44_AND_WIT_45
 model_version: null
 algorithm: CATBOOST
+target_mode: multiclass  # binary | multiclass (pending WIT-44/WIT-45)
 random_seed: 42
 
 dataset:
   name: null
   version: null
-  source_path: null
-  label_column: null
+  source_path: null       # e.g. dataset/CIC-UNSW-NB15/raw/Data.csv (when approved)
+  label_path: null        # e.g. dataset/CIC-UNSW-NB15/raw/Label.csv (when split)
+  readme_path: null       # e.g. dataset/CIC-UNSW-NB15/raw/Readme.txt (optional numeric map)
+  label_column: Label
   group_column: null
   benign_labels:
     - BENIGN
+    - Benign
+    - "0"
 
 split:
-  strategy: group_shuffle_no_leakage
+  strategy: feature_hash_group  # group_column | feature_hash_group | stratified
   test_size: 0.2
   validation_size: 0.15
 

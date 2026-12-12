@@ -25,6 +25,9 @@ from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit
 
 from training.evaluate import EvaluationReport, evaluate_classifier, write_evaluation_report
 
+SUPPORTED_TARGET_MODES = frozenset({"binary", "multiclass"})
+SUPPORTED_SPLIT_STRATEGIES = frozenset({"group_column", "feature_hash_group", "stratified"})
+
 
 class TrainingConfigurationError(Exception):
     """Raised when training config is incomplete or blocked by unmet dependencies."""
@@ -42,8 +45,12 @@ class TrainingConfig:
     output_dir: Path
     feature_columns: tuple[str, ...]
     label_column: str
+    label_path: Path | None = None
+    readme_path: Path | None = None
     group_column: str | None = None
-    benign_labels: tuple[str, ...] = ("BENIGN",)
+    split_strategy: str = "feature_hash_group"
+    target_mode: str = "multiclass"
+    benign_labels: tuple[str, ...] = ("BENIGN", "Benign", "0")
     extractor_name: str = "cicflowmeter"
     extractor_version: str = "0.5.0"
     preprocessing_version: str = "median-imputer-v1"
@@ -59,6 +66,12 @@ class TrainingConfig:
     auto_class_weights: str = "Balanced"
     limitations: tuple[str, ...] = field(default_factory=tuple)
 
+    def __post_init__(self) -> None:
+        if self.target_mode not in SUPPORTED_TARGET_MODES:
+            raise ValueError(f"Unsupported target_mode '{self.target_mode}'.")
+        if self.split_strategy not in SUPPORTED_SPLIT_STRATEGIES:
+            raise ValueError(f"Unsupported split_strategy '{self.split_strategy}'.")
+
     @classmethod
     def from_json_file(cls, config_path: Path) -> "TrainingConfig":
         raw = json.loads(config_path.read_text(encoding="utf-8"))
@@ -72,6 +85,8 @@ class TrainingConfig:
         output_raw = raw.get("output_dir")
         if not source_raw or not output_raw:
             raise TrainingConfigurationError("source_path and output_dir must be configured.")
+        label_raw = raw.get("label_path")
+        readme_raw = raw.get("readme_path")
         return cls(
             status=status,
             model_version=str(raw["model_version"]),
@@ -81,8 +96,12 @@ class TrainingConfig:
             output_dir=Path(output_raw),
             feature_columns=tuple(str(c) for c in raw["feature_columns"]),
             label_column=str(raw["label_column"]),
+            label_path=Path(label_raw) if label_raw else None,
+            readme_path=Path(readme_raw) if readme_raw else None,
             group_column=raw.get("group_column"),
-            benign_labels=tuple(str(lbl) for lbl in raw.get("benign_labels", ["BENIGN"])),
+            split_strategy=str(raw.get("split_strategy", "feature_hash_group")),
+            target_mode=str(raw.get("target_mode", "multiclass")),
+            benign_labels=tuple(str(lbl) for lbl in raw.get("benign_labels", ["BENIGN", "Benign", "0"])),
             extractor_name=str(raw.get("extractor_name", "cicflowmeter")),
             extractor_version=str(raw.get("extractor_version", "0.5.0")),
             preprocessing_version=str(raw.get("preprocessing_version", "median-imputer-v1")),
@@ -100,9 +119,59 @@ class TrainingConfig:
         )
 
 
+def parse_readme_label_mapping(readme_path: Path) -> dict[str, str]:
+    """Parse tab/space-separated '<Name> <Code>' lines from CIC-UNSW-NB15 Readme.txt."""
+    mapping: dict[str, str] = {}
+    for line in readme_path.read_text(encoding="utf-8").splitlines():
+        parts = line.strip().split()
+        if len(parts) == 2 and parts[1].isdigit():
+            mapping[parts[1]] = parts[0]
+    if not mapping:
+        raise ValueError(f"No label mappings parsed from {readme_path}.")
+    return mapping
+
+
+def load_training_dataframe(config: TrainingConfig) -> tuple[pd.DataFrame, dict[str, str]]:
+    """Load unified or split Data.csv + Label.csv with strict row-alignment checks."""
+    if not config.source_path.is_file():
+        raise TrainingConfigurationError(f"Training dataset file not found: {config.source_path}")
+    dataframe = pd.read_csv(config.source_path, low_memory=False)
+    label_mapping: dict[str, str] = {}
+
+    if config.label_path is not None:
+        if not config.label_path.is_file():
+            raise TrainingConfigurationError(f"Label file not found: {config.label_path}")
+        label_df = pd.read_csv(config.label_path, low_memory=False)
+        if len(label_df) != len(dataframe):
+            raise ValueError(
+                f"Data/Label row count mismatch: {len(dataframe)} feature rows vs {len(label_df)} labels."
+            )
+        if config.label_column not in label_df.columns:
+            raise ValueError(f"Label column '{config.label_column}' missing from {config.label_path}.")
+        dataframe[config.label_column] = label_df[config.label_column].values
+
+    if config.readme_path is not None:
+        if not config.readme_path.is_file():
+            raise TrainingConfigurationError(f"Readme mapping file not found: {config.readme_path}")
+        label_mapping = parse_readme_label_mapping(config.readme_path)
+        dataframe[config.label_column] = (
+            dataframe[config.label_column].astype(str).map(lambda code: label_mapping.get(code, code))
+        )
+
+    return dataframe, label_mapping
+
+
 def set_reproducible_seed(seed: int) -> None:
     random.seed(seed)
     np.random.seed(seed)
+
+
+def compute_feature_hash_groups(
+    dataframe: pd.DataFrame,
+    feature_columns: Sequence[str],
+) -> pd.Series:
+    """Assign an identical group key to duplicate feature vectors to prevent split leakage."""
+    return pd.util.hash_pandas_object(dataframe[list(feature_columns)], index=False)
 
 
 def split_leakage_free(
@@ -110,6 +179,8 @@ def split_leakage_free(
     *,
     label_column: str,
     group_column: str | None,
+    feature_columns: Sequence[str] | None = None,
+    split_strategy: str = "group_column",
     test_size: float,
     validation_size: float,
     random_seed: int,
@@ -118,8 +189,8 @@ def split_leakage_free(
     if not (0.0 < test_size < 0.5 and 0.0 < validation_size < 0.5):
         raise ValueError("test_size and validation_size must lie in (0, 0.5)")
 
-    if group_column:
-        if group_column not in dataframe.columns:
+    if split_strategy == "group_column" or group_column:
+        if not group_column or group_column not in dataframe.columns:
             raise ValueError(f"group_column '{group_column}' missing from dataset.")
         groups = dataframe[group_column]
         outer = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=random_seed)
@@ -137,6 +208,27 @@ def split_leakage_free(
         train_df = train_val_df.iloc[train_idx].reset_index(drop=True)
         val_df = train_val_df.iloc[val_idx].reset_index(drop=True)
         return train_df, val_df, test_df, f"group_shuffle_split({group_column})"
+
+    if split_strategy == "feature_hash_group":
+        if not feature_columns:
+            raise ValueError("feature_columns are required for feature_hash_group splitting.")
+        groups = compute_feature_hash_groups(dataframe, feature_columns)
+        outer = GroupShuffleSplit(n_splits=1, test_size=test_size, random_state=random_seed)
+        train_val_idx, test_idx = next(outer.split(dataframe, dataframe[label_column], groups))
+        train_val_df = dataframe.iloc[train_val_idx].reset_index(drop=True)
+        test_df = dataframe.iloc[test_idx].reset_index(drop=True)
+
+        tv_groups = compute_feature_hash_groups(train_val_df, feature_columns)
+        adjusted_val_size = validation_size / (1.0 - test_size)
+        inner = GroupShuffleSplit(
+            n_splits=1, test_size=adjusted_val_size, random_state=random_seed + 1
+        )
+        train_idx, val_idx = next(
+            inner.split(train_val_df, train_val_df[label_column], tv_groups)
+        )
+        train_df = train_val_df.iloc[train_idx].reset_index(drop=True)
+        val_df = train_val_df.iloc[val_idx].reset_index(drop=True)
+        return train_df, val_df, test_df, "feature_hash_group_split"
 
     outer = StratifiedShuffleSplit(n_splits=1, test_size=test_size, random_state=random_seed)
     train_val_idx, test_idx = next(outer.split(dataframe, dataframe[label_column]))
@@ -168,20 +260,31 @@ def run_training_pipeline(
         )
     set_reproducible_seed(config.random_seed)
 
+    label_mapping: dict[str, str] = {}
     if dataframe is None:
-        if not config.source_path.is_file():
-            raise TrainingConfigurationError(f"Training dataset file not found: {config.source_path}")
-        dataframe = pd.read_csv(config.source_path, low_memory=False)
+        dataframe, label_mapping = load_training_dataframe(config)
 
     required_cols = list(config.feature_columns) + [config.label_column]
     missing = [col for col in required_cols if col not in dataframe.columns]
     if missing:
         raise ValueError(f"Dataset missing required columns: {missing}")
 
+    working_df = dataframe.copy()
+    benign_set = set(config.benign_labels)
+    if config.target_mode == "binary":
+        working_df[config.label_column] = working_df[config.label_column].astype(str).map(
+            lambda lbl: "BENIGN" if lbl in benign_set else "ATTACK"
+        )
+        effective_benign_labels = ("BENIGN",)
+    else:
+        effective_benign_labels = config.benign_labels
+
     train_df, val_df, test_df, split_strategy = split_leakage_free(
-        dataframe,
+        working_df,
         label_column=config.label_column,
         group_column=config.group_column,
+        feature_columns=config.feature_columns,
+        split_strategy=config.split_strategy,
         test_size=config.test_size,
         validation_size=config.validation_size,
         random_seed=config.random_seed,
@@ -245,8 +348,9 @@ def run_training_pipeline(
         "training_dataset": config.dataset_name,
         "training_dataset_version": config.dataset_version,
         "feature_schema": feature_list,
-        "benign_labels": list(config.benign_labels),
-        "label_mapping": {},
+        "target_mode": config.target_mode,
+        "benign_labels": list(effective_benign_labels),
+        "label_mapping": label_mapping,
         "decision_threshold": config.decision_threshold,
         "random_seed": config.random_seed,
     }
@@ -260,7 +364,7 @@ def run_training_pipeline(
         dataset_name=config.dataset_name,
         dataset_version=config.dataset_version,
         split_strategy=split_strategy,
-        benign_labels=config.benign_labels,
+        benign_labels=effective_benign_labels,
         decision_threshold=config.decision_threshold,
         protocol={
             "random_seed": config.random_seed,
