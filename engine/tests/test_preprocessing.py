@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import json
 from pathlib import Path
 import tempfile
 import unittest
@@ -10,12 +11,21 @@ import unittest
 import joblib
 import numpy as np
 import pandas as pd
+from scapy.layers.inet import IP, TCP
+from scapy.layers.l2 import Ether
+from scapy.packet import Raw
+from scapy.utils import PcapWriter
 from sklearn.impute import SimpleImputer
 
 from app.services.preprocessing import (
     FeatureSchemaContract,
     FlowPreprocessor,
     PreprocessingError,
+    prepare_capture_flows,
+)
+from app.services.schemas import (
+    CICFLOWMETER_0_5_0_FEATURE_COLUMNS,
+    CIC_UNSW_NB15_FEATURE_COLUMNS,
 )
 
 FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
@@ -151,6 +161,72 @@ class PreprocessingTests(unittest.TestCase):
             self.assertTrue(np.isfinite(prepared.features.to_numpy()).all())
             self.assertIn("replace_inf_with_nan_for_fitted_imputer", prepared.applied_operations)
             self.assertIn("apply_fitted_transformer_artifact", prepared.applied_operations)
+
+    def test_schema_contract_json_roundtrip_and_custom_observation_ids(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            contract = FeatureSchemaContract(
+                schema_version="roundtrip-v1",
+                feature_columns=FEATURE_COLUMNS,
+                observation_id_column="obs_key",
+                strict_column_order=True,
+            )
+            contract_path = Path(tmp) / "contract.json"
+            contract_path.write_text(json.dumps(contract.to_dict()), encoding="utf-8")
+            reloaded = FeatureSchemaContract.from_json_file(contract_path)
+            self.assertEqual(reloaded, contract)
+            self.assertEqual(reloaded.contract_sha256(), contract.contract_sha256())
+
+            df = pd.read_csv(FIXTURE_CSV)
+            df["obs_key"] = ["custom-a", "custom-b", "custom-c"]
+            prepared = FlowPreprocessor(reloaded).prepare_dataframe(df)
+            self.assertEqual([o.observation_id for o in prepared.observations], ["custom-a", "custom-b", "custom-c"])
+            self.assertEqual([o.flow_index for o in prepared.observations], [0, 1, 2])
+
+    def test_rejects_cross_schema_cic_unsw_vs_cicflowmeter_without_silent_mapping(self) -> None:
+        unsw_contract = FeatureSchemaContract(
+            schema_version="candidate-cic-unsw-nb15",
+            feature_columns=CIC_UNSW_NB15_FEATURE_COLUMNS,
+        )
+        cfm_row = {col: 1.0 for col in CICFLOWMETER_0_5_0_FEATURE_COLUMNS}
+        cfm_df = pd.DataFrame([cfm_row])
+        with self.assertRaises(PreprocessingError) as exc:
+            FlowPreprocessor(unsw_contract).prepare_dataframe(cfm_df)
+        self.assertEqual(exc.exception.code, "SCHEMA_MISSING_COLUMNS")
+
+    def test_prepare_capture_flows_end_to_end_with_cicflowmeter_0_5_0_schema(self) -> None:
+        key = "12345678-1234-1234-1234-123456789abc.pcap"
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            pcap_path = root / key
+            with PcapWriter(str(pcap_path), sync=True) as writer:
+                for idx, ts in enumerate([1700000000.0, 1700000000.2]):
+                    pkt = (
+                        Ether()
+                        / IP(src="192.0.2.10", dst="198.51.100.20")
+                        / TCP(sport=51000, dport=443, flags="PA")
+                        / Raw(load=b"abc")
+                    )
+                    pkt.time = ts
+                    writer.write(pkt)
+
+            digest = hashlib.sha256(pcap_path.read_bytes()).hexdigest()
+            contract = FeatureSchemaContract(
+                schema_version="candidate-cfm-0.5.0",
+                feature_columns=CICFLOWMETER_0_5_0_FEATURE_COLUMNS,
+            )
+            prepared = prepare_capture_flows(
+                root,
+                key,
+                pcap_path.stat().st_size,
+                digest,
+                FlowPreprocessor(contract),
+                timeout_seconds=30.0,
+            )
+            self.assertEqual(prepared.input_observation_count, 1)
+            self.assertEqual(prepared.output_observation_count, 1)
+            self.assertEqual(list(prepared.features.columns), list(CICFLOWMETER_0_5_0_FEATURE_COLUMNS))
+            self.assertEqual(prepared.observations[0].source_ip, "192.0.2.10")
+            self.assertEqual(prepared.observations[0].destination_port, 443)
 
 
 if __name__ == "__main__":
