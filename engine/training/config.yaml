@@ -1,0 +1,38 @@
+# WIT-46 Training Configuration Template
+# Status: BLOCKED pending collective WIT-44 approval and WIT-45 dataset delivery.
+# Do not replace null placeholders with unvalidated paths or schemas.
+
+status: BLOCKED_PENDING_WIT_44_AND_WIT_45
+model_version: null
+algorithm: CATBOOST
+random_seed: 42
+
+dataset:
+  name: null
+  version: null
+  source_path: null
+  label_column: null
+  group_column: null
+  benign_labels:
+    - BENIGN
+
+split:
+  strategy: group_shuffle_no_leakage
+  test_size: 0.2
+  validation_size: 0.15
+
+features:
+  extractor_name: cicflowmeter
+  extractor_version: "0.5.0"
+  feature_columns: []
+
+catboost_params:
+  iterations: 500
+  learning_rate: 0.05
+  depth: 6
+  l2_leaf_reg: 5.0
+  auto_class_weights: Balanced
+  early_stopping_rounds: 50
+
+decision_threshold: 0.5
+output_dir: null

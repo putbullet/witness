@@ -1,0 +1,162 @@
+"""Evaluation and reporting utilities for WIT-46 (aligned with model_evaluations)."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import datetime, timezone
+import json
+from pathlib import Path
+from typing import Any, Mapping, Sequence
+
+import numpy as np
+import pandas as pd
+from catboost import CatBoostClassifier
+from sklearn.metrics import (
+    average_precision_score,
+    classification_report,
+    confusion_matrix,
+    precision_recall_fscore_support,
+    roc_auc_score,
+)
+
+
+@dataclass(frozen=True)
+class EvaluationReport:
+    """Evaluation summary aligned with PostgreSQL ``model_evaluations``."""
+
+    model_version: str
+    dataset_name: str
+    dataset_version: str
+    split_strategy: str
+    decision_threshold: float
+    true_positive: int
+    true_negative: int
+    false_positive: int
+    false_negative: int
+    accuracy: float
+    precision: float
+    recall: float
+    f1_score: float
+    false_positive_rate_per_1000: float | None
+    roc_auc: float | None
+    pr_auc: float | None
+    per_class_metrics: Mapping[str, Any]
+    protocol: Mapping[str, Any]
+    limitations: tuple[str, ...]
+    evaluated_at: str
+
+    def to_dict(self) -> dict[str, Any]:
+        return {
+            "model_version": self.model_version,
+            "dataset_name": self.dataset_name,
+            "dataset_version": self.dataset_version,
+            "split_strategy": self.split_strategy,
+            "decision_threshold": self.decision_threshold,
+            "true_positive": self.true_positive,
+            "true_negative": self.true_negative,
+            "false_positive": self.false_positive,
+            "false_negative": self.false_negative,
+            "accuracy": self.accuracy,
+            "precision": self.precision,
+            "recall": self.recall,
+            "f1_score": self.f1_score,
+            "false_positive_rate_per_1000": self.false_positive_rate_per_1000,
+            "roc_auc": self.roc_auc,
+            "pr_auc": self.pr_auc,
+            "per_class_metrics": dict(self.per_class_metrics),
+            "protocol": dict(self.protocol),
+            "limitations": list(self.limitations),
+            "evaluated_at": self.evaluated_at,
+        }
+
+
+def evaluate_classifier(
+    model: CatBoostClassifier,
+    X_test: pd.DataFrame,
+    y_test: Sequence[str],
+    *,
+    model_version: str,
+    dataset_name: str,
+    dataset_version: str,
+    split_strategy: str,
+    benign_labels: Sequence[str] = ("BENIGN",),
+    decision_threshold: float = 0.5,
+    protocol: Mapping[str, Any] | None = None,
+    limitations: Sequence[str] = (),
+) -> EvaluationReport:
+    """Evaluate a fitted CatBoost model on a held-out test set."""
+    if len(X_test) == 0 or len(X_test) != len(y_test):
+        raise ValueError("X_test and y_test must be non-empty and equal length.")
+
+    classes = [str(c) for c in model.classes_]
+    benign_set = set(benign_labels)
+    benign_indices = [idx for idx, cls in enumerate(classes) if cls in benign_set]
+    if not benign_indices:
+        raise ValueError("Model classes do not include any label in benign_labels.")
+
+    probs = np.asarray(model.predict_proba(X_test), dtype=np.float64)
+    benign_prob = np.sum(probs[:, benign_indices], axis=1)
+    malicious_prob = np.clip(1.0 - benign_prob, 0.0, 1.0)
+
+    y_true_str = [str(lbl) for lbl in y_test]
+    y_true_bin = np.asarray([0 if lbl in benign_set else 1 for lbl in y_true_str], dtype=int)
+
+    if len(classes) == 2:
+        y_pred_bin = (malicious_prob >= decision_threshold).astype(int)
+        y_pred_str = [
+            classes[benign_indices[0]] if pred == 0 else [c for c in classes if c not in benign_set][0]
+            for pred in y_pred_bin
+        ]
+    else:
+        winning_idx = np.argmax(probs, axis=1)
+        y_pred_str = [classes[idx] for idx in winning_idx]
+        y_pred_bin = np.asarray(
+            [
+                1 if (pred not in benign_set or mal_p >= decision_threshold) else 0
+                for pred, mal_p in zip(y_pred_str, malicious_prob)
+            ],
+            dtype=int,
+        )
+
+    tn, fp, fn, tp = confusion_matrix(y_true_bin, y_pred_bin, labels=[0, 1]).ravel()
+    precision, recall, f1, _ = precision_recall_fscore_support(
+        y_true_bin, y_pred_bin, pos_label=1, average="binary", zero_division=0.0
+    )
+    accuracy = float((tp + tn) / (tp + tn + fp + fn))
+    fpr_per_1000 = float((fp / (fp + tn)) * 1000.0) if (fp + tn) > 0 else None
+
+    has_both_classes = len(np.unique(y_true_bin)) == 2
+    roc_auc = float(roc_auc_score(y_true_bin, malicious_prob)) if has_both_classes else None
+    pr_auc = float(average_precision_score(y_true_bin, malicious_prob)) if has_both_classes else None
+
+    per_class = classification_report(
+        y_true_str, y_pred_str, output_dict=True, zero_division=0.0
+    )
+
+    return EvaluationReport(
+        model_version=model_version,
+        dataset_name=dataset_name,
+        dataset_version=dataset_version,
+        split_strategy=split_strategy,
+        decision_threshold=float(decision_threshold),
+        true_positive=int(tp),
+        true_negative=int(tn),
+        false_positive=int(fp),
+        false_negative=int(fn),
+        accuracy=accuracy,
+        precision=float(precision),
+        recall=float(recall),
+        f1_score=float(f1),
+        false_positive_rate_per_1000=fpr_per_1000,
+        roc_auc=roc_auc,
+        pr_auc=pr_auc,
+        per_class_metrics=per_class,
+        protocol=dict(protocol or {}),
+        limitations=tuple(limitations),
+        evaluated_at=datetime.now(timezone.utc).isoformat(),
+    )
+
+
+def write_evaluation_report(report: EvaluationReport, output_path: Path) -> None:
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_text(json.dumps(report.to_dict(), indent=2), encoding="utf-8")
