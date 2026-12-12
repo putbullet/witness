@@ -21,9 +21,11 @@ public class AnalysisWorker {
 
     @Scheduled(fixedDelayString = "${witness.analysis.poll-interval-ms:1000}")
     public void poll() {
-        if (enabled && execution.isReady()) {
+        if (enabled) {
             lifecycle.failNextExpired();
-            execution.processOne();
+            if (execution.isReady()) {
+                execution.processOne();
+            }
         }
     }
 }

@@ -8,12 +8,10 @@ import com.witness.backend.analysis.repository.AnalysisRepository;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
-@Profile("!init")
 public class AnalysisLifecycleService {
     private static final Duration EXECUTION_LIMIT = Duration.ofMinutes(20);
     private final AnalysisRepository analyses;

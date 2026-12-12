@@ -3,7 +3,6 @@ package com.witness.backend.analysis.service;
 import java.time.Duration;
 import java.util.List;
 import org.springframework.beans.factory.annotation.Value;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.HttpClientErrorException;
@@ -12,7 +11,6 @@ import org.springframework.web.client.RestClientException;
 
 /** Client for the engine's existing prepared-observation classification endpoint. */
 @Component
-@Profile("!init")
 public class AnalysisEngineClient {
     private final RestClient client;
     private final String token;
@@ -47,6 +45,10 @@ public class AnalysisEngineClient {
             return response;
         } catch (HttpClientErrorException.Unauthorized | HttpClientErrorException.Forbidden exception) {
             throw new AnalysisEngineException(AnalysisEngineException.Code.AUTHENTICATION);
+        } catch (HttpClientErrorException exception) {
+            throw new AnalysisEngineException(exception.getStatusCode().value() == 422
+                    ? AnalysisEngineException.Code.INVALID_RESPONSE
+                    : AnalysisEngineException.Code.UNAVAILABLE);
         } catch (RestClientException exception) {
             throw new AnalysisEngineException(AnalysisEngineException.Code.UNAVAILABLE);
         }
@@ -68,10 +70,11 @@ public class AnalysisEngineClient {
             var expected = batch.observations().get(i);
             var actual = response.predictions().get(i);
             if (actual == null || !expected.observationId().equals(actual.observationId())
-                    || expected.flowIndex() != actual.flowIndex()
+                    || actual.flowIndex() == null || expected.flowIndex() != actual.flowIndex()
                     || !("BENIGN".equals(actual.canonicalLabel()) || "MALICIOUS".equals(actual.canonicalLabel()))
                     || !("normal".equals(actual.classification()) || "suspicious".equals(actual.classification()))
                     || ("BENIGN".equals(actual.canonicalLabel()) != "normal".equals(actual.classification()))
+                    || actual.maliciousProbability() == null
                     || actual.maliciousProbability() < 0 || actual.maliciousProbability() > 1
                     || !Double.isFinite(actual.maliciousProbability())) {
                 return false;
@@ -91,9 +94,9 @@ public class AnalysisEngineClient {
             long normalCount, long suspiciousCount, boolean complete,
             List<Prediction> predictions) {}
 
-    public record Prediction(String observationId, long flowIndex, String classification,
+    public record Prediction(String observationId, Long flowIndex, String classification,
             String canonicalLabel,
-            double maliciousProbability, String sourceIp, String destinationIp,
+            Double maliciousProbability, String sourceIp, String destinationIp,
             Integer sourcePort, Integer destinationPort, Short protocolNumber,
             String flowStartedAt) {}
 }

@@ -34,6 +34,12 @@ class AnalysisEngineClientTests {
                     assertThrows(AnalysisEngineException.class,
                             () -> new AnalysisEngineClient(server.url(), "secret").classify(batch)).getCode());
         }
+        try (Server server = new Server(200, validResponse().replace(
+                "\"maliciousProbability\":0.1", "\"ignored\":0"))) {
+            assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
+                    assertThrows(AnalysisEngineException.class,
+                            () -> new AnalysisEngineClient(server.url(), "secret").classify(batch)).getCode());
+        }
     }
 
     @Test
@@ -45,6 +51,11 @@ class AnalysisEngineClientTests {
         }
         try (Server server = new Server(401, "{}")) {
             assertEquals(AnalysisEngineException.Code.AUTHENTICATION,
+                    assertThrows(AnalysisEngineException.class,
+                            () -> new AnalysisEngineClient(server.url(), "secret").classify(batch)).getCode());
+        }
+        try (Server server = new Server(422, "{}")) {
+            assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class,
                             () -> new AnalysisEngineClient(server.url(), "secret").classify(batch)).getCode());
         }
