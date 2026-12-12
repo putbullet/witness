@@ -18,7 +18,10 @@ from app.services.preprocessing import (
     PreprocessingError,
 )
 
-FIXTURE_CSV = Path(__file__).resolve().parent / "fixtures" / "synthetic_flows_valid.csv"
+FIXTURES_DIR = Path(__file__).resolve().parent / "fixtures"
+FIXTURE_CSV = FIXTURES_DIR / "synthetic_flows_valid.csv"
+MISSING_VALUES_FIXTURE_CSV = FIXTURES_DIR / "synthetic_flows_missing_values.csv"
+INCOMPATIBLE_COLUMNS_FIXTURE_CSV = FIXTURES_DIR / "synthetic_flows_incompatible_columns.csv"
 FEATURE_COLUMNS = (
     "flow_duration",
     "tot_fwd_pkts",
@@ -49,6 +52,16 @@ class PreprocessingTests(unittest.TestCase):
         self.assertEqual(first.observations[0].destination_port, 443)
         self.assertEqual(first.observations[2].protocol_number, 17)
         self.assertEqual(first.applied_operations, ())
+
+    def test_missing_values_fixture_is_rejected(self) -> None:
+        with self.assertRaises(PreprocessingError) as exc:
+            self.preprocessor.prepare_from_csv(MISSING_VALUES_FIXTURE_CSV)
+        self.assertEqual(exc.exception.code, "MISSING_VALUES")
+
+    def test_incompatible_columns_fixture_is_rejected(self) -> None:
+        with self.assertRaises(PreprocessingError) as exc:
+            self.preprocessor.prepare_from_csv(INCOMPATIBLE_COLUMNS_FIXTURE_CSV)
+        self.assertEqual(exc.exception.code, "SCHEMA_MISSING_COLUMNS")
 
     def test_reordering_is_recorded_or_rejected_under_strict_mode(self) -> None:
         df = pd.read_csv(FIXTURE_CSV)
