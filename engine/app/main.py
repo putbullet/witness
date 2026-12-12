@@ -7,6 +7,7 @@ import os
 import re
 import secrets
 from collections import Counter
+from contextlib import asynccontextmanager
 from datetime import datetime, timezone
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
@@ -22,6 +23,13 @@ from scapy.layers.inet import IP
 from scapy.layers.inet6 import IPv6
 from scapy.layers.l2 import ARP
 from scapy.utils import PcapReader
+
+from app.services.predictor import (
+    CatBoostPredictor,
+    ClassificationError,
+    ModelNotReadyError,
+    ObservationInput,
+)
 
 APP_VERSION = "0.1.0"
 CAPTURES_PATH = Path("/data/captures")
@@ -63,10 +71,24 @@ EXPECTED_DEPENDENCIES = {
     "scapy": "2.6.1",
 }
 
+predictor = CatBoostPredictor()
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    manifest_env = os.environ.get("WITNESS_MODEL_MANIFEST_PATH", "").strip()
+    if manifest_env:
+        predictor.load_from_manifest(Path(manifest_env))
+    else:
+        predictor.clear()
+    yield
+
+
 app = FastAPI(
     title="WITNESS AI Engine",
-    description="Structural capture validation, packet previews, and infrastructure health; analysis is not implemented.",
+    description="Structural capture validation, packet previews, infrastructure health, and schema-validated classification.",
     version=APP_VERSION,
+    lifespan=lifespan,
 )
 
 
@@ -111,6 +133,49 @@ class CaptureValidation(ApiModel):
     packet_count: int | None
     error_code: str | None
     retryable: bool
+
+
+class ObservationPayload(ApiModel):
+    observation_id: str
+    flow_index: int
+    features: dict[str, float]
+    source_ip: str | None = None
+    destination_ip: str | None = None
+    source_port: int | None = None
+    destination_port: int | None = None
+    protocol_number: int | None = None
+    flow_started_at: str | None = None
+
+
+class ClassifyObservationsRequest(ApiModel):
+    observations: list[ObservationPayload]
+
+
+class ObservationPredictionPayload(ApiModel):
+    observation_id: str
+    flow_index: int
+    classification: str
+    display_label: str
+    canonical_label: str
+    predicted_class: str
+    malicious_probability: float
+    confidence: float
+    source_ip: str | None = None
+    destination_ip: str | None = None
+    source_port: int | None = None
+    destination_port: int | None = None
+    protocol_number: int | None = None
+    flow_started_at: str | None = None
+
+
+class ClassificationBatchResponse(ApiModel):
+    model_version: str
+    algorithm: str
+    total_observations: int
+    normal_count: int
+    suspicious_count: int
+    complete: bool
+    predictions: list[ObservationPredictionPayload]
 
 
 class CaptureReadFailure(Exception):
@@ -169,8 +234,8 @@ def health_check() -> JSONResponse:
     payload: dict[str, Any] = {
         "status": "ok" if healthy else "unhealthy",
         "service": "witness-engine",
-        "model_ready": False,
-        "analysis_pipeline_ready": False,
+        "model_ready": predictor.is_ready,
+        "analysis_pipeline_ready": predictor.is_ready,
         "dependencies": dependencies,
         "storage": {
             "captures": {"path": str(CAPTURES_PATH), "readable": captures_readable},
@@ -384,6 +449,75 @@ def validate_capture(
         packet_count=packet_count,
         error_code=None,
         retryable=False,
+    )
+
+
+@app.post(
+    "/internal/predictions/classify",
+    response_model=ClassificationBatchResponse,
+    tags=["Predictions"],
+    summary="Classify prepared flow observations using the loaded verified model",
+)
+def classify_observations(
+    request: ClassifyObservationsRequest,
+    authorization: str | None = Header(default=None),
+) -> ClassificationBatchResponse:
+    _require_internal_access(authorization)
+
+    observation_inputs = [
+        ObservationInput(
+            observation_id=item.observation_id,
+            flow_index=item.flow_index,
+            features=item.features,
+            source_ip=item.source_ip,
+            destination_ip=item.destination_ip,
+            source_port=item.source_port,
+            destination_port=item.destination_port,
+            protocol_number=item.protocol_number,
+            flow_started_at=item.flow_started_at,
+        )
+        for item in request.observations
+    ]
+
+    try:
+        batch = predictor.predict_observations(observation_inputs)
+    except ModelNotReadyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+    except ClassificationError as exc:
+        raise HTTPException(
+            status_code=422,
+            detail={"code": exc.code, "message": exc.message},
+        ) from exc
+
+    return ClassificationBatchResponse(
+        model_version=batch.model_version,
+        algorithm=batch.algorithm,
+        total_observations=batch.total_observations,
+        normal_count=batch.normal_count,
+        suspicious_count=batch.suspicious_count,
+        complete=batch.complete,
+        predictions=[
+            ObservationPredictionPayload(
+                observation_id=pred.observation_id,
+                flow_index=pred.flow_index,
+                classification=pred.classification,
+                display_label=pred.display_label,
+                canonical_label=pred.canonical_label,
+                predicted_class=pred.predicted_class,
+                malicious_probability=pred.malicious_probability,
+                confidence=pred.confidence,
+                source_ip=pred.source_ip,
+                destination_ip=pred.destination_ip,
+                source_port=pred.source_port,
+                destination_port=pred.destination_port,
+                protocol_number=pred.protocol_number,
+                flow_started_at=pred.flow_started_at,
+            )
+            for pred in batch.predictions
+        ],
     )
 
 
