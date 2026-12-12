@@ -149,6 +149,7 @@ class ObservationPayload(ApiModel):
 
 class ClassifyObservationsRequest(ApiModel):
     observations: list[ObservationPayload]
+    expected_model_version: str | None = None
 
 
 class ObservationPredictionPayload(ApiModel):
@@ -235,6 +236,7 @@ def health_check() -> JSONResponse:
         "status": "ok" if healthy else "unhealthy",
         "service": "witness-engine",
         "model_ready": predictor.is_ready,
+        "model_version": predictor.manifest.model_version if predictor.manifest else None,
         "analysis_pipeline_ready": predictor.is_ready,
         "dependencies": dependencies,
         "storage": {
@@ -480,7 +482,10 @@ def classify_observations(
     ]
 
     try:
-        batch = predictor.predict_observations(observation_inputs)
+        batch = predictor.predict_observations(
+            observation_inputs,
+            expected_model_version=request.expected_model_version,
+        )
     except ModelNotReadyError as exc:
         raise HTTPException(
             status_code=503,
