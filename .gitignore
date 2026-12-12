@@ -112,3 +112,18 @@ node_modules/
 dist/
 build/
 **/target/
+
+# Dataset raw, processed, and sampled records (keep manifests and README tracked)
+dataset/CIC-UNSW-NB15/raw/
+dataset/CIC-UNSW-NB15/processed/
+dataset/CIC-UNSW-NB15/samples/
+*.part
+*.download
+
+# Trained model binaries and large evaluation artifacts
+*.cbm
+*.joblib
+*.pkl
+*.onnx
+engine/training/artifacts/
+engine/training/outputs/

@@ -2,7 +2,7 @@
 
 > **Status: PENDING TEAM VALIDATION**
 >
-> This study documents candidate models, datasets, CICFlowMeter `0.5.0` compatibility findings, and a proposed evaluation protocol for Jira ticket **WIT-44 (T10)**. No model, dataset, or feature schema is approved until reviewed and validated collectively by the four-member WITNESS team.
+> This study compares candidate models, datasets (including the acquired **CIC-UNSW-NB15** candidate), CICFlowMeter `0.5.0` compatibility findings, and proposed evaluation protocols for Jira ticket **WIT-44 (T10)**. No model, dataset, or feature schema is approved until reviewed and validated collectively by the four-member WITNESS team and formally validated under **WIT-45** (assigned to Yassine).
 
 ---
 
@@ -15,108 +15,109 @@ WITNESS is a four-service Docker Compose stack (`frontend`, `backend`, `engine`,
 - `shap==0.54.1`
 - `pandas==2.2.3`, `numpy==2.3.4`, `scikit-learn==1.9.1`, `scapy==2.6.1`
 
-Relevant PostgreSQL persistence constraints already merged in Sprint 1 (`database/migrations/V2__create_model_registry.sql`, `V3__create_analyses_and_events.sql`, `V4__create_predictions_and_explanations.sql`, `V6__create_indexes_and_evaluation_view.sql`):
+Relevant PostgreSQL persistence constraints merged in `main` (`database/migrations/V2..V10`):
 
 - `model_versions` records `algorithm` (baseline planned value: `CATBOOST`), `artifact_key`, `artifact_sha256`, `extractor_name`, `extractor_version`, `extractor_config` (`JSONB`), `feature_schema` (`JSONB`), `preprocessing_version`, `preprocessing_sha256`, `training_dataset`, `training_dataset_version`, and `decision_threshold`.
-- `model_evaluations` records raw confusion-matrix counts (`true_positive`, `true_negative`, `false_positive`, `false_negative`), `roc_auc`, `pr_auc`, `split_strategy`, and `protocol` (`JSONB`), exposing derived accuracy/precision/recall/F1 via `model_evaluation_metrics`.
+- `model_evaluations` records raw confusion-matrix counts (`true_positive`, `true_negative`, `false_positive`, `false_negative`), `roc_auc`, `pr_auc`, `split_strategy`, and `protocol` (`JSONB`), exposing derived metrics via `model_evaluation_metrics`.
 - `flow_predictions` stores per-flow predictions ordered by `flow_index`, optional 5-tuple endpoint metadata (`source_ip`, `destination_ip`, `source_port`, `destination_port`, `protocol_number`, `flow_started_at`), `predicted_label` (`BENIGN` | `MALICIOUS`), and `malicious_probability` (`[0, 1]`).
 - `shap_explanations` stores `shap_version`, `output_space` (`RAW` | `PROBABILITY`), `explained_label`, `base_value`, `model_output`, and per-feature `contributions` (`JSONB`).
 
 ---
 
-## 2. Candidate Models Comparison
+## 2. Dataset Acquisition & Validation Status
+
+| Aspect | Current State |
+|---|---|
+| **Technical recommendation (WIT-44)** | **CIC-UNSW-NB15** (primary) + **CatBoost (`CatBoostClassifier`)**, supplemented by **CIC-IDS2017** / cross-dataset checks |
+| **Dataset acquisition status** | **Acquired locally** (`Data.csv`, `Label.csv`, `Readme.txt` verified in `dataset/CIC-UNSW-NB15/raw/` via documented Hugging Face mirror after `cicresearch.ca` returned `403 Registration required.`) |
+| **Initial inspection findings** | Audited (`447,915` rows, `76` numeric features, `0` NaN/Inf, `80:20` Benign/Attack, `31.77%` duplicate feature vectors, `497` conflicting duplicate groups, microsecond/L4-payload semantics mismatch vs. Python `cicflowmeter==0.5.0` — see [cic-unsw-dataset-audit.md](cic-unsw-dataset-audit.md)) |
+| **Formal WIT-45 validation status** | **Pending Yassine's validation** |
+| **Collective team approval status** | **PENDING TEAM VALIDATION** |
+
+---
+
+## 3. CatBoost Architecture Investigation
+
+### 3.1 Why CatBoost Fits Tabular Network-Flow Features
+
+- **Symmetric (oblivious) decision trees:** Every node at the same depth uses the same split feature and threshold, acting as a strong regularizer against noisy flow timing outliers while compiling to fast branchless inference tables.
+- **Scale invariance & robustness to skewed distributions:** Network flow features (`Flow Duration`, `Flow Bytes/s`, `Packet Length Variance`) span 6–9 orders of magnitude and are heavy-tailed; tree splits require no normalization or log scaling.
+- **Native class-imbalance handling:** Supports `auto_class_weights='Balanced'` or explicit per-class weights, essential for rare attack classes (`Worms`: `246` rows vs. `Benign`: `358,332` rows in CIC-UNSW-NB15).
+- **Existing stack alignment:** `catboost==1.2.10`, `libgomp1`, and `model_versions.algorithm = 'CATBOOST'` are already integrated into WITNESS.
+
+### 3.2 Categorical and Numerical Feature Handling
+
+- In `CIC-UNSW-NB15/Data.csv`, all `76` features are strictly numerical (`31` `int64`, `45` `float64`) — **no categorical columns exist** in `Data.csv`.
+- If a future approved schema re-introduces `protocol` (`6`/`17`/`1`) or port-group features, CatBoost handles discrete `cat_features` natively via ordered target statistics without sparse one-hot explosion (while `src_ip`/`dst_ip`/`timestamp` remain excluded to prevent topology memorization).
+
+### 3.3 Binary vs. Multiclass Architecture Impact
+
+| Design Choice | Training Loss & Output | WITNESS Mapping (`US11`, `US12`, `V4`) | Trade-offs |
+|---|---|---|---|
+| **Binary (`BENIGN` vs. `ATTACK`/`MALICIOUS`)** | `Logloss`; `predict_proba` yields `[P(BENIGN), P(MALICIOUS)]` | Direct `normal` / `suspicious` (`BENIGN` / `MALICIOUS`); single `decision_threshold` calibration | Simplest threshold tuning & `model_evaluations` alignment, **but** loses attack family detail (`Exploits`, `DoS`, `Fuzzers`, `Reconnaissance`) needed by **US12** |
+| **Multiclass (`Benign` + 9 attack classes)** | `MultiClass`; `predict_proba` yields 10-class distribution | `malicious_probability = 1 - P(Benign)`, `classification = normal \| suspicious`, `canonical_label = BENIGN \| MALICIOUS`, **and** preserves `predicted_class` for **US12** | Preserves rich attack taxonomy, **but** rare classes (`Worms` 246, `Analysis` 385, `Backdoor` 452) require macro-F1 monitoring and `flow_predictions` will need an additive `predicted_class` column if persisted in PostgreSQL |
+
+### 3.4 SHAP Explainability (`shap==0.54.1`) & Limitations
+
+- `shap.TreeExplainer(model)` computes exact TreeSHAP values for CatBoost oblivious trees in `RAW` (log-odds / margin) output space, aligning with PostgreSQL `shap_explanations` (`output_space = 'RAW'`).
+- **Limitations:**
+  1. Multiclass SHAP returns per-class attribution tensors; UI/backend must explicitly record `explained_label` (e.g., top predicted attack class or `MALICIOUS` aggregate margin).
+  2. TreeSHAP explains **correlations learned by the model**, not causal root-cause proof of an intrusion.
+  3. High feature collinearity (e.g., `Total Fwd Packet` vs. `Subflow Fwd Packets`, `Fwd Packet Length Mean` vs. `Fwd Segment Size Avg`) splits attribution credit across correlated features.
+
+---
+
+## 4. Candidate Models Comparison
 
 | Model / Candidate | Dataset | Architecture | Features | Classes | Performance Evidence | License | SHAP / LIME Compatibility | Integration Difficulty | Limitations |
 |---|---|---|---|---|---|---|---|---|---|
-| **A1. Pretrained `pop123ux/pcap-ml-traffic-classifier` (`cicids_catboost.cbm`)** | CIC-IDS2017 (all 8 daily CSVs, ~2.8M flows) | CatBoost `1.2.10` binary classifier (`493` trees, `depth=6`, `auto_class_weights='Balanced'`) | **76** `float_features` in `cicids_catboost.json` (Title Case, includes duplicate `Fwd Header Length.1`; omits `Flow Bytes/s` & `Flow Packets/s` despite README claiming 78) | Binary only (`0` Benign, `1` Malicious) | Reported on random 30% stratified hold-out (848,363 flows from same 8-day capture): Benign F1 `0.999`, Malicious P `0.995` / R `1.000` / F1 `0.997` | MIT (model & code); underlying CIC-IDS2017 dataset has UNB academic/research terms | `shap.TreeExplainer` compatible (CatBoost binary) | **High / Unsafe as-is** due to column-name, duplicate-column, unit ($10^6\times$), and extractor-bug mismatches with `cicflowmeter==0.5.0` | Random hold-out from same capture does **not** prove cross-network generalization; no multi-class attack family for US11/US12; training drops `inf`/`NaN` rows; inherited CIC-IDS2017 labeling noise |
-| **A2. `pop123-ux/pcap-ml-traffic-classifier` (`app.py` packet pipeline)** | User-supplied labeled benign/malicious PCAP pairs | CatBoost binary classifier (`depth=3`, `l2_leaf_reg=5`, `auto_class_weights='Balanced'`) | 4 raw packet-level features (`packet_size`, `ttl`, `protocol`, `tcp_flags`) via Scapy | Binary only (`0` / `1`) | No standardized cross-dataset benchmark reported | MIT | `shap.TreeExplainer` compatible | Low standalone, **incompatible** with WITNESS flow architecture | Packet-level rather than flow-level (`flow_predictions`, `total_flows`); ignores temporal/IAT/rate statistics; high overfitting to capture TTL/network topology |
-| **B1. Custom CatBoost trained with WITNESS's exact extractor (Recommended — Pending Team Validation)** | Approved labeled dataset (candidate: CIC-IDS2017 raw PCAPs / LYCOS-corrected labels, validated cross-dataset) | `CatBoostClassifier` (`catboost==1.2.10`, oblivious trees) | Exact `cicflowmeter==0.5.0` (or team-approved extractor) numeric flow features, no duplicate columns, explicit metadata separation | Multi-class (mapped to `normal`/`suspicious` + detailed `predicted_class`) or binary | To be measured during **WIT-46** after **WIT-45** & **WIT-44** approval (no fabricated metrics) | Code/weights owned by WITNESS; bound by chosen training dataset terms | Native `shap.TreeExplainer` (`RAW` log-odds or multi-class margins, fast per-flow execution; verified with `catboost==1.2.10` + `shap==0.54.1`) | **Medium** (requires raw-PCAP feature re-extraction in WIT-45/46, eliminates train-serve skew) | Requires re-extracting flows from raw PCAPs using WITNESS's pinned extractor so training and inference semantics match |
-| **B2. LightGBM / XGBoost / Random Forest (Baseline candidates)** | Same approved flow dataset | GBDT / Bagged decision trees | Same extracted flow feature vector | Binary or multi-class | To be benchmarked against B1 in WIT-46 if needed | MIT / Apache-2.0 / BSD-3-Clause | `shap.TreeExplainer` compatible | Medium (requires adding `lightgbm` or `xgboost` to `engine/requirements*.txt` if selected over CatBoost; `scikit-learn==1.9.1` already installed for RF) | `catboost==1.2.10` and `libgomp1` are already pinned in `engine`; switching adds dependency/schema churn without clear benefit unless benchmarked superior |
-| **B3. Logistic Regression / MLP (Linear / Neural baseline)** | Same approved flow dataset | Linear classifier or multi-layer perceptron | Standardized/scaled numeric flow features | Binary or multi-class | Generally lower tabular NIDS accuracy vs GBDTs on heavy-tailed flow distributions | BSD-3-Clause (`scikit-learn`) | LIME or `shap.LinearExplainer` / `KernelExplainer` (slow for MLP) | Medium | Requires strict feature scaling and outlier clipping; `KernelExplainer` is prohibitively slow per flow for SHAP |
+| **A1. Pretrained `pop123ux/pcap-ml-traffic-classifier` (`cicids_catboost.cbm`)** | CIC-IDS2017 (8 daily CSVs, ~2.8M flows) | CatBoost `1.2.10` (`493` trees, `depth=6`, `Balanced`) | **76** Title-Case features (`cicids_catboost.json`, includes duplicate `Fwd Header Length.1`; omits `Flow Bytes/s` & `Flow Packets/s`) | Binary only (`0`/`1`) | Reported 30% random holdout (848,363 flows): Malicious P `0.995` / R `1.000` / F1 `0.997` | MIT (weights/code); UNB CIC data terms | `shap.TreeExplainer` | **High / Unsafe as-is** (column mismatch, `Fwd Header Length.1` duplicate, $10^6\times$ timing & payload unit mismatch vs. `cicflowmeter==0.5.0`) | Random same-capture holdout does not measure cross-network generalization; binary only; drops `inf`/`NaN` silently |
+| **A2. `pop123-ux` `app.py` packet pipeline** | User PCAP pairs | CatBoost (`depth=3`) | 4 packet features (`packet_size`, `ttl`, `protocol`, `tcp_flags`) | Binary only (`0`/`1`) | No benchmark | MIT | `shap.TreeExplainer` | Incompatible with flow architecture | Ignores flow timing/statistics; memorizes TTL/network topology |
+| **B1. Custom `CatBoostClassifier` (Recommended — Pending Team Validation)** | Approved dataset (**CIC-UNSW-NB15** primary candidate; **CIC-IDS2017** comparison) | `CatBoostClassifier` (`catboost==1.2.10`) | Approved flow schema aligned between training and inference | Multiclass (10 classes) or Binary (`BENIGN`/`MALICIOUS`) | Evaluated during **WIT-46** after **WIT-44** & **WIT-45** (no fabricated metrics) | Code/weights owned by WITNESS; bound by dataset terms | Native `shap.TreeExplainer` (`RAW` space verified on `catboost==1.2.10` + `shap==0.54.1`) | **Medium** (requires resolving Java vs. Python CICFlowMeter parity before production inference) | Extractor parity (`cicflowmeter==0.5.0` vs. Java CICFlowMeter) must be resolved so train and serve features match exactly |
+| **B2. LightGBM / XGBoost / Random Forest** | Same approved flow dataset | GBDT / Bagging | Same flow features | Binary or multiclass | Benchmark candidate in WIT-46 | MIT / Apache-2.0 / BSD-3-Clause | `shap.TreeExplainer` | Medium (`lightgbm`/`xgboost` not pinned in `requirements-lock.txt`) | Extra dependency churn vs. pre-pinned CatBoost |
+| **B3. Logistic Regression / MLP** | Same approved flow dataset | Linear / Neural | Scaled numeric features | Binary or multiclass | Typically lower on skewed tabular flow features | BSD-3-Clause | LinearExplainer / slow KernelExplainer | Medium | Requires strict scaling/clipping; KernelSHAP too slow for per-flow explanations |
 
 ---
 
-## 3. Candidate Datasets Comparison
+## 5. Candidate Datasets Comparison (`CIC-UNSW-NB15` vs. `CIC-IDS2017` & Others)
 
-| Dataset | Provenance & Availability | License / Terms | Native Format & Extractor | Attack Coverage / Classes | Key Strengths | Known Limitations & Risks |
+| Dataset | Provenance & Availability | License / Terms | Features & Format | Classes | Quality & Leakage Findings | Suitability for WITNESS |
 |---|---|---|---|---|---|---|
-| **CIC-IDS2017** (Recommended primary source — **raw PCAPs + corrected labels**, Pending Team Validation) | UNB Canadian Institute for Cybersecurity (CSE + CIC), July 3–7, 2017 (5 days, ~2.8M flows in 8 CSVs) | Free for academic & research use with required UNB CIC citation (Sharafaldin et al., 2018) | Raw PCAPs + Java CICFlowMeter-V3 CSVs (78 features + `Label`, duplicate `Fwd Header Length` column) | Benign + 14 attack labels (DoS Hulk/GoldenEye/Slowloris/Slowhttptest, DDoS, PortScan, FTP/SSH Patator, Bot, Web XSS/SQLi/BruteForce, Infiltration, Heartbleed) | Rich enterprise-style multi-day captures; raw PCAPs allow re-extraction with WITNESS's exact extractor; widely comparable baseline | Original CSVs suffer from CICFlowMeter-V3 flow-splitting bugs, timestamp/ground-truth mislabeling, duplicate `Fwd Header Length.1`, `Inf`/`NaN` division-by-zero rows, and 2017 traffic patterns |
-| **LYCOS-IDS2017** | Rosay et al. (re-processed from CIC-IDS2017 raw PCAPs using LycoSTand) | Open academic release (with UNB CIC + Rosay et al. citations) | 77-feature flow CSVs (LycoSTand extractor) | Same CIC-IDS2017 scenarios with corrected flow boundaries & labels | Fixes CICFlowMeter-V3 timeout/labeling bugs and removes leakage/duplicates | Uses LycoSTand features rather than Python `cicflowmeter==0.5.0`; requires either adopting LycoSTand at inference or aligning labels to WITNESS flows |
-| **CSE-CIC-IDS2018** (Recommended secondary cross-dataset benchmark) | UNB CIC + CSE on AWS testbed (10 days, >16M flows) | UNB academic/non-commercial research license | Raw PCAPs + Java CICFlowMeter-V3 CSVs (~80 features) | Benign + Brute-force, DoS, DDoS, Web, Botnet, Infiltration, Heartbleed | Larger topology (420 victim PCs, 30 servers); strong out-of-distribution generalization benchmark for a CIC-IDS2017-trained model | Very large raw PCAP footprint (hundreds of GB); shares Java CICFlowMeter-V3 CSV artifacts if pre-extracted CSVs are used directly |
-| **UNSW-NB15** | Cyber Range Lab, UNSW Canberra (IXIA PerfectStorm) | Free for academic research; commercial use requires UNSW permission | Raw PCAPs + 49 Argus/Bro-IDS CSV features | Benign + 9 families (Fuzzers, Analysis, Backdoors, DoS, Exploits, Generic, Reconnaissance, Shellcode, Worms) | Synthetic + real background mix; complementary attack taxonomy | Pre-extracted CSV schema (49 Argus/Bro features) is incompatible with CICFlowMeter without re-extracting from raw PCAPs |
-| **CICIoT2023** | UNB CIC (105 physical IoT devices) | Open distribution (CC BY 4.0 on public mirrors; cite UNB CIC) | Raw PCAPs + 47 preprocessed flow/packet CSV features | 33 attacks across 7 groups (DDoS, DoS, Recon, Web, BruteForce, Spoofing, Mirai) | Permissive license and modern traffic | IoT-specific device profile; pre-extracted 47-feature CSV does not match CICFlowMeter 76-feature schema |
+| **CIC-UNSW-NB15** *(Recommended primary candidate — Pending Team Validation)* | UNB CIC (Mohammadian et al., PST 2024), derived from UNSW-NB15 raw PCAPs via Java CICFlowMeter; official `cicresearch.ca` requires registration cookie; mirror `bencorn/CIC-UNSW-NB15` verified locally | UNB / UNSW academic & research terms with citation | `Data.csv`: **76** purely numeric CICFlowMeter features (`447,915` flows); `Label.csv`: integer `0..9` | Benign (`80.0%`) + 9 modern attack categories (`Analysis`, `Backdoor`, `DoS`, `Exploits`, `Fuzzers`, `Generic`, `Reconnaissance`, `Shellcode`, `Worms`) | **Verified audit:** `0` NaN, `0` Inf, `0` non-numeric cols, `9` constant-zero cols, **`31.77%` exact duplicate feature vectors**, `497` conflicting-label duplicate groups, artificial `80:20` benign downsampling | Clean tabular data with no IP/timestamp identifiers, modern IXIA attack taxonomy, manageable size (`187 MiB`). **Blocker to resolve:** Java CICFlowMeter units/L4-payload semantics vs. Python `cicflowmeter==0.5.0`. |
+| **CIC-IDS2017** *(Secondary benchmark / cross-dataset candidate)* | UNB CIC + CSE (2017, 5 days, ~2.8M flows) | Academic & research use with UNB citation | Raw PCAPs + 8 CSVs (78 features + `Label`, duplicate `Fwd Header Length.1`) | Benign + 14 attack types (DoS, DDoS, PortScan, Patator, Bot, Web, Infiltration, Heartbleed) | Known CICFlowMeter-V3 flow-splitting & labeling errors, `Inf`/`NaN` rows, duplicate `Fwd Header Length.1` | Raw PCAPs enable re-extraction with WITNESS's exact inference extractor; strong complement to CIC-UNSW-NB15. |
+| **LYCOS-IDS2017** | Rosay et al. (LycoSTand re-extraction of CIC-IDS2017) | Open academic release | 77 LycoSTand flow features | Corrected CIC-IDS2017 scenarios | Fixes CICFlowMeter-V3 labeling/timeout bugs | Different extractor from `cicflowmeter==0.5.0` unless LycoSTand is adopted. |
+| **CSE-CIC-IDS2018** | UNB CIC + CSE on AWS (>16M flows) | UNB academic/non-commercial | Raw PCAPs + ~80 CICFlowMeter CSV features | Benign + 7 attack groups | Very large storage footprint (hundreds of GB PCAPs) | Good out-of-distribution test benchmark if time/storage allow. |
+| **CICIoT2023** | UNB CIC (105 IoT devices) | Open distribution (CC BY 4.0 on public mirrors) | 47 preprocessed features | 33 IoT attacks across 7 groups | IoT-specific traffic profile | Different feature schema (47 vs. 76) and IoT-centric domain. |
 
 ---
 
-## 4. Empirical Audit: `cicflowmeter==0.5.0` vs. Sprint 1 & Pretrained Schemas
+## 6. Feature-Schema & CICFlowMeter `0.5.0` Compatibility Audit
 
-Direct inspection of the pinned `cicflowmeter==0.5.0` wheel and `pop123ux/pcap-ml-traffic-classifier` (`cicids_catboost.json`) in the WITNESS engine environment (Python `3.12.16`) established the following verified facts:
+Empirical inspection of `CIC-UNSW-NB15/Data.csv`, `cicflowmeter==0.5.0`, and Sprint 1's `PREVIEW_COLUMNS` revealed:
 
-### 4.1 Sprint 1 Provisional Schema vs. Flow Extraction Schema
-
-- Sprint 1 (`engine/app/main.py`) currently implements **packet-level** validation and preview (`PREVIEW_COLUMNS`: `Packet`, `Timestamp (UTC)`, `Source IP`, `Destination IP`, `Protocol`, `Length`), **not** flow-level CSV extraction.
-- `cicflowmeter==0.5.0` emits **82 columns** per flow row:
-  - **6 flow-identity / metadata columns (non-feature)**: `src_ip`, `dst_ip`, `src_port`, `dst_port`, `protocol`, `timestamp`
-  - **76 numeric flow-feature columns (snake_case)**: `flow_duration`, `flow_byts_s`, `flow_pkts_s`, `fwd_pkts_s`, `bwd_pkts_s`, `tot_fwd_pkts`, `tot_bwd_pkts`, `totlen_fwd_pkts`, `totlen_bwd_pkts`, `fwd_pkt_len_*` (4), `bwd_pkt_len_*` (4), `pkt_len_*` (5), `fwd_header_len`, `bwd_header_len`, `fwd_seg_size_min`, `fwd_act_data_pkts`, `flow_iat_*` (4), `fwd_iat_*` (5), `bwd_iat_*` (5), `fwd_psh_flags`, `bwd_psh_flags`, `fwd_urg_flags`, `bwd_urg_flags`, `fin_flag_cnt`, `syn_flag_cnt`, `rst_flag_cnt`, `psh_flag_cnt`, `ack_flag_cnt`, `urg_flag_cnt`, `ece_flag_cnt`, `down_up_ratio`, `pkt_size_avg`, `init_fwd_win_byts`, `init_bwd_win_byts`, `active_*` (4), `idle_*` (4), `fwd_byts_b_avg`, `fwd_pkts_b_avg`, `bwd_byts_b_avg`, `bwd_pkts_b_avg`, `fwd_blk_rate_avg`, `bwd_blk_rate_avg`, `fwd_seg_size_avg`, `bwd_seg_size_avg`, `cwr_flag_count`, `subflow_fwd_pkts`, `subflow_bwd_pkts`, `subflow_fwd_byts`, `subflow_bwd_byts`.
-
-### 4.2 Why Pretrained `cicids_catboost.cbm` Cannot Be Used Blindly with `cicflowmeter==0.5.0`
-
-1. **Column Name & Count Discrepancy**: `cicids_catboost.json` expects **76** Title-Case columns (`Destination Port`, `Flow Duration`, `Total Fwd Packets`, ...) including pandas' duplicate artifact `Fwd Header Length.1`, while omitting `Flow Bytes/s` and `Flow Packets/s`. `cicflowmeter==0.5.0` outputs snake_case names, emits `flow_byts_s` and `flow_pkts_s`, and has no `Fwd Header Length.1`.
-2. **1,000,000x Unit Mismatch**: In `cicflowmeter==0.5.0` (`cicflowmeter/features/packet_time.py`), `flow_duration`, `flow_iat_*`, `fwd_iat_*`, `bwd_iat_*`, `active_*`, and `idle_*` are computed in **seconds** (`float(packet.time - first_packet_time)`). In Java CICFlowMeter / CIC-IDS2017 CSVs, those 22 timing columns are in **microseconds**. Feeding `cicflowmeter==0.5.0` output into a model trained on CIC-IDS2017 CSVs without unit alignment silently shifts 22 features by $10^6$.
-3. **Extractor Implementation Differences**:
-   - `cicflowmeter==0.5.0` (`cicflowmeter/flow.py`) assigns `data["cwr_flag_count"] = data["fwd_urg_flags"]` (a known upstream bug).
-   - `cicflowmeter==0.5.0` (`cicflowmeter/features/context/__init__.py`) only keys **IPv4 TCP/UDP** packets (`packet["IP"]`, `"TCP"`/`"UDP"`); IPv6, ICMP, and ARP packets are ignored during flow aggregation even though WITNESS capture validation (`engine/app/main.py`) accepts them.
-   - The `cicflowmeter` CLI (`cicflowmeter.sniffer:main`) fails in `0.5.0` due to a positional argument bug in `create_sniffer(...)` (`AttributeError: 'bool' object has no attribute 'split'`) and passes `filter="ip and (tcp or udp)"` to Scapy's `AsyncSniffer`, which requires `tcpdump` (not installed in `engine/Dockerfile`). Invoking Scapy's `PcapReader` (already used by WITNESS for `.pcap` and `.pcapng`) directly into `cicflowmeter.flow_session.FlowSession` avoids both the broken CLI entrypoint and `tcpdump`, while supporting both `.pcap` and `.pcapng`.
-4. **Silent Row Dropping & Missing Multi-Class Labels**: `load_pretrained.py` silently drops `inf`/`NaN` rows (violating WIT-9 observation-count reconciliation) and predicts binary `0`/`1` only (lacking detailed attack classes for US11/US12).
+1. **Sprint 1 provisional schema vs. flow extraction:** Sprint 1 (`engine/app/main.py`) previews packets (`Packet`, `Timestamp (UTC)`, `Source IP`, `Destination IP`, `Protocol`, `Length`), not flows.
+2. **CIC-UNSW-NB15 (`76` features) vs. Python `cicflowmeter==0.5.0` (`82` columns = `6` metadata + `76` flow features):**
+   - Although both contain `76` flow-level statistical features, **they are NOT directly interoperable without extractor alignment**:
+     - **Units:** `Data.csv` stores all 22 duration/IAT/active/idle columns in **microseconds** (verified: `Flow Duration = 214392` and `30` packets match `Flow Packets/s = 139.9306`), whereas `cicflowmeter==0.5.0` outputs **seconds**.
+     - **Payload vs. Frame lengths:** `Data.csv` measures **L4 TCP/UDP payload bytes** (`Packet Length Min = 0.0`), whereas `cicflowmeter==0.5.0` measures **full L2 Ethernet frame bytes** (`len(packet)` >= 54 bytes).
+     - **Header lengths:** `Data.csv` measures **TCP/UDP transport header bytes** (`212` for 9 TCP packets), whereas `cicflowmeter==0.5.0` measures **IPv4 header bytes** (`ihl * 4` = 20 per packet).
+     - **Extractor bugs in `cicflowmeter==0.5.0`:** CLI `sniffer.py:main()` fails out-of-the-box (`AttributeError: 'bool' object has no attribute 'split'`), `AsyncSniffer(filter=...)` requires `tcpdump` (absent from `engine/Dockerfile`), `cwr_flag_count` copies `fwd_urg_flags`, and only IPv4 TCP/UDP packets are processed. (WIT-9 already bypasses the broken CLI by calling `PcapReader` + `FlowSession` directly, supporting `.pcap` and `.pcapng`.)
 
 ---
 
-## 5. Recommended Approach & Dataset (PENDING TEAM VALIDATION)
+## 7. Proposed Evaluation Protocol (Pending WIT-45 Validation)
 
-1. **Recommended Model Approach — Option B1**: Train a custom **`CatBoostClassifier`** (`catboost==1.2.10`) inside the WIT-46 pipeline, paired with native **`shap.TreeExplainer`** (`shap==0.54.1`) in `RAW` output space.
-   - *Why not adopt `pop123ux/cicids_catboost.cbm` directly?* It introduces severe train-serve skew ($10^6\times$ timing unit mismatch, duplicate column artifact, unverified preprocessing, binary-only output, same-dataset hold-out evaluation).
-   - *Multi-class vs. binary*: Prefer **multi-class classification** (e.g., `BENIGN` plus grouped attack families: `DoS`, `DDoS`, `PortScan`, `BruteForce`, `Botnet`, `WebAttack`, `Infiltration`) mapped deterministically to `normal` (`BENIGN`) vs. `suspicious` (`MALICIOUS`) so US11 has a clear binary decision without erasing the detailed `predicted_class` needed by US12.
-2. **Recommended Dataset — Option D1**: **CIC-IDS2017 raw PCAPs** (with corrected ground-truth labels reconciled against LYCOS/Distrinet errata) **re-extracted using the exact WITNESS flow extractor**, supplemented by **CSE-CIC-IDS2018** (or held-out capture days) as an out-of-distribution generalization benchmark.
-   - Note: Both CIC-IDS2017 and CSE-CIC-IDS2018 carry **academic/research-only** terms from UNB CIC and require formal citation. If WITNESS requires unrestricted commercial redistribution later, an alternative license-clean dataset or internally generated lab captures must be approved.
-
----
-
-## 6. Proposed Evaluation Protocol
-
-To prevent data leakage and avoid misleading random-holdout scores:
-
-1. **Leakage-Free Splitting Strategy**:
-   - **Never** split flows randomly across the entire combined dataset when multiple flows belong to the same session, host pair, or attack burst.
-   - Use **day-wise / scenario-wise group splits** (e.g., hold out unseen attack days or distinct capture files/source-host groups) so train, validation, and test partitions contain disjoint capture sessions.
-   - Reserve an additional **cross-dataset evaluation** (e.g., model trained on CIC-IDS2017 evaluated on CSE-CIC-IDS2018 or unseen PCAPs) to measure real generalization drop.
-2. **Deterministic Preprocessing Fit**:
-   - Fit any imputer/encoder/scaler **strictly on the training fold**; save the fitted artifact and its SHA-256 hash (`preprocessing_sha256` in `model_versions`) for identical inference execution.
-   - Exclude non-generalizing identifiers (`src_ip`, `dst_ip`, `src_port`, `timestamp`) from model features (`dst_port` inclusion must be explicitly decided by the team due to port-memorization risk).
-3. **Required Metrics (aligned with `model_evaluations`)**:
-   - Binary operating-point confusion matrix (`TP`, `TN`, `FP`, `FN`) and false-positive rate per 1,000 benign flows.
-   - Macro-averaged and per-class Precision, Recall, and F1-score (to expose rare-class failures such as `Botnet` or `Infiltration`).
-   - `ROC-AUC` and `PR-AUC` (Precision-Recall AUC is essential under class imbalance).
-   - Threshold calibration on the validation fold (never tuned on the test set).
-4. **Reproducibility & Versioning**:
-   - Fixed random seed (`random_seed`), recorded Git commit/code version, dataset version/hashes, and JSON evaluation report stored alongside model artifacts.
+1. **Leakage-free splitting:** Because `CIC-UNSW-NB15/Data.csv` has `31.77%` exact duplicate feature vectors and no session/timestamp column, splits **must** group identical feature vectors (e.g., `GroupShuffleSplit` on row feature hash) so zero test rows appear verbatim in training.
+2. **Preprocessing hygiene:** Fit any constant-column pruning or imputer strictly on the training partition (`SimpleImputer` / schema validation); store fitted artifact SHA-256 in `model_versions`.
+3. **Metrics (`model_evaluations`):** Confusion matrix (`TP`, `TN`, `FP`, `FN`), false-positive rate per 1,000 benign flows (explicitly noting the `80:20` downsampling caveat), macro and per-class Precision/Recall/F1 (exposing rare classes like `Worms`/`Analysis`/`Backdoor`), `ROC-AUC`, `PR-AUC`, and validation-fold threshold calibration.
+4. **Reproducibility:** Fixed `random_seed`, dataset provenance & manifest SHA-256, and versioned JSON evaluation report.
 
 ---
 
-## 7. Risks & Limitations
+## 8. Questions Requiring Collective Team & WIT-45 Validation
 
-- **Generalization gap**: Models trained on 2017 lab traffic (`CIC-IDS2017`) degrade on modern encrypted TLS 1.3 traffic, QUIC/HTTP3, or unseen corporate topologies.
-- **Extractor blind spots**: `cicflowmeter==0.5.0` drops non-IPv4 and non-TCP/UDP flows (IPv6, ICMP, ARP) and exhibits the `cwr_flag_count` bug; if IPv6/ICMP detection is required, the extractor must be upgraded or replaced before WIT-46 training.
-- **Temporal drift & class imbalance**: Rare attack classes (`Heartbleed`, `Infiltration`, `Web Attack`) have very small support; macro F1 must be inspected alongside overall accuracy.
-- **Explainability caveat**: SHAP `TreeExplainer` values explain feature contributions to the model's log-odds output (`RAW` space), **not** causal root-cause proof of an intrusion.
-
----
-
-## 8. Questions Requiring Collective Team Validation
-
-Before **WIT-44** is marked approved and **WIT-45 / WIT-46 / WIT-9 / WIT-11** are finalized, the team must validate:
-
-1. **Extractor choice**: Do we keep `cicflowmeter==0.5.0` (via direct `PcapReader` + `FlowSession` integration) and re-extract training data from raw PCAPs, or switch to another extractor (e.g., Java CICFlowMeter / LycoSTand) inside `engine/Dockerfile`?
-2. **Feature inclusion**: Should `dst_port` and `protocol` be included as model features, or excluded to avoid memorizing lab port assignments? Should `cwr_flag_count` be excluded due to the `cicflowmeter==0.5.0` bug?
-3. **Target taxonomy (US11 + US12)**: Should the model output **multi-class** attack labels mapped to `normal`/`suspicious`, and if so, should `flow_predictions` receive an additive Flyway migration (e.g., `V10`) to persist `predicted_class` alongside `predicted_label` (`BENIGN`/`MALICIOUS`)?
-4. **Dataset approval & licensing**: Does the team confirm **CIC-IDS2017** (with academic citation and corrected labels) as the primary WIT-45/WIT-46 training dataset, and which external dataset/captures will serve for cross-domain testing?
-5. **SHAP execution policy**: Should SHAP explanations be computed synchronously during classification or asynchronously / on-demand for `MALICIOUS` flows only (to bound latency on large captures)?
+1. **Primary dataset approval:** Does the team approve **CIC-UNSW-NB15** (`Data.csv` + `Label.csv` + `Readme.txt`) for WIT-45/WIT-46, and how will we handle academic citation/licensing?
+2. **Extractor parity resolution (critical):** Will WITNESS (a) integrate Java CICFlowMeter / an L4-payload + microsecond extractor in `engine` so live PCAP inference matches `CIC-UNSW-NB15/Data.csv`, or (b) re-extract raw PCAPs using Python `cicflowmeter==0.5.0`?
+3. **Duplicate & constant column policy:** Should duplicate feature vectors be grouped/deduplicated (and how are the 497 conflicting-label groups treated), and should the 9 constant-zero columns be dropped in the approved schema?
+4. **Target taxonomy (US11 / US12):** Binary (`BENIGN`/`MALICIOUS`) or 10-class (`Benign` + 9 attack categories) with an additive `V10`/`V11` Flyway migration to store `predicted_class` in `flow_predictions`?
+5. **SHAP execution policy:** Synchronous vs. asynchronous/on-demand SHAP computation for `MALICIOUS` flows?
