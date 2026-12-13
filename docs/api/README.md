@@ -49,6 +49,18 @@ does not include a result, a polling URL, or a completion estimate. The
 WIT-12 results routes check ownership and return only completed predictions.
 See the [results example and persistence notes](../analysis-api.md#reading-completed-predictions-wit-12).
 
+The persistence component commits predictions in the same transaction as
+`COMPLETED` and its event. It deliberately reports the worker as not ready
+until an `AnalysisObservationPreparer` provides trusted observations from the
+capture. The proposed engine capture-to-observations route and model setup
+remain outside this slice; no synthetic or missing features are sent to the
+classifier in production.
+
+WIT-14 extends those pages with capture and model identifiers, version, committed
+counts, observation IDs, malicious probability, and optional network metadata.
+Each page contains at most 50 predictions. Missing and foreign analyses share
+`404`; non-completed or incomplete results return `409`.
+
 ### Internal conventions
 
 Spring Boot alone sends `Authorization: Bearer <internal token>` and JSON to
@@ -82,8 +94,8 @@ guarantee of real-world certainty. The engine emits all of these fields. The
 Spring client checks identities, version, counts, completion, the
 classification/canonicalLabel pairing, a nonblank predictedClass and the
 score ranges. It accepts a missing confidence. The WIT-14 persistence adapter
-can write the validated predictedClass and confidence to the `FlowPrediction`
-entity and must validate any network metadata it stores.
+stores the validated predictedClass and confidence in `FlowPrediction` and
+validates the optional network metadata it stores.
 
 ## Execution and persistence
 
@@ -95,14 +107,14 @@ sequenceDiagram
     participant W as AnalysisWorker
     participant L as AnalysisLifecycleService
     participant X as AnalysisExecutionService
-    participant R as AnalysisResultService (missing)
+    participant R as AnalysisResultService
     participant C as AnalysisEngineClient
     participant E as FastAPI
     U->>S: POST /api/analyses {captureId}, session + CSRF
     S->>DB: Check owner/AVAILABLE + evaluated model; insert PENDING/event
     DB-->>S: Commit
     S-->>U: 202 {id, captureId, status, createdAt}
-    W->>L: Poll and claim next (only if R bean exists)
+    W->>L: Poll and claim next (only when observation preparation is ready)
     L->>DB: FOR UPDATE SKIP LOCKED; RUNNING/event + deadline
     DB-->>L: Commit AnalysisClaim(id, modelVersionId, statusVersion, deadlineAt)
     W->>X: Process committed claim
@@ -131,21 +143,21 @@ row lock. There is no transaction across preparation or HTTP. Expired
 `RUNNING` work is marked `FAILED` on a later poll; there is no automatic
 retry. `AnalysisResultService.prepare(claim)` must produce a trusted
 `PreparedBatch(modelVersion, observations)` with model version matching the
-claim's registry version. Each `Observation` currently contains
-`observationId`, `flowIndex`, and numeric `features`. The proposed engine
-bridge additionally returns optional network metadata, which requires
-coordination with that Java interface. `persist(claim, response)` must join
-the completion transaction and throw if any prediction cannot be saved;
+claim's registry version. Each `Observation` contains `observationId`,
+`flowIndex`, numeric `features`, and optional network metadata.
+`DatabaseAnalysisResultService.persist(claim, response)` joins
+the completion transaction and throws if any prediction cannot be saved;
 otherwise `COMPLETED` and its event must not commit. The Spring client
 serializes records to camelCase JSON and deserializes the engine's response.
 
 ## Remaining integration work
 
-* **WIT-14:** No `AnalysisResultService` bean exists; the worker deliberately
-  does not claim new work. `prepare_capture_flows` exists in the engine
-  (WIT-9), but no authenticated HTTP bridge prepares PCAP/PCAPNG for the
-  classification endpoint. Implement the proposed contract or agree a
-  similarly small trusted bridge, then persist validated predictions atomically.
+* **Capture preparation after WIT-14:** `DatabaseAnalysisResultService` persists
+  validated results, but no `AnalysisObservationPreparer` bean exists, so the
+  worker deliberately does not claim new work. `prepare_capture_flows` exists
+  in the engine (WIT-9), but no authenticated HTTP bridge prepares PCAP/PCAPNG
+  for classification. Implement the proposed contract or agree a similarly
+  small trusted bridge; result persistence is already implemented.
 * **WIT-55 / WIT-46:** Compose does not set `WITNESS_MODEL_MANIFEST_PATH` or
   provide an approved model artifact. The engine reports `model_ready: false`
   and classification returns `503 MODEL_NOT_READY`. A registry evaluation
@@ -166,6 +178,13 @@ it adds no service and does not publish engine routes through Nginx. Do not
 apply it to a shared or public deployment. The normal frontend proxy still
 serves `/api/**` and the React application.
 
+From the repository root, with `.env` configured, build and start the local
+documentation stack:
+
+```sh
+docker compose -f compose.yml -f compose.docs.yml up -d --build
+```
+
 | Interface | Local URL with the docs override |
 | --- | --- |
 | Spring Boot Swagger UI | `http://localhost:3000/swagger-ui/index.html` |
@@ -185,6 +204,19 @@ and does not accept a separate API token. For POST, PUT or PATCH, execute
 remain owner-scoped; ADMIN routes still require the ADMIN role. FastAPI's
 `/docs` displays the internal Bearer scheme; use the configured token only
 in a trusted local environment, never in browser-facing JavaScript.
+
+To disable documentation and remove the engine's local host binding, recreate
+the application containers without the override (the database is left running):
+
+```sh
+docker compose -f compose.yml up -d --no-deps --force-recreate engine backend frontend
+```
+
+If a documentation URL shows the React app, the frontend is running an older
+Nginx image; rerun the build command above. HTTP `401` means a browser session
+is needed. HTTP `404` after sign-in means Springdoc is disabled; check that
+the backend was recreated with the docs override. A CSRF `403` on a write
+request requires a fresh token from `/api/auth/csrf`.
 
 Springdoc 3.3.0 generates Spring Boot JSON and YAML from controllers, DTOs
 and security metadata; FastAPI generates its document from routes and

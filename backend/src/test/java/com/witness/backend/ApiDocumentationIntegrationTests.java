@@ -1,5 +1,6 @@
 package com.witness.backend;
 
+import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
@@ -72,10 +73,13 @@ class ApiDocumentationIntegrationTests {
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/users/{id}",
                 "/api/admin/users/{id}/deactivate", "/api/captures",
-                "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses"};
+                "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
+                "/api/analyses/{analysisId}/results",
+                "/api/analyses/captures/{captureId}/latest-results"};
         for (String path : paths) {
             assertTrue(spec.path("paths").has(path), path);
         }
+        assertEquals(paths.length, spec.path("paths").size());
         assertFalse(spec.path("paths").has("/internal/predictions/classify"));
         assertTrue(spec.path("paths").path("/api/analyses").path("post")
                 .path("responses").has("202"));
@@ -86,6 +90,21 @@ class ApiDocumentationIntegrationTests {
         assertTrue(spec.path("paths").path("/api/auth/login").path("post")
                 .path("requestBody").path("content").has("application/x-www-form-urlencoded"));
         assertTrue(spec.path("components").path("securitySchemes").has("sessionCookie"));
+        assertTrue(spec.path("components").path("schemas").path("CreateUserRequest")
+                .path("properties").path("password").path("writeOnly").asBoolean());
+        assertTrue(spec.path("components").path("schemas").path("AnalysisResponse")
+                .path("required").toString().contains("createdAt"));
+        assertTrue(spec.path("components").path("schemas").path("AnalysisResultsResponse")
+                .path("required").toString().contains("predictions"));
+        assertTrue(spec.path("paths").path("/api/analyses/{analysisId}/results")
+                .path("get").path("responses").has("409"));
+        assertEquals("#/components/schemas/AnalysisErrorResponse",
+                spec.path("paths").path("/api/analyses").path("post").path("responses")
+                        .path("409").path("content").path("application/json")
+                        .path("schema").path("$ref").asText());
+        assertFalse(spec.toString().contains("passwordHash"));
+        assertFalse(spec.toString().contains("WITNESS_ENGINE_INTERNAL_TOKEN"));
+        assertFalse(spec.path("components").path("schemas").has("User"));
 
         byte[] yaml = mvc.perform(get("/v3/api-docs.yaml").session(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsByteArray();
@@ -98,6 +117,12 @@ class ApiDocumentationIntegrationTests {
         mvc.perform(get("/v3/api-docs/administration").session(session))
                 .andExpect(status().isOk());
         mvc.perform(get("/swagger-ui/index.html").session(session))
+                .andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/swagger-ui.css").session(session))
+                .andExpect(status().isOk());
+        mvc.perform(get("/swagger-ui/swagger-ui-bundle.js").session(session))
+                .andExpect(status().isOk());
+        mvc.perform(get("/v3/api-docs/swagger-config").session(session))
                 .andExpect(status().isOk());
     }
 

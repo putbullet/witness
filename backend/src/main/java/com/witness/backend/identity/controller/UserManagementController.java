@@ -57,9 +57,10 @@ public class UserManagementController {
             @ApiResponse(responseCode = "201", description = "Account created"),
             @ApiResponse(responseCode = "400", description = "Invalid request",
                     content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class))),
-            @ApiResponse(responseCode = "401", description = "Session required"),
-            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
-            @ApiResponse(responseCode = "409", description = "Email already in use")
+            @ApiResponse(responseCode = "401", description = "Session required", content = @Content),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required", content = @Content),
+            @ApiResponse(responseCode = "409", description = "Email already in use",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<AuthenticatedUserResponse> createUser(
             @Valid @RequestBody CreateUserRequest request) {
@@ -74,8 +75,8 @@ public class UserManagementController {
     @Operation(summary = "List USER accounts")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "USER accounts"),
-            @ApiResponse(responseCode = "401", description = "Session required"),
-            @ApiResponse(responseCode = "403", description = "ADMIN role required")
+            @ApiResponse(responseCode = "401", description = "Session required", content = @Content),
+            @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content)
     })
     public ResponseEntity<List<UserManagementResponse>> listUsers() {
         return ResponseEntity.ok(userManagementService.listUsers());
@@ -88,11 +89,14 @@ public class UserManagementController {
     @Operation(summary = "Update a USER account")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Updated account"),
-            @ApiResponse(responseCode = "400", description = "Invalid request or account ID"),
-            @ApiResponse(responseCode = "401", description = "Session required"),
-            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
-            @ApiResponse(responseCode = "404", description = "USER account not found"),
-            @ApiResponse(responseCode = "409", description = "Email already in use")
+            @ApiResponse(responseCode = "400", description = "Invalid request or account ID",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Session required", content = @Content),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required", content = @Content),
+            @ApiResponse(responseCode = "404", description = "USER account not found",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Email already in use",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<UserManagementResponse> updateUser(
             @Parameter(description = "USER account UUID") @PathVariable UUID id,
@@ -107,10 +111,11 @@ public class UserManagementController {
     @Operation(summary = "Deactivate a USER account")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Deactivated account"),
-            @ApiResponse(responseCode = "400", description = "Malformed account ID"),
-            @ApiResponse(responseCode = "401", description = "Session required"),
-            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
-            @ApiResponse(responseCode = "404", description = "USER account not found")
+            @ApiResponse(responseCode = "400", description = "Malformed account ID", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Session required", content = @Content),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required", content = @Content),
+            @ApiResponse(responseCode = "404", description = "USER account not found",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<UserManagementResponse> deactivateUser(
             @Parameter(description = "USER account UUID") @PathVariable UUID id) {

@@ -20,9 +20,9 @@ import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 
 /** Accepts analysis requests and serves the owner's completed results. */
@@ -63,14 +63,47 @@ public class AnalysisController {
     }
 
     @GetMapping("/{analysisId}/results")
-    public AnalysisResultsResponse results(@PathVariable UUID analysisId, @RequestParam(defaultValue = "0") int page,
-            @AuthenticationPrincipal AuthenticatedUser user) {
+    @Operation(summary = "Read completed analysis results", description = "Returns 50 predictions per page to the analysis owner.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Completed predictions"),
+            @ApiResponse(responseCode = "400", description = "Invalid analysis ID or page",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Session required",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "USER role required",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "Analysis missing or owned by another user",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Analysis not completed or results incomplete",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class)))
+    })
+    public AnalysisResultsResponse results(
+            @Parameter(description = "Analysis UUID") @PathVariable UUID analysisId,
+            @Parameter(description = "Zero-based page of 50 predictions") @RequestParam(defaultValue = "0") int page,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
         return results.byAnalysis(analysisId, page, user);
     }
 
     @GetMapping("/captures/{captureId}/latest-results")
-    public AnalysisResultsResponse latestResults(@PathVariable UUID captureId,
-            @RequestParam(defaultValue = "0") int page, @AuthenticationPrincipal AuthenticatedUser user) {
+    @Operation(summary = "Read latest completed results for a capture",
+            description = "Returns the newest completed analysis for an owned capture, 50 predictions per page.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Latest completed predictions"),
+            @ApiResponse(responseCode = "400", description = "Invalid capture ID or page",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Session required",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "USER role required",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "404", description = "No completed analysis for this owned capture",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "409", description = "Results incomplete",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.analysis.dto.AnalysisErrorResponse.class)))
+    })
+    public AnalysisResultsResponse latestResults(
+            @Parameter(description = "Capture UUID") @PathVariable UUID captureId,
+            @Parameter(description = "Zero-based page of 50 predictions") @RequestParam(defaultValue = "0") int page,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
         return results.latestForCapture(captureId, page, user);
     }
 }

@@ -10,7 +10,9 @@ import java.util.UUID;
 /**
  * Safe account information returned by administrator management operations.
  */
-@Schema(description = "ADMIN-visible USER account profile without credentials.")
+@Schema(description = "ADMIN-visible USER account profile without credentials.",
+        requiredProperties = {"id", "email", "firstName", "lastName", "role",
+                "active", "createdAt", "updatedAt"})
 public record UserManagementResponse(
         UUID id,
         @Schema(example = "user@example.org") String email,

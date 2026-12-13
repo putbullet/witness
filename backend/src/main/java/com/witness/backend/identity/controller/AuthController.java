@@ -6,6 +6,7 @@ import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.repository.UserRepository;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
 import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -35,7 +36,8 @@ public class AuthController {
     @Operation(summary = "Get current account")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Safe account profile"),
-            @ApiResponse(responseCode = "401", description = "Session required or account inactive")
+            @ApiResponse(responseCode = "401", description = "Session required or account inactive",
+                    content = @Content)
     })
     public AuthenticatedUserResponse me(@Parameter(hidden = true) Principal principal) {
         if (principal == null) {

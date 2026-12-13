@@ -141,6 +141,28 @@ class CaptureValidation(ApiModel):
     retryable: bool
 
 
+class DependencyHealth(ApiModel):
+    expected: str
+    installed: str
+    ok: bool
+
+
+class StorageHealth(ApiModel):
+    path: str
+    readable: bool
+    writable: bool | None = None
+
+
+class HealthResponse(ApiModel):
+    status: str
+    service: str
+    model_ready: bool
+    model_version: str | None
+    analysis_pipeline_ready: bool
+    dependencies: dict[str, DependencyHealth]
+    storage: dict[str, StorageHealth]
+
+
 class ObservationPayload(ApiModel):
     observation_id: str = Field(description="Unique identifier within this batch.")
     flow_index: int = Field(description="Unique, zero-based flow index.")
@@ -234,10 +256,11 @@ def _dependency_status() -> dict[str, dict[str, str | bool]]:
 
 @app.get(
     "/health",
+    response_model=HealthResponse,
     tags=["Health"],
     summary="Engine infrastructure health",
     description="Infrastructure readiness and model readiness are reported separately.",
-    responses={503: {"description": "Engine infrastructure is unhealthy."}},
+    responses={503: {"model": HealthResponse, "description": "Engine infrastructure is unhealthy."}},
 )
 def health_check() -> JSONResponse:
     dependencies = _dependency_status()
@@ -289,7 +312,7 @@ def health_check() -> JSONResponse:
 def capture_preview(
     storage_key: str,
     expected_size_bytes: int = Query(gt=0),
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, include_in_schema=False),
 ) -> CapturePreview:
     try:
         _require_internal_access(authorization)
@@ -392,7 +415,7 @@ def validate_capture(
     storage_key: str,
     expected_size_bytes: int = Query(ge=0),
     expected_sha256: str = Query(pattern=r"^[0-9a-f]{64}$"),
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, include_in_schema=False),
 ) -> CaptureValidation:
     _require_internal_access(authorization)
 
@@ -520,7 +543,7 @@ def validate_capture(
 )
 def classify_observations(
     request: ClassifyObservationsRequest,
-    authorization: str | None = Header(default=None),
+    authorization: str | None = Header(default=None, include_in_schema=False),
 ) -> ClassificationBatchResponse:
     _require_internal_access(authorization)
 

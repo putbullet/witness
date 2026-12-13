@@ -8,7 +8,9 @@ import java.time.Instant;
 import java.util.UUID;
 
 /** Public capture metadata; storage keys and owner identifiers are kept private. */
-@Schema(description = "Owned capture metadata; no storage key or packet payload.")
+@Schema(description = "Owned capture metadata; no storage key or packet payload.",
+        requiredProperties = {"id", "originalFilename", "format", "sizeBytes", "sha256",
+                "status", "createdAt", "validation"})
 public record CaptureResponse(
         @Schema(example = "550e8400-e29b-41d4-a716-446655440000") UUID id,
         @Schema(example = "sample.pcap") String originalFilename,

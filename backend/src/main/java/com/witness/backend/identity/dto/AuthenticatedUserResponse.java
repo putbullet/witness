@@ -14,7 +14,8 @@ import io.swagger.v3.oas.annotations.media.Schema;
  * @param lastName account holder's last name
  * @param role application role
  */
-@Schema(description = "Safe account profile without authentication credentials.")
+@Schema(description = "Safe account profile without authentication credentials.",
+        requiredProperties = {"id", "email", "firstName", "lastName", "role"})
 public record AuthenticatedUserResponse(
         UUID id,
         @Schema(example = "user@example.org") String email,

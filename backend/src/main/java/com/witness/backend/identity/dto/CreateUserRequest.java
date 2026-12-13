@@ -40,7 +40,8 @@ public record CreateUserRequest(
                 access = JsonProperty.Access.WRITE_ONLY
         )
         @Schema(accessMode = Schema.AccessMode.WRITE_ONLY,
-                description = "Required on create; 8–72 characters. Never returned.")
+                description = "Required on create; 8–72 characters. Never returned.",
+                example = "ExamplePass123!")
         String password
 ) {
 

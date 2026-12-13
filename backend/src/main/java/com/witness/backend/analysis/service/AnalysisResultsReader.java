@@ -1,12 +1,14 @@
 package com.witness.backend.analysis.service;
 
 import com.witness.backend.analysis.dto.AnalysisResultsResponse;
+import com.witness.backend.analysis.PredictionLabel;
 import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.model.AnalysisStatus;
 import com.witness.backend.analysis.repository.AnalysisRepository;
 import com.witness.backend.analysis.repository.FlowPredictionRepository;
 import com.witness.backend.identity.AccountStatusChecker;
 import com.witness.backend.identity.AuthenticatedUser;
+import com.witness.backend.modelregistry.ValidatedModelLookup;
 import java.util.UUID;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
@@ -19,12 +21,14 @@ public class AnalysisResultsReader {
     private final AnalysisRepository analyses;
     private final FlowPredictionRepository predictions;
     private final AccountStatusChecker accounts;
+    private final ValidatedModelLookup models;
 
     public AnalysisResultsReader(AnalysisRepository analyses, FlowPredictionRepository predictions,
-            AccountStatusChecker accounts) {
+            AccountStatusChecker accounts, ValidatedModelLookup models) {
         this.analyses = analyses;
         this.predictions = predictions;
         this.accounts = accounts;
+        this.models = models;
     }
 
     @Transactional(readOnly = true)
@@ -58,11 +62,22 @@ public class AnalysisResultsReader {
         }
         var results = predictions.findAllByAnalysisIdOrderByFlowIndex(
                 analysis.getId(), PageRequest.of(page, PAGE_SIZE));
-        if (analysis.getTotalFlows() == null || results.getTotalElements() != analysis.getTotalFlows()) {
+        if (analysis.getTotalFlows() == null || analysis.getBenignFlows() == null
+                || analysis.getMaliciousFlows() == null
+                || results.getTotalElements() != analysis.getTotalFlows()
+                || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.BENIGN)
+                    != analysis.getBenignFlows()
+                || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.MALICIOUS)
+                    != analysis.getMaliciousFlows()) {
             throw new Failure(Code.RESULTS_NOT_READY);
         }
+        String modelVersion = models.version(analysis.getModelVersionId())
+                .orElseThrow(() -> new Failure(Code.RESULTS_NOT_READY));
         return new AnalysisResultsResponse(analysis.getId(), page, results.getTotalPages(),
-                results.map(AnalysisResultsResponse.ObservationResult::from).getContent());
+                results.map(AnalysisResultsResponse.ObservationResult::from).getContent(),
+                analysis.getCaptureId(), analysis.getModelVersionId(), modelVersion,
+                analysis.getTotalFlows(), analysis.getBenignFlows(), analysis.getMaliciousFlows(),
+                results.getTotalElements());
     }
 
     public enum Code {

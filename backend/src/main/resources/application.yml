@@ -52,6 +52,7 @@ witness:
 springdoc:
   paths-to-match: /api/**
   override-with-generic-response: false
+  default-produces-media-type: application/json
   api-docs:
     enabled: ${WITNESS_API_DOCS_ENABLED:false}
   swagger-ui:
