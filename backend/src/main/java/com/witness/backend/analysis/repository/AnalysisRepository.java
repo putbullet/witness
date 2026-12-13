@@ -13,6 +13,11 @@ import java.util.Optional;
 /** Persistence operations for analysis lifecycle records. */
 public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
 
+    Optional<Analysis> findByIdAndRequestedBy(UUID id, UUID requestedBy);
+
+    Optional<Analysis> findFirstByCaptureIdAndRequestedByAndStatusOrderByFinishedAtDescIdDesc(
+            UUID captureId, UUID requestedBy, AnalysisStatus status);
+
     @Query(value = "SELECT id FROM analyses WHERE status = 'PENDING' ORDER BY created_at, id FOR UPDATE SKIP LOCKED LIMIT 1", nativeQuery = true)
     Optional<UUID> lockNextPendingId();
 

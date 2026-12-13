@@ -106,7 +106,70 @@ paths:
               schema:
                 $ref: '#/components/schemas/AnalysisError'
               example: { code: ANALYSIS_UNAVAILABLE, message: The analysis could not be submitted. }
+  /api/analyses/{analysisId}/results:
+    get:
+      operationId: getAnalysisResults
+      summary: Read completed predictions for an owned analysis
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: analysisId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/ResultsPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/CompletedResults'
+        '400':
+          description: Invalid analysis ID or page.
+        '401':
+          description: No authenticated session.
+        '403':
+          description: Active USER account required.
+        '404':
+          description: Analysis missing or owned by another user (ANALYSIS_NOT_FOUND).
+        '409':
+          description: Completed results unavailable (RESULTS_NOT_READY).
+  /api/analyses/captures/{captureId}/latest-results:
+    get:
+      operationId: getLatestCaptureResults
+      summary: Read the latest completed predictions for an owned capture
+      description: Use the returned analysisId to read subsequent pages from the same analysis.
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: captureId
+          in: path
+          required: true
+          schema: { type: string, format: uuid }
+        - $ref: '#/components/parameters/ResultsPage'
+      responses:
+        '200':
+          $ref: '#/components/responses/CompletedResults'
+        '400':
+          description: Invalid capture ID or page.
+        '401':
+          description: No authenticated session.
+        '403':
+          description: Active USER account required.
+        '404':
+          description: No owned completed analysis for the capture (ANALYSIS_NOT_FOUND).
+        '409':
+          description: Completed results unavailable (RESULTS_NOT_READY).
 components:
+  parameters:
+    ResultsPage:
+      name: page
+      in: query
+      schema: { type: integer, minimum: 0, default: 0 }
+  responses:
+    CompletedResults:
+      description: Up to 50 completed predictions in flow order.
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/AnalysisResults'
   securitySchemes:
     sessionCookie:
       type: apiKey
@@ -137,3 +200,29 @@ components:
       properties:
         code: { type: string }
         message: { type: string }
+    AnalysisResults:
+      type: object
+      required: [analysisId, page, totalPages, predictions]
+      properties:
+        analysisId: { type: string, format: uuid }
+        page: { type: integer, minimum: 0 }
+        totalPages: { type: integer, minimum: 0 }
+        predictions:
+          type: array
+          maxItems: 50
+          items:
+            $ref: '#/components/schemas/ObservationResult'
+    ObservationResult:
+      type: object
+      required: [flowIndex, canonicalLabel, predictedClass, confidence]
+      properties:
+        flowIndex: { type: integer, format: int64, minimum: 0 }
+        canonicalLabel: { type: string, enum: [BENIGN, MALICIOUS] }
+        predictedClass: { type: string, nullable: true }
+        confidence:
+          type: number
+          format: double
+          minimum: 0
+          maximum: 1
+          nullable: true
+          description: Uncalibrated model score for the displayed class.

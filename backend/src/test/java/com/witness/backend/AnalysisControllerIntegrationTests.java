@@ -2,15 +2,20 @@ package com.witness.backend;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.hamcrest.Matchers.nullValue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
+import com.witness.backend.analysis.PredictionLabel;
+import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.model.AnalysisStatus;
+import com.witness.backend.analysis.model.FlowPrediction;
 import com.witness.backend.analysis.repository.AnalysisEventRepository;
 import com.witness.backend.analysis.repository.AnalysisRepository;
+import com.witness.backend.analysis.repository.FlowPredictionRepository;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
 import com.witness.backend.capture.repository.CaptureRepository;
@@ -21,6 +26,8 @@ import com.witness.backend.modelregistry.model.ModelEvaluation;
 import com.witness.backend.modelregistry.model.ModelVersion;
 import com.witness.backend.modelregistry.repository.ModelEvaluationRepository;
 import com.witness.backend.modelregistry.repository.ModelVersionRepository;
+import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.MethodOrderer;
@@ -72,6 +79,7 @@ class AnalysisControllerIntegrationTests {
     @Autowired ModelVersionRepository versions;
     @Autowired ModelEvaluationRepository evaluations;
     @Autowired AnalysisRepository analyses;
+    @Autowired FlowPredictionRepository predictions;
     @Autowired AnalysisEventRepository events;
     @Autowired JdbcTemplate jdbc;
 
@@ -205,6 +213,49 @@ class AnalysisControllerIntegrationTests {
                         .contentType(MediaType.APPLICATION_JSON).content(body(fixture.capture().getId())))
                 .andExpect(status().isServiceUnavailable())
                 .andExpect(jsonPath("$.code").value("MODEL_UNAVAILABLE"));
+    }
+
+    @Test
+    @Order(7)
+    void exposesOnlyTheOwnersCompletedPredictionsAndPreservesZeroAndMissingScores() throws Exception {
+        Fixture owner = fixture(true);
+        MockHttpSession ownerSession = login(owner.user());
+        MockHttpSession otherSession = login(user(UserRole.USER));
+        Analysis analysis = analyses.saveAndFlush(new Analysis(owner.capture().getId(), owner.user().getId(),
+                versions.findByActiveTrue().orElseThrow().getId(), null));
+        String results = "/api/analyses/" + analysis.getId() + "/results";
+        String latest = "/api/analyses/captures/" + owner.capture().getId() + "/latest-results";
+
+        mvc.perform(get(results).session(ownerSession)).andExpect(status().isConflict());
+        Instant now = Instant.now();
+        analysis.start(now, now.plusSeconds(60));
+        analysis.complete(now, 1, 1);
+        analyses.saveAndFlush(analysis);
+        mvc.perform(get(results).session(ownerSession)).andExpect(status().isConflict());
+
+        predictions.saveAllAndFlush(List.of(
+                new FlowPrediction(analysis.getId(), 1, null, null, null, null, null, null,
+                        PredictionLabel.MALICIOUS, 0.8, "DoS", null),
+                new FlowPrediction(analysis.getId(), 0, null, null, null, null, null, null,
+                        PredictionLabel.BENIGN, 0.0, "BENIGN", 0.0)));
+        mvc.perform(get(results).session(ownerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.predictions[0].flowIndex").value(0))
+                .andExpect(jsonPath("$.predictions[0].predictedClass").value("BENIGN"))
+                .andExpect(jsonPath("$.predictions[0].confidence").value(0.0))
+                .andExpect(jsonPath("$.predictions[1].flowIndex").value(1))
+                .andExpect(jsonPath("$.predictions[1].predictedClass").value("DoS"))
+                .andExpect(jsonPath("$.predictions[1].confidence").value(nullValue()));
+        mvc.perform(get(latest).session(ownerSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analysisId").value(analysis.getId().toString()));
+        mvc.perform(get(results).session(otherSession))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"));
+        mvc.perform(get(latest).session(otherSession))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"));
+        mvc.perform(get(results)).andExpect(status().isUnauthorized());
     }
 
     private Fixture fixture(boolean available) {

@@ -18,3 +18,26 @@ The worker does not claim new work until an `AnalysisResultService` bean exists.
 WIT-10's current acceptance criteria require a prompt launch confirmation, but do not require SSE. A frontend can submit with its authenticated session and CSRF token, display the returned analysis identifier, and integrate status and results when their separate contracts are defined.
 
 V10 permits at most one `PENDING` or `RUNNING` analysis per capture. A database with pre-existing duplicate open analyses requires a manual review before applying V10; migration does not change those rows.
+
+## Reading completed predictions (WIT-12)
+
+- `GET /api/analyses/{analysisId}/results?page=0` reads predictions for a completed analysis.
+- `GET /api/analyses/captures/{captureId}/latest-results?page=0` selects the most recently completed analysis for a capture. Use the returned `analysisId` for subsequent pages so they stay on the same analysis.
+- Both requests require the owner's authenticated `USER` session. Missing and cross-account identifiers return the same `404 ANALYSIS_NOT_FOUND`. An owned analysis without complete results returns `409 RESULTS_NOT_READY`.
+- Results are ordered by `flowIndex` and paged in groups of up to 50. The index identifies the observation within its analysis.
+
+```json
+{
+  "analysisId": "2c661677-be88-4f05-ad2e-9daa4f0465c1",
+  "page": 0,
+  "totalPages": 1,
+  "predictions": [
+    { "flowIndex": 0, "canonicalLabel": "BENIGN", "predictedClass": "BENIGN", "confidence": 0.0 },
+    { "flowIndex": 1, "canonicalLabel": "MALICIOUS", "predictedClass": "DoS", "confidence": null }
+  ]
+}
+```
+
+The UI displays `confidence` as a model score from 0 to 1. It preserves zero and displays a missing score as unavailable. The model score is uncalibrated.
+
+WIT-14 can use the detailed `FlowPrediction` constructor to persist the engine's `predictedClass` and `confidence` with the matching `analysisId` and `flowIndex`. V11 adds nullable columns so existing rows retain their original classification and show missing details as unavailable. Keep the row writes and the transition to `COMPLETED` in the worker's existing completion transaction.
