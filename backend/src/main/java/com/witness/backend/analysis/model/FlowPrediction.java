@@ -40,6 +40,9 @@ public class FlowPrediction {
     @Column(name = "flow_index", nullable = false)
     private long flowIndex;
 
+    @Column(name = "observation_id", nullable = false, length = 255)
+    private String observationId;
+
     @Column(name = "source_ip", nullable = true, columnDefinition = "inet")
     private InetAddress sourceIp;
 
@@ -101,8 +104,19 @@ public class FlowPrediction {
             Instant flowStartedAt,
             PredictionLabel predictedLabel,
             double maliciousProbability) {
-        this(analysisId, flowIndex, sourceIp, destinationIp, sourcePort, destinationPort,
+        this(analysisId, flowIndex, "flow-" + flowIndex, sourceIp, destinationIp, sourcePort, destinationPort,
                 protocolNumber, flowStartedAt, predictedLabel, maliciousProbability, null, null);
+    }
+
+    /** Creates a prediction with a stable engine observation identifier. */
+    public FlowPrediction(
+            UUID analysisId, long flowIndex, String observationId,
+            InetAddress sourceIp, InetAddress destinationIp, Integer sourcePort,
+            Integer destinationPort, Short protocolNumber, Instant flowStartedAt,
+            PredictionLabel predictedLabel, double maliciousProbability) {
+        this(analysisId, flowIndex, observationId, sourceIp, destinationIp, sourcePort,
+                destinationPort, protocolNumber, flowStartedAt, predictedLabel,
+                maliciousProbability, null, null);
     }
 
     /** Creates a prediction with the detailed model label and optional score for that label. */
@@ -119,8 +133,21 @@ public class FlowPrediction {
             double maliciousProbability,
             String predictedClass,
             Double confidence) {
+        this(analysisId, flowIndex, "flow-" + flowIndex, sourceIp, destinationIp, sourcePort,
+                destinationPort, protocolNumber, flowStartedAt, predictedLabel,
+                maliciousProbability, predictedClass, confidence);
+    }
+
+    /** Creates a prediction retaining both the observation ID and detailed model output. */
+    public FlowPrediction(
+            UUID analysisId, long flowIndex, String observationId,
+            InetAddress sourceIp, InetAddress destinationIp, Integer sourcePort,
+            Integer destinationPort, Short protocolNumber, Instant flowStartedAt,
+            PredictionLabel predictedLabel, double maliciousProbability,
+            String predictedClass, Double confidence) {
         this.analysisId = Objects.requireNonNull(analysisId, "analysisId");
         this.flowIndex = flowIndex;
+        this.observationId = Objects.requireNonNull(observationId, "observationId");
         this.sourceIp = sourceIp;
         this.destinationIp = destinationIp;
         this.sourcePort = sourcePort;
@@ -143,6 +170,10 @@ public class FlowPrediction {
 
     public long getFlowIndex() {
         return flowIndex;
+    }
+
+    public String getObservationId() {
+        return observationId;
     }
 
     public InetAddress getSourceIp() {

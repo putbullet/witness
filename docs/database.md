@@ -99,6 +99,7 @@ erDiagram
         BIGINT id PK
         UUID analysis_id FK
         BIGINT flow_index
+        VARCHAR observation_id
         INET source_ip
         INET destination_ip
         INTEGER source_port
@@ -179,7 +180,7 @@ constraint is what enforces it.
 | `model_evaluations` | Evaluation protocol, threshold, confusion-matrix counts, and optional ROC/PR AUC. Counts remain raw; derived metrics are exposed by `model_evaluation_metrics`. |
 | `analyses` | One request to classify a capture with a particular model version. It stores status, event ordering, timestamps, failures, and optional flow totals. Completed flow totals must add up. |
 | `analysis_events` | Composite-key history of statuses for one analysis. The key is `(analysis_id, status_version)`; future status and event writes must share a transaction. |
-| `flow_predictions` | One row per flow, with optional network endpoints and its label and malicious probability. The unique `(analysis_id, flow_index)` key prevents duplicate flow positions. Rows are paged rather than loaded as an analysis collection. |
+| `flow_predictions` | One row per flow, with the engine observation ID, optional network endpoints, binary label and malicious probability. Unique `(analysis_id, flow_index)` and `(analysis_id, observation_id)` keys prevent duplicates. Rows are paged rather than loaded as an analysis collection. |
 | `shap_explanations` | Optional explanation for a single flow prediction. `prediction_id` is both the primary key and foreign key. SHAP values can be positive or negative; raw output is not necessarily a probability. |
 | `analysis_feature_importance` | Optional aggregate mean absolute SHAP values for one analysis. The primary key is `analysis_id`; the sample population and sampling method are retained. Aggregate importance is descriptive, not causal evidence. |
 | `analysis_artifacts` | Metadata and integrity digest for generated files. The results volume holds file bytes. Each analysis may have one artifact of each kind; logical deletion retains the row. |
@@ -272,12 +273,21 @@ migration that has already been applied. The current sequence is:
 7. `V7__add_pending_validation_capture_status.sql`
 8. `V8__lock_capture_during_analysis_eligibility_check.sql`
 9. `V9__add_capture_validation_lifecycle.sql`
+10. `V10__prevent_duplicate_open_analyses.sql`
+11. `V11__add_detailed_prediction_fields.sql`
+12. `V12__preserve_prediction_observation_ids.sql`
 
 V9 adds an attempt count, active-claim timestamps/lease, retry scheduling time,
 completion time, parser version, packet count, allowlisted error code, and
 retryable flag. It expands the capture status constraint and enforces lease and
 result consistency while preserving pre-existing `AVAILABLE` rows whose
 validation metadata predates WIT-7.
+
+V10 prevents duplicate pending or running analyses for one capture. V11 adds
+the detailed model class and optional confidence to predictions. V12 adds a
+durable observation ID to each prediction, backfills existing rows from their
+stable flow index, and enforces per-analysis uniqueness. New rows keep the
+identifier returned by the engine.
 
 To change the schema, add the next `V<number>__short_description.sql` file to
 `database/migrations/`, update the matching entity and tests, then run the

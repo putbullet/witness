@@ -11,6 +11,10 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** Persistence operations for individually stored flow classifications. */
 public interface FlowPredictionRepository extends JpaRepository<FlowPrediction, Long> {
 
+    long countByAnalysisId(UUID analysisId);
+
+    long countByAnalysisIdAndPredictedLabel(UUID analysisId, PredictionLabel predictedLabel);
+
     /**
      * Retrieves a bounded page of an analysis's predictions in flow order.
      *

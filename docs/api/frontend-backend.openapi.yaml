@@ -3,7 +3,8 @@ info:
   title: WITNESS detection API — browser to backend
   version: 1.0.0
   description: |
-    Analysis submission and completed results. Browser sessions use
+    Analysis submission and completed results, including WIT-14 persistence.
+    Browser sessions use
     JSESSIONID and Spring Security CSRF protection. Obtain the token and
     header name from GET /api/auth/csrf for analysis submissions.
 servers:
@@ -202,11 +203,19 @@ components:
         message: { type: string }
     AnalysisResults:
       type: object
-      required: [analysisId, page, totalPages, predictions]
+      required: [analysisId, page, totalPages, predictions, captureId, modelVersionId,
+        modelVersion, totalFlows, benignFlows, maliciousFlows, totalElements]
       properties:
         analysisId: { type: string, format: uuid }
         page: { type: integer, minimum: 0 }
         totalPages: { type: integer, minimum: 0 }
+        captureId: { type: string, format: uuid }
+        modelVersionId: { type: string, format: uuid }
+        modelVersion: { type: string }
+        totalFlows: { type: integer, format: int64 }
+        benignFlows: { type: integer, format: int64 }
+        maliciousFlows: { type: integer, format: int64 }
+        totalElements: { type: integer, format: int64 }
         predictions:
           type: array
           maxItems: 50
@@ -214,10 +223,19 @@ components:
             $ref: '#/components/schemas/ObservationResult'
     ObservationResult:
       type: object
-      required: [flowIndex, canonicalLabel, predictedClass, confidence]
+      required: [flowIndex, canonicalLabel, predictedClass, confidence,
+        observationId, maliciousProbability]
       properties:
         flowIndex: { type: integer, format: int64, minimum: 0 }
         canonicalLabel: { type: string, enum: [BENIGN, MALICIOUS] }
+        observationId: { type: string }
+        maliciousProbability: { type: number, format: double, minimum: 0, maximum: 1 }
+        sourceIp: { type: string, nullable: true }
+        destinationIp: { type: string, nullable: true }
+        sourcePort: { type: integer, nullable: true }
+        destinationPort: { type: integer, nullable: true }
+        protocolNumber: { type: integer, nullable: true }
+        flowStartedAt: { type: string, format: date-time, nullable: true }
         predictedClass: { type: string, nullable: true }
         confidence:
           type: number

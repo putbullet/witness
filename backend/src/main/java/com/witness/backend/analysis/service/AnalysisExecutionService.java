@@ -25,7 +25,7 @@ public class AnalysisExecutionService {
 
     public boolean processOne() {
         AnalysisResultService results = resultProvider.getIfAvailable();
-        if (results == null) {
+        if (results == null || !results.isReady()) {
             return false;
         }
         AnalysisClaim claim = lifecycle.claimNext();
@@ -51,7 +51,8 @@ public class AnalysisExecutionService {
     }
 
     public boolean isReady() {
-        return resultProvider.getIfAvailable() != null;
+        AnalysisResultService results = resultProvider.getIfAvailable();
+        return results != null && results.isReady();
     }
 
     private void markFailed(AnalysisClaim claim, String code) {
