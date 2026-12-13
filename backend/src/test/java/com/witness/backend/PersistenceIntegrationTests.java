@@ -153,7 +153,7 @@ class PersistenceIntegrationTests {
                 String.class);
 
         assertTrue(actualTables.containsAll(businessTables));
-        assertEquals(11, jdbcTemplate.queryForObject(
+        assertEquals(12, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class));
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.views "
@@ -178,6 +178,7 @@ class PersistenceIntegrationTests {
         FlowPrediction prediction = flowPredictionRepository.saveAndFlush(new FlowPrediction(
                 analysis.getId(),
                 0,
+                "flow-0",
                 InetAddress.getByName("192.0.2.10"),
                 InetAddress.getByName("2001:db8::10"),
                 443,

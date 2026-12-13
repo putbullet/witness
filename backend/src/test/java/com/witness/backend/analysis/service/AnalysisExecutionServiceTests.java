@@ -81,6 +81,7 @@ class AnalysisExecutionServiceTests {
 
     private void ready() {
         when(provider.getIfAvailable()).thenReturn(results);
+        when(results.isReady()).thenReturn(true);
         when(lifecycle.claimNext()).thenReturn(claim);
         when(results.prepare(claim)).thenReturn(batch);
         when(models.version(claim.modelVersionId())).thenReturn(Optional.of("v1"));

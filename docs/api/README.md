@@ -45,6 +45,18 @@ does not include a result, a polling URL, or a completion estimate. The
 WIT-12 results routes check ownership and return only completed predictions.
 See the [results example and persistence notes](../analysis-api.md#reading-completed-predictions-wit-12).
 
+The persistence component commits predictions in the same transaction as
+`COMPLETED` and its event. It deliberately reports the worker as not ready
+until an `AnalysisObservationPreparer` provides trusted observations from the
+capture. The proposed engine capture-to-observations route and model setup
+remain outside this slice; no synthetic or missing features are sent to the
+classifier in production.
+
+WIT-14 extends those pages with capture and model identifiers, version, committed
+counts, observation IDs, malicious probability, and optional network metadata.
+Each page contains at most 50 predictions. Missing and foreign analyses share
+`404`; non-completed or incomplete results return `409`.
+
 ### Internal conventions
 
 Spring Boot alone sends `Authorization: Bearer <internal token>` and JSON to
