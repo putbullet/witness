@@ -1,0 +1,139 @@
+openapi: 3.0.3
+info:
+  title: WITNESS detection API — browser to backend
+  version: 1.0.0
+  description: |
+    WIT-43. Only the operation below is implemented. Browser sessions use
+    JSESSIONID and Spring Security CSRF protection. Obtain the token and
+    header name from GET /api/auth/csrf (documented in backend/README.md).
+servers:
+  - url: /
+paths:
+  /api/analyses:
+    post:
+      operationId: submitAnalysis
+      summary: Queue an owned, available capture for asynchronous analysis
+      description: |
+        Implemented in AnalysisController. Commits the PENDING analysis and
+        initial event before returning. A validated model registry entry is
+        required; 202 does not promise that classification will succeed.
+        Only ROLE_USER may submit. One PENDING or RUNNING analysis per capture.
+      x-implementation-status: implemented
+      security:
+        - sessionCookie: []
+      parameters:
+        - name: X-CSRF-TOKEN
+          in: header
+          required: true
+          description: Use the header name returned by GET /api/auth/csrf.
+          schema:
+            type: string
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnalysisRequest'
+            example:
+              captureId: 550e8400-e29b-41d4-a716-446655440000
+      responses:
+        '202':
+          description: Analysis queued; execution is asynchronous.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisAccepted'
+              example:
+                id: 9a31c87e-6e35-4d2b-b5ea-27b11db7e749
+                captureId: 550e8400-e29b-41d4-a716-446655440000
+                status: PENDING
+                createdAt: '2026-12-13T12:00:00Z'
+        '400':
+          description: Missing, null, malformed or invalid captureId, or malformed JSON.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              example: { code: INVALID_ANALYSIS_REQUEST, message: The analysis request is invalid. }
+        '401':
+          description: No authenticated session.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              example: { code: AUTHENTICATION_REQUIRED, message: Authentication is required. }
+        '403':
+          description: USER role or active account required; also returned for invalid CSRF.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              examples:
+                role:
+                  value: { code: ACCESS_DENIED, message: Access to this resource is denied. }
+                inactive:
+                  value: { code: ACCOUNT_INACTIVE, message: This account cannot submit analyses. }
+          x-note: Spring Security's CSRF rejection may not use the analysis error body.
+        '404':
+          description: Capture missing, deleted or owned by another user.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              example: { code: CAPTURE_NOT_FOUND, message: The requested capture was not found. }
+        '409':
+          description: Capture unavailable or an analysis already PENDING/RUNNING.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              examples:
+                capture:
+                  value: { code: CAPTURE_NOT_AVAILABLE, message: This capture is not available for analysis. }
+                duplicate:
+                  value: { code: DUPLICATE_ANALYSIS, message: An analysis is already open for this capture. }
+        '503':
+          description: No active model with a recorded evaluation in the backend registry.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              example: { code: MODEL_UNAVAILABLE, message: No validated model is available right now. }
+        '500':
+          description: Unexpected persistence failure handled by AnalysisExceptionHandler.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AnalysisError'
+              example: { code: ANALYSIS_UNAVAILABLE, message: The analysis could not be submitted. }
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+      description: Server-side session; browser sends it with credentials included.
+  schemas:
+    AnalysisRequest:
+      type: object
+      required: [captureId]
+      properties:
+        captureId:
+          type: string
+          format: uuid
+          nullable: false
+          description: UUID of an owned capture with AVAILABLE status.
+    AnalysisAccepted:
+      type: object
+      required: [id, captureId, status, createdAt]
+      properties:
+        id: { type: string, format: uuid }
+        captureId: { type: string, format: uuid }
+        status: { type: string, enum: [PENDING] }
+        createdAt: { type: string, format: date-time }
+    AnalysisError:
+      type: object
+      required: [code, message]
+      properties:
+        code: { type: string }
+        message: { type: string }

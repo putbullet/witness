@@ -37,7 +37,7 @@ public class AnalysisEngineClient {
             ClassificationResponse response = client.post()
                     .uri("/internal/predictions/classify")
                     .headers(headers -> headers.setBearerAuth(token))
-                    .body(new ClassificationRequest(batch.observations()))
+                    .body(new ClassificationRequest(batch.observations(), batch.modelVersion()))
                     .retrieve().body(ClassificationResponse.class);
             if (!valid(response, batch)) {
                 throw new AnalysisEngineException(AnalysisEngineException.Code.INVALID_RESPONSE);
@@ -88,7 +88,8 @@ public class AnalysisEngineClient {
         return normal == response.normalCount() && suspicious == response.suspiciousCount();
     }
 
-    private record ClassificationRequest(List<AnalysisResultService.Observation> observations) {}
+    private record ClassificationRequest(List<AnalysisResultService.Observation> observations,
+            String expectedModelVersion) {}
 
     public record ClassificationResponse(String modelVersion, long totalObservations,
             long normalCount, long suspiciousCount, boolean complete,

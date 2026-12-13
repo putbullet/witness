@@ -1,0 +1,237 @@
+openapi: 3.0.3
+info:
+  title: WITNESS classification API — backend to engine
+  version: 1.0.0
+  description: |
+    WIT-43. The classification operation is implemented. The observation
+    preparation operation is a proposed WIT-14 integration contract only.
+    This API describes data and labels independently of the model algorithm.
+servers:
+  - url: http://engine:8000
+    description: Compose network only; engine port is not published.
+paths:
+  /internal/predictions/classify:
+    post:
+      operationId: classifyObservations
+      summary: Classify a complete batch of prepared observations
+      x-implementation-status: implemented
+      description: |
+        FastAPI accepts a nonempty batch whose identifiers and flow indexes
+        are unique. All feature names must match the loaded model manifest's
+        feature schema and all values must be finite. The backend sends
+        expectedModelVersion from its selected validated model; the engine
+        checks it before inference. The backend also verifies the returned
+        modelVersion, order, identities, labels, counts and completion flag.
+      security:
+        - internalBearer: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ClassificationRequest'
+            example:
+              expectedModelVersion: approved-model-v1
+              observations:
+                - observationId: flow-000000
+                  flowIndex: 0
+                  features: { flow_duration: 1.25, tot_fwd_pkts: 3 }
+      responses:
+        '200':
+          description: Complete batch; counts reconcile with predictions.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ClassificationResponse'
+              example:
+                modelVersion: approved-model-v1
+                algorithm: CATBOOST
+                totalObservations: 1
+                normalCount: 1
+                suspiciousCount: 0
+                complete: true
+                predictions:
+                  - observationId: flow-000000
+                    flowIndex: 0
+                    classification: normal
+                    displayLabel: Normal
+                    canonicalLabel: BENIGN
+                    predictedClass: BENIGN
+                    maliciousProbability: 0.1
+                    confidence: 0.9
+                    sourceIp: null
+                    destinationIp: null
+                    sourcePort: null
+                    destinationPort: null
+                    protocolNumber: null
+                    flowStartedAt: null
+        '401':
+          description: Missing or incorrect internal Bearer token.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineError' }
+              example: { detail: Internal service authentication is required. }
+        '422':
+          description: |
+            MODEL_VERSION_MISMATCH, INVALID_OBSERVATIONS, SCHEMA_MISMATCH,
+            INFERENCE_FAILED, COUNT_MISMATCH, ARTIFACT_INTEGRITY_ERROR,
+            or FastAPI/Pydantic request validation. The backend maps 422 to
+            ENGINE_INVALID_RESPONSE and fails the claimed analysis.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineError' }
+              example:
+                detail: { code: MODEL_VERSION_MISMATCH, message: Expected model version differs from loaded model. }
+        '503':
+          description: Model not ready or internal token not configured.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/EngineError' }
+              examples:
+                model:
+                  value: { detail: { code: MODEL_NOT_READY, message: No validated classification model is loaded. } }
+                token:
+                  value: { detail: Internal service authentication is unavailable. }
+  /internal/captures/{storageKey}/observations:
+    post:
+      operationId: prepareCaptureObservations
+      summary: Prepare a verified capture as model-compatible observations
+      x-implementation-status: proposed
+      description: |
+        Proposed WIT-14 boundary, not exposed by FastAPI today. It would
+        reuse the trusted capture key, byte count and SHA-256 verification
+        used by capture validation. It must produce the same Observation
+        shape accepted by classify and refuse a different loaded model
+        version or incompatible feature schema. No storage path comes from
+        the browser. Exact route and failure mapping require implementation.
+      security:
+        - internalBearer: []
+      parameters:
+        - name: storageKey
+          in: path
+          required: true
+          description: Server-generated UUID filename ending in .pcap or .pcapng.
+          schema: { type: string }
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [expectedSizeBytes, expectedSha256, expectedModelVersion]
+              properties:
+                expectedSizeBytes: { type: integer, format: int64, minimum: 1 }
+                expectedSha256: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
+                expectedModelVersion: { type: string, minLength: 1 }
+            example:
+              expectedSizeBytes: 2048
+              expectedSha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+              expectedModelVersion: approved-model-v1
+      responses:
+        '200':
+          description: Proposed prepared batch; exact feature map depends on the versioned manifest.
+          content:
+            application/json:
+              schema: { $ref: '#/components/schemas/PreparedBatch' }
+              example:
+                modelVersion: approved-model-v1
+                observations:
+                  - observationId: flow-000000
+                    flowIndex: 0
+                    features: { flow_duration: 1.25, tot_fwd_pkts: 3 }
+        '401':
+          description: Proposed internal authentication failure.
+        '422':
+          description: Proposed capture integrity or feature schema failure.
+        '503':
+          description: Proposed model or preparation service unavailable.
+components:
+  securitySchemes:
+    internalBearer:
+      type: http
+      scheme: bearer
+      description: Shared WITNESS_ENGINE_INTERNAL_TOKEN; never sent to React.
+  schemas:
+    ClassificationRequest:
+      type: object
+      required: [observations]
+      properties:
+        expectedModelVersion:
+          type: string
+          nullable: true
+          description: Optional in FastAPI; required by the Spring client and checked against the loaded manifest.
+        observations:
+          type: array
+          minItems: 1
+          items: { $ref: '#/components/schemas/Observation' }
+    PreparedBatch:
+      type: object
+      required: [modelVersion, observations]
+      properties:
+        modelVersion: { type: string, minLength: 1 }
+        observations:
+          type: array
+          items: { $ref: '#/components/schemas/Observation' }
+    Observation:
+      type: object
+      required: [observationId, flowIndex, features]
+      properties:
+        observationId: { type: string, minLength: 1 }
+        flowIndex: { type: integer, format: int64, minimum: 0 }
+        features:
+          type: object
+          minProperties: 1
+          additionalProperties: { type: number, format: double }
+          description: Exact finite numeric feature map of the loaded version's manifest.
+        sourceIp: { type: string, nullable: true }
+        destinationIp: { type: string, nullable: true }
+        sourcePort: { type: integer, nullable: true }
+        destinationPort: { type: integer, nullable: true }
+        protocolNumber: { type: integer, nullable: true }
+        flowStartedAt: { type: string, nullable: true }
+    ClassificationResponse:
+      type: object
+      required: [modelVersion, algorithm, totalObservations, normalCount, suspiciousCount, complete, predictions]
+      properties:
+        modelVersion: { type: string }
+        algorithm: { type: string, description: Informational; never used to select the wire contract. }
+        totalObservations: { type: integer, minimum: 0 }
+        normalCount: { type: integer, minimum: 0 }
+        suspiciousCount: { type: integer, minimum: 0 }
+        complete: { type: boolean, enum: [true] }
+        predictions:
+          type: array
+          items: { $ref: '#/components/schemas/Prediction' }
+    Prediction:
+      type: object
+      required: [observationId, flowIndex, classification, displayLabel, canonicalLabel, predictedClass, maliciousProbability, confidence, sourceIp, destinationIp, sourcePort, destinationPort, protocolNumber, flowStartedAt]
+      properties:
+        observationId: { type: string }
+        flowIndex: { type: integer, minimum: 0 }
+        classification: { type: string, enum: [normal, suspicious] }
+        displayLabel: { type: string, enum: [Normal, Suspicious] }
+        canonicalLabel: { type: string, enum: [BENIGN, MALICIOUS] }
+        predictedClass: { type: string, description: Detailed model class when available. }
+        maliciousProbability: { type: number, minimum: 0, maximum: 1 }
+        confidence: { type: number, minimum: 0, maximum: 1 }
+        sourceIp: { type: string, nullable: true }
+        destinationIp: { type: string, nullable: true }
+        sourcePort: { type: integer, nullable: true }
+        destinationPort: { type: integer, nullable: true }
+        protocolNumber: { type: integer, nullable: true }
+        flowStartedAt: { type: string, nullable: true }
+    EngineError:
+      type: object
+      required: [detail]
+      properties:
+        detail:
+          description: Business errors use code/message; authentication errors use a string; Pydantic validation uses an array.
+          oneOf:
+            - type: string
+            - type: object
+              required: [code, message]
+              properties:
+                code: { type: string }
+                message: { type: string }
+            - type: array
+              items: { type: object }
