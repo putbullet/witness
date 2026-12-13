@@ -1,6 +1,7 @@
 package com.witness.backend.analysis.controller;
 
 import com.witness.backend.analysis.dto.AnalysisErrorResponse;
+import com.witness.backend.analysis.service.AnalysisResultsReader;
 import com.witness.backend.analysis.service.AnalysisSubmissionException;
 import org.springframework.context.annotation.Profile;
 import org.springframework.dao.DataAccessException;
@@ -10,9 +11,10 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
-/** Maps analysis submission failures to safe API responses. */
+/** Maps analysis failures to safe API responses. */
 @RestControllerAdvice(basePackageClasses = AnalysisController.class)
 @Profile("!init")
 public class AnalysisExceptionHandler {
@@ -36,7 +38,25 @@ public class AnalysisExceptionHandler {
         return ResponseEntity.status(status).body(new AnalysisErrorResponse(failure.getCode().name(), message));
     }
 
-    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class})
+    @ExceptionHandler(AnalysisResultsReader.Failure.class)
+    public ResponseEntity<AnalysisErrorResponse> resultsFailure(AnalysisResultsReader.Failure failure) {
+        HttpStatus status = switch (failure.code()) {
+            case ACCOUNT_INACTIVE -> HttpStatus.FORBIDDEN;
+            case ANALYSIS_NOT_FOUND -> HttpStatus.NOT_FOUND;
+            case RESULTS_NOT_READY -> HttpStatus.CONFLICT;
+            case INVALID_RESULTS_PAGE -> HttpStatus.BAD_REQUEST;
+        };
+        String message = switch (failure.code()) {
+            case ACCOUNT_INACTIVE -> "This account cannot view analysis results.";
+            case ANALYSIS_NOT_FOUND -> "No analysis results were found.";
+            case RESULTS_NOT_READY -> "Results are unavailable for this analysis.";
+            case INVALID_RESULTS_PAGE -> "The requested results page is invalid.";
+        };
+        return ResponseEntity.status(status).body(new AnalysisErrorResponse(failure.code().name(), message));
+    }
+
+    @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
+            MethodArgumentTypeMismatchException.class})
     public ResponseEntity<AnalysisErrorResponse> invalidRequest() {
         return ResponseEntity.badRequest().body(new AnalysisErrorResponse(
                 "INVALID_ANALYSIS_REQUEST", "The analysis request is invalid."));

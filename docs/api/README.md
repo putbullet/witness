@@ -16,21 +16,22 @@ the loaded manifest, with finite numbers.
 | React → Spring Boot | `POST /api/analyses` | Implemented (WIT-10) | Admit an owned `AVAILABLE` capture, select the active evaluated model, persist `PENDING`, return `202`. |
 | Spring Boot → FastAPI | `POST /internal/predictions/classify` | Implemented (WIT-11) | Classify already prepared observations using the loaded manifest. |
 | Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | **Proposed only** (WIT-14) | Verify stored capture, extract and prepare version-compatible flows. Route and error mapping are not implemented. |
-| React → Spring Boot | Analysis status, result detail and history reads | **Not implemented; no route frozen** (WIT-14, WIT-20) | Future owner-only consultation. No `GET /api/analyses/**` controller exists today. |
+| React → Spring Boot | `GET /api/analyses/{analysisId}/results`, `GET /api/analyses/captures/{captureId}/latest-results` | Implemented (WIT-12) | Return a page of completed predictions to the owner. |
+| React → Spring Boot | Analysis status and personal history | Planned (WIT-14, WIT-20) | Report lifecycle progress and list a user's analyses. |
 
 Capture import, validation, preview and authentication already have separate
 contracts in [backend/README.md](../../backend/README.md). React currently uses
-`apiRequest` with cookies and `getCsrfHeaders` for capture actions; it has no
-analysis API service or result screen. Its API base URL defaults to `/api`;
+`apiRequest` with cookies to read capture and analysis results and
+`getCsrfHeaders` for capture actions that write data. Its API base URL defaults to `/api`;
 the Compose Nginx proxy forwards that path to Spring Boot, while
 `ENGINE_BASE_URL` points Spring Boot to `http://engine:8000`. The browser
 must never call FastAPI.
 
 ### Browser conventions
 
-An authenticated **USER** sends `JSESSIONID`, `Content-Type:
-application/json`, `Accept: application/json`, and the CSRF header returned
-by `GET /api/auth/csrf`. ADMIN has no implicit access to USER analyses.
+An authenticated **USER** sends `JSESSIONID` and `Accept: application/json`.
+Analysis submissions also send `Content-Type: application/json` and the CSRF
+header returned by `GET /api/auth/csrf`. ADMIN has no implicit access to USER analyses.
 Spring Security returns `401` without a session and `403` for denied role
 or CSRF; CSRF errors may have no analysis JSON body. Spring's analysis handler
 uses `{"code":"...","message":"..."}` for its business errors. An owned capture
@@ -40,13 +41,9 @@ one capture. `MODEL_UNAVAILABLE` means no active model with a recorded
 evaluation in PostgreSQL; it does **not** prove that FastAPI has loaded it.
 
 `202 Accepted` confirms the committed `PENDING` row and initial event. It
-does not include a result, a polling URL, or a completion estimate. Status and
-result response fields must be fixed with WIT-14/WIT-20 before React relies on
-them. The existing `Analysis` entity stores status, timestamps, counts,
-errorCode and modelVersionId; `FlowPrediction` stores flowIndex, binary label,
-maliciousProbability and nullable network metadata. A future response must
-expose only owned data, show counts only when complete, and never present
-partial predictions as final.
+does not include a result, a polling URL, or a completion estimate. The
+WIT-12 results routes check ownership and return only completed predictions.
+See the [results example and persistence notes](../analysis-api.md#reading-completed-predictions-wit-12).
 
 ### Internal conventions
 
@@ -78,12 +75,11 @@ be true. `normal` always pairs with `BENIGN` and `Normal`;
 and `confidence` are finite numbers in `[0,1]`; `predictedClass` is a
 separate detailed model label. The probability is a model output, not a
 guarantee of real-world certainty. The engine emits all of these fields. The
-current Spring client checks identities, version, counts, completion,
-classification/canonicalLabel pairing and maliciousProbability. It does
-not yet check displayLabel, confidence, predictedClass or metadata; the
-WIT-14 persistence adapter must validate what it stores. Detailed
-`predictedClass` is not represented in the current `FlowPrediction` entity
-(WIT-12/WIT-14).
+Spring client checks identities, version, counts, completion, the
+classification/canonicalLabel pairing, a nonblank predictedClass and the
+score ranges. It accepts a missing confidence. The WIT-14 persistence adapter
+can write the validated predictedClass and confidence to the `FlowPrediction`
+entity and must validate any network metadata it stores.
 
 ## Execution and persistence
 
@@ -151,10 +147,8 @@ serializes records to camelCase JSON and deserializes the engine's response.
   and classification returns `503 MODEL_NOT_READY`. A registry evaluation
   alone is insufficient for execution. Training and artifact readiness must
   be verified in the deployment used by the team.
-* **WIT-14 / WIT-20 / WIT-12:** No backend status/result/history read routes or
-  React analysis integration exist. WIT-12 also needs the detailed class and
-  score semantics carried into persistent, owner-only results. Their exact
-  read URLs and DTOs are intentionally not invented here.
+* **WIT-20:** Personal analysis history is planned. The WIT-12 results page
+  can be linked using the analysis ID once history is available.
 
 The classification endpoint accepts prepared observations only. It cannot
 receive a raw PCAP/PCAPNG and it has no fallback predictions.
