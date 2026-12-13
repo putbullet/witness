@@ -3,16 +3,18 @@ package com.witness.backend.capture.dto;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
 import com.witness.backend.capture.model.CaptureStatus;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
 /** Public capture metadata; storage keys and owner identifiers are kept private. */
+@Schema(description = "Owned capture metadata; no storage key or packet payload.")
 public record CaptureResponse(
-        UUID id,
-        String originalFilename,
+        @Schema(example = "550e8400-e29b-41d4-a716-446655440000") UUID id,
+        @Schema(example = "sample.pcap") String originalFilename,
         CaptureFormat format,
-        long sizeBytes,
-        String sha256,
+        @Schema(description = "Stored file size in bytes.", example = "2048") long sizeBytes,
+        @Schema(description = "SHA-256 of the stored file.") String sha256,
         CaptureStatus status,
         Instant createdAt,
         CaptureValidationDetails validation) {

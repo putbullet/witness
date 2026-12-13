@@ -1,9 +1,13 @@
 # WIT-43 — Detection API contracts
 
-These contracts separate browser access from internal engine calls. The
-[browser–backend OpenAPI](frontend-backend.openapi.yaml) and
-[backend–engine OpenAPI](backend-engine.openapi.yaml) are the field and status
-code references. The existing [backend authentication guide](../../backend/README.md)
+The **generated** Spring Boot `/v3/api-docs` and FastAPI `/openapi.json`
+documents are the source of truth for implemented endpoints. The
+[browser–backend snapshot](frontend-backend.openapi.yaml) and
+[backend–engine snapshot](backend-engine.openapi.yaml) preserve the focused
+WIT-43 detection contracts; they are historical references, not a second
+maintained list of every route. The [proposed preparation contract](proposed.md)
+is separate and is absent from generated specifications.
+The existing [backend authentication guide](../../backend/README.md)
 and [AI architecture notes](../ai-architecture.md) cover adjacent workflows.
 Examples in the engine specification assume a model manifest with the two
 illustrative features shown; a real request must contain **every** feature in
@@ -15,7 +19,7 @@ the loaded manifest, with finite numbers.
 | --- | --- | --- | --- |
 | React → Spring Boot | `POST /api/analyses` | Implemented (WIT-10) | Admit an owned `AVAILABLE` capture, select the active evaluated model, persist `PENDING`, return `202`. |
 | Spring Boot → FastAPI | `POST /internal/predictions/classify` | Implemented (WIT-11) | Classify already prepared observations using the loaded manifest. |
-| Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | **Proposed only** (WIT-14) | Verify stored capture, extract and prepare version-compatible flows. Route and error mapping are not implemented. |
+| Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | **Proposed only** (WIT-14; [details](proposed.md)) | Verify stored capture, extract and prepare version-compatible flows. Route and error mapping are not implemented. |
 | React → Spring Boot | Analysis status, result detail and history reads | **Not implemented; no route frozen** (WIT-14, WIT-20) | Future owner-only consultation. No `GET /api/analyses/**` controller exists today. |
 
 Capture import, validation, preview and authentication already have separate
@@ -158,3 +162,43 @@ serializes records to camelCase JSON and deserializes the engine's response.
 
 The classification endpoint accepts prepared observations only. It cannot
 receive a raw PCAP/PCAPNG and it has no fallback predictions.
+
+## Generated documentation and Swagger UI
+
+Documentation is disabled by default. For an **isolated local development
+stack**, start Compose with `compose.docs.yml` in addition to `compose.yml`.
+That override enables Springdoc and binds the engine port to loopback only;
+it adds no service and does not publish engine routes through Nginx. Do not
+apply it to a shared or public deployment. The normal frontend proxy still
+serves `/api/**` and the React application.
+
+| Interface | Local URL with the docs override |
+| --- | --- |
+| Spring Boot Swagger UI | `http://localhost:3000/swagger-ui/index.html` |
+| Spring Boot OpenAPI JSON / YAML | `http://localhost:3000/v3/api-docs` / `http://localhost:3000/v3/api-docs.yaml` |
+| Spring Boot user / administration groups | `http://localhost:3000/v3/api-docs/user` / `http://localhost:3000/v3/api-docs/administration` |
+| FastAPI Swagger UI | `http://127.0.0.1:8000/docs` |
+| FastAPI OpenAPI JSON | `http://127.0.0.1:8000/openapi.json` |
+
+`FRONTEND_PORT` and `ENGINE_DOCS_PORT` can change the two host ports. All
+Spring documentation routes require an authenticated USER or ADMIN session
+and remain disabled without `WITNESS_API_DOCS_ENABLED=true`. Sign in through
+the frontend first, then open Swagger UI on the same origin. The browser
+sends `JSESSIONID`; Swagger's cookie scheme describes that existing session
+and does not accept a separate API token. For POST, PUT or PATCH, execute
+`GET /api/auth/csrf` and copy its `token` into the documented
+`X-CSRF-TOKEN` header field. A new session needs a new token. USER requests
+remain owner-scoped; ADMIN routes still require the ADMIN role. FastAPI's
+`/docs` displays the internal Bearer scheme; use the configured token only
+in a trusted local environment, never in browser-facing JavaScript.
+
+Springdoc 3.3.0 generates Spring Boot JSON and YAML from controllers, DTOs
+and security metadata; FastAPI generates its document from routes and
+Pydantic models. To export a **current** backend YAML without changing the
+historical snapshot, run the focused `ApiDocumentationIntegrationTests`
+with `-Dwitness.openapi.export=/tmp/witness-backend-openapi.yaml`; it uses
+an isolated PostgreSQL Testcontainer. The same YAML can be downloaded from
+`/v3/api-docs.yaml` after login. Export engine JSON from
+`/openapi.json` while the local docs override is active. Review exported
+files before committing any new snapshot; never copy a proposed endpoint
+into generated documentation.

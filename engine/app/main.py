@@ -14,9 +14,10 @@ from pathlib import Path
 from struct import error as StructError
 from typing import Any
 
-from fastapi import FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, ConfigDict
+from fastapi.security import HTTPBearer
+from pydantic import BaseModel, ConfigDict, Field
 from pydantic.alias_generators import to_camel
 from scapy.error import Scapy_Exception
 from scapy.layers.inet import IP
@@ -72,6 +73,11 @@ EXPECTED_DEPENDENCIES = {
 }
 
 predictor = CatBoostPredictor()
+internal_bearer = HTTPBearer(
+    auto_error=False,
+    scheme_name="InternalBearer",
+    description="Shared internal Bearer token; only Spring Boot calls these routes.",
+)
 
 
 @asynccontextmanager
@@ -136,9 +142,11 @@ class CaptureValidation(ApiModel):
 
 
 class ObservationPayload(ApiModel):
-    observation_id: str
-    flow_index: int
-    features: dict[str, float]
+    observation_id: str = Field(description="Unique identifier within this batch.")
+    flow_index: int = Field(description="Unique, zero-based flow index.")
+    features: dict[str, float] = Field(
+        description="Finite numeric values for exactly the loaded manifest's feature schema."
+    )
     source_ip: str | None = None
     destination_ip: str | None = None
     source_port: int | None = None
@@ -148,8 +156,13 @@ class ObservationPayload(ApiModel):
 
 
 class ClassifyObservationsRequest(ApiModel):
-    observations: list[ObservationPayload]
-    expected_model_version: str | None = None
+    observations: list[ObservationPayload] = Field(
+        description="Nonempty batch with unique observation IDs and flow indexes."
+    )
+    expected_model_version: str | None = Field(
+        default=None,
+        description="Optional to the engine; Spring Boot sends its selected model version.",
+    )
 
 
 class ObservationPredictionPayload(ApiModel):
@@ -159,8 +172,10 @@ class ObservationPredictionPayload(ApiModel):
     display_label: str
     canonical_label: str
     predicted_class: str
-    malicious_probability: float
-    confidence: float
+    malicious_probability: float = Field(
+        description="Model output assigned to malicious classes; not a certainty."
+    )
+    confidence: float = Field(description="Score of the selected class.")
     source_ip: str | None = None
     destination_ip: str | None = None
     source_port: int | None = None
@@ -175,7 +190,7 @@ class ClassificationBatchResponse(ApiModel):
     total_observations: int
     normal_count: int
     suspicious_count: int
-    complete: bool
+    complete: bool = Field(description="True only when all observations were classified.")
     predictions: list[ObservationPredictionPayload]
 
 
@@ -217,7 +232,13 @@ def _dependency_status() -> dict[str, dict[str, str | bool]]:
     return checks
 
 
-@app.get("/health", tags=["Health"], summary="Engine infrastructure health")
+@app.get(
+    "/health",
+    tags=["Health"],
+    summary="Engine infrastructure health",
+    description="Infrastructure readiness and model readiness are reported separately.",
+    responses={503: {"description": "Engine infrastructure is unhealthy."}},
+)
 def health_check() -> JSONResponse:
     dependencies = _dependency_status()
     captures_readable = CAPTURES_PATH.is_dir() and os.access(CAPTURES_PATH, os.R_OK | os.X_OK)
@@ -256,6 +277,14 @@ def health_check() -> JSONResponse:
     response_model=CapturePreview,
     tags=["Captures"],
     summary="Preview a validated capture",
+    description="Reads a verified server-generated capture key; no browser access or packet payload.",
+    dependencies=[Depends(internal_bearer)],
+    responses={
+        401: {"description": "Missing or invalid internal Bearer token."},
+        404: {"description": "Invalid capture storage key."},
+        422: {"description": "Capture size or contents are unavailable."},
+        503: {"description": "Internal token not configured or capture storage unavailable."},
+    },
 )
 def capture_preview(
     storage_key: str,
@@ -352,6 +381,12 @@ def capture_preview(
     response_model=CaptureValidation,
     tags=["Captures"],
     summary="Validate a stored capture",
+    description="Checks size, SHA-256 and complete PCAP/PCAPNG structure; invalid content is reported in the 200 response.",
+    dependencies=[Depends(internal_bearer)],
+    responses={
+        401: {"description": "Missing or invalid internal Bearer token."},
+        503: {"description": "Internal token not configured or capture storage unavailable."},
+    },
 )
 def validate_capture(
     storage_key: str,
@@ -459,6 +494,29 @@ def validate_capture(
     response_model=ClassificationBatchResponse,
     tags=["Predictions"],
     summary="Classify prepared flow observations using the loaded verified model",
+    description="Accepts prepared observations only. The batch is complete or fails; no raw capture or partial prediction is accepted.",
+    dependencies=[Depends(internal_bearer)],
+    responses={
+        401: {"description": "Missing or invalid internal Bearer token."},
+        422: {
+            "description": "Invalid observations, incompatible feature schema or model version, or inference failure.",
+            "content": {"application/json": {
+                "example": {"detail": {
+                    "code": "MODEL_VERSION_MISMATCH",
+                    "message": "Expected model version differs from loaded model.",
+                }}
+            }},
+        },
+        503: {
+            "description": "No validated model loaded or internal token not configured.",
+            "content": {"application/json": {
+                "example": {"detail": {
+                    "code": "MODEL_NOT_READY",
+                    "message": "No validated classification model is loaded.",
+                }}
+            }},
+        },
+    },
 )
 def classify_observations(
     request: ClassifyObservationsRequest,

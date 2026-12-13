@@ -1,16 +1,18 @@
 package com.witness.backend.capture.dto;
 
 import com.witness.backend.capture.model.Capture;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 
 /** Safe validation metadata returned only with an owner's capture response. */
+@Schema(description = "Validation progress and outcome; outcome fields are null until available.")
 public record CaptureValidationDetails(
         int attemptCount,
-        Instant completedAt,
-        String parserVersion,
-        Long packetCount,
-        String errorCode,
-        Boolean retryable) {
+        @Schema(nullable = true) Instant completedAt,
+        @Schema(nullable = true) String parserVersion,
+        @Schema(nullable = true) Long packetCount,
+        @Schema(nullable = true) String errorCode,
+        @Schema(nullable = true) Boolean retryable) {
 
     public static CaptureValidationDetails from(Capture capture) {
         return new CaptureValidationDetails(

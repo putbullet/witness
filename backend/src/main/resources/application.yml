@@ -48,3 +48,13 @@ witness:
     results-path: /data/results
   upload:
     max-file-size: ${WITNESS_UPLOAD_MAX_FILE_SIZE:50MB}
+
+springdoc:
+  paths-to-match: /api/**
+  override-with-generic-response: false
+  api-docs:
+    enabled: ${WITNESS_API_DOCS_ENABLED:false}
+  swagger-ui:
+    enabled: ${WITNESS_API_DOCS_ENABLED:false}
+    disable-swagger-default-url: true
+    with-credentials: true

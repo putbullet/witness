@@ -3,15 +3,17 @@ package com.witness.backend.identity.dto;
 
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
+import io.swagger.v3.oas.annotations.media.Schema;
 import java.time.Instant;
 import java.util.UUID;
 
 /**
  * Safe account information returned by administrator management operations.
  */
+@Schema(description = "ADMIN-visible USER account profile without credentials.")
 public record UserManagementResponse(
         UUID id,
-        String email,
+        @Schema(example = "user@example.org") String email,
         String firstName,
         String lastName,
         UserRole role,

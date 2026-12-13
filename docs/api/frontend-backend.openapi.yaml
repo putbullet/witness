@@ -3,9 +3,9 @@ info:
   title: WITNESS detection API — browser to backend
   version: 1.0.0
   description: |
-    WIT-43. Only the operation below is implemented. Browser sessions use
-    JSESSIONID and Spring Security CSRF protection. Obtain the token and
-    header name from GET /api/auth/csrf (documented in backend/README.md).
+    Historical WIT-43 analysis-submission contract snapshot. The generated
+    Spring Boot /v3/api-docs specification is authoritative for all implemented
+    browser endpoints. Browser sessions use JSESSIONID and CSRF protection.
 servers:
   - url: /
 paths:

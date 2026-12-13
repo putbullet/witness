@@ -3,6 +3,7 @@ package com.witness.backend.identity.dto;
 import java.util.UUID;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
+import io.swagger.v3.oas.annotations.media.Schema;
 
 /**
  * Account information returned to the authenticated user.
@@ -13,9 +14,10 @@ import com.witness.backend.identity.model.UserRole;
  * @param lastName account holder's last name
  * @param role application role
  */
+@Schema(description = "Safe account profile without authentication credentials.")
 public record AuthenticatedUserResponse(
         UUID id,
-        String email,
+        @Schema(example = "user@example.org") String email,
         String firstName,
         String lastName,
         UserRole role

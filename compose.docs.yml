@@ -1,0 +1,8 @@
+# Opt-in local documentation access. Never use this override for a public deployment.
+services:
+  backend:
+    environment:
+      WITNESS_API_DOCS_ENABLED: "true"
+  engine:
+    ports:
+      - "127.0.0.1:${ENGINE_DOCS_PORT:-8000}:8000"

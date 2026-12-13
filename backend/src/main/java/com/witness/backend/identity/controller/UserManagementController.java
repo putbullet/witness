@@ -7,6 +7,13 @@ import com.witness.backend.identity.dto.UpdateUserRequest;
 import com.witness.backend.identity.dto.UserManagementResponse;
 import com.witness.backend.identity.service.UserCreationService;
 import com.witness.backend.identity.service.UserManagementService;
+import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.Parameter;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.media.Schema;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
+import io.swagger.v3.oas.annotations.responses.ApiResponses;
+import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.util.List;
 import java.util.UUID;
@@ -28,6 +35,7 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 @Profile("!init")
 @RequestMapping("/api/admin/users")
+@Tag(name = "Administration", description = "ADMIN-only management of USER accounts.")
 public class UserManagementController {
 
     private final UserCreationService userCreationService;
@@ -44,6 +52,15 @@ public class UserManagementController {
      * Creates an active account with the USER role.
      */
     @PostMapping
+    @Operation(summary = "Create a USER account", description = "Creates an active USER account; never returns credentials.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "201", description = "Account created"),
+            @ApiResponse(responseCode = "400", description = "Invalid request",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Session required"),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
+            @ApiResponse(responseCode = "409", description = "Email already in use")
+    })
     public ResponseEntity<AuthenticatedUserResponse> createUser(
             @Valid @RequestBody CreateUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
@@ -54,6 +71,12 @@ public class UserManagementController {
      * Lists all USER accounts.
      */
     @GetMapping
+    @Operation(summary = "List USER accounts")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "USER accounts"),
+            @ApiResponse(responseCode = "401", description = "Session required"),
+            @ApiResponse(responseCode = "403", description = "ADMIN role required")
+    })
     public ResponseEntity<List<UserManagementResponse>> listUsers() {
         return ResponseEntity.ok(userManagementService.listUsers());
     }
@@ -62,8 +85,17 @@ public class UserManagementController {
      * Updates an existing USER account.
      */
     @PutMapping("/{id}")
+    @Operation(summary = "Update a USER account")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Updated account"),
+            @ApiResponse(responseCode = "400", description = "Invalid request or account ID"),
+            @ApiResponse(responseCode = "401", description = "Session required"),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
+            @ApiResponse(responseCode = "404", description = "USER account not found"),
+            @ApiResponse(responseCode = "409", description = "Email already in use")
+    })
     public ResponseEntity<UserManagementResponse> updateUser(
-            @PathVariable UUID id,
+            @Parameter(description = "USER account UUID") @PathVariable UUID id,
             @Valid @RequestBody UpdateUserRequest request) {
         return ResponseEntity.ok(userManagementService.updateUser(id, request));
     }
@@ -72,8 +104,16 @@ public class UserManagementController {
      * Deactivates an existing USER account.
      */
     @PatchMapping("/{id}/deactivate")
+    @Operation(summary = "Deactivate a USER account")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Deactivated account"),
+            @ApiResponse(responseCode = "400", description = "Malformed account ID"),
+            @ApiResponse(responseCode = "401", description = "Session required"),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
+            @ApiResponse(responseCode = "404", description = "USER account not found")
+    })
     public ResponseEntity<UserManagementResponse> deactivateUser(
-            @PathVariable UUID id) {
+            @Parameter(description = "USER account UUID") @PathVariable UUID id) {
         return ResponseEntity.ok(userManagementService.deactivateUser(id));
     }
 }

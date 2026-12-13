@@ -29,6 +29,7 @@ services:
       WITNESS_UPLOAD_MAX_FILE_SIZE: "${WITNESS_UPLOAD_MAX_FILE_SIZE:-50MB}"
       WITNESS_UPLOAD_MAX_REQUEST_SIZE: "${WITNESS_UPLOAD_MAX_REQUEST_SIZE:-55MB}"
       WITNESS_VALIDATION_ENABLED: "${WITNESS_VALIDATION_ENABLED:-true}"
+      WITNESS_API_DOCS_ENABLED: "${WITNESS_API_DOCS_ENABLED:-false}"
     volumes:
       - witness-captures:/data/captures:rw
       - witness-results:/data/results:ro

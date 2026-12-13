@@ -38,6 +38,9 @@ public class SecurityConfiguration {
                         .requestMatchers(
                                 HttpMethod.GET, "/api/auth/csrf"
                         ).permitAll()
+                        .requestMatchers("/v3/api-docs", "/v3/api-docs/**",
+                                "/swagger-ui.html", "/swagger-ui/**",
+                                "/webjars/swagger-ui/**").hasAnyRole("ADMIN", "USER")
                         .requestMatchers("/api/captures", "/api/captures/**").hasRole("USER")
                         .requestMatchers("/api/analyses", "/api/analyses/**").hasRole("USER")
                         .requestMatchers("/api/admin/**").hasRole("ADMIN")

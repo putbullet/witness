@@ -1,4 +1,9 @@
 package com.witness.backend.analysis.dto;
 
+import io.swagger.v3.oas.annotations.media.Schema;
+
 /** Safe error body for analysis submission. */
-public record AnalysisErrorResponse(String code, String message) {}
+@Schema(description = "Safe analysis error; security and CSRF failures can have a different body.")
+public record AnalysisErrorResponse(
+        @Schema(example = "DUPLICATE_ANALYSIS") String code,
+        @Schema(example = "An analysis is already open for this capture.") String message) {}

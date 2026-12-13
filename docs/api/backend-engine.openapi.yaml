@@ -3,9 +3,9 @@ info:
   title: WITNESS classification API — backend to engine
   version: 1.0.0
   description: |
-    WIT-43. The classification operation is implemented. The observation
-    preparation operation is a proposed WIT-14 integration contract only.
-    This API describes data and labels independently of the model algorithm.
+    Historical WIT-43 classification contract snapshot. The generated FastAPI
+    /openapi.json document is authoritative for implemented engine endpoints.
+    This focused snapshot describes data independently of the model algorithm.
 servers:
   - url: http://engine:8000
     description: Compose network only; engine port is not published.
@@ -92,59 +92,6 @@ paths:
                   value: { detail: { code: MODEL_NOT_READY, message: No validated classification model is loaded. } }
                 token:
                   value: { detail: Internal service authentication is unavailable. }
-  /internal/captures/{storageKey}/observations:
-    post:
-      operationId: prepareCaptureObservations
-      summary: Prepare a verified capture as model-compatible observations
-      x-implementation-status: proposed
-      description: |
-        Proposed WIT-14 boundary, not exposed by FastAPI today. It would
-        reuse the trusted capture key, byte count and SHA-256 verification
-        used by capture validation. It must produce the same Observation
-        shape accepted by classify and refuse a different loaded model
-        version or incompatible feature schema. No storage path comes from
-        the browser. Exact route and failure mapping require implementation.
-      security:
-        - internalBearer: []
-      parameters:
-        - name: storageKey
-          in: path
-          required: true
-          description: Server-generated UUID filename ending in .pcap or .pcapng.
-          schema: { type: string }
-      requestBody:
-        required: true
-        content:
-          application/json:
-            schema:
-              type: object
-              required: [expectedSizeBytes, expectedSha256, expectedModelVersion]
-              properties:
-                expectedSizeBytes: { type: integer, format: int64, minimum: 1 }
-                expectedSha256: { type: string, pattern: '^[0-9a-fA-F]{64}$' }
-                expectedModelVersion: { type: string, minLength: 1 }
-            example:
-              expectedSizeBytes: 2048
-              expectedSha256: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-              expectedModelVersion: approved-model-v1
-      responses:
-        '200':
-          description: Proposed prepared batch; exact feature map depends on the versioned manifest.
-          content:
-            application/json:
-              schema: { $ref: '#/components/schemas/PreparedBatch' }
-              example:
-                modelVersion: approved-model-v1
-                observations:
-                  - observationId: flow-000000
-                    flowIndex: 0
-                    features: { flow_duration: 1.25, tot_fwd_pkts: 3 }
-        '401':
-          description: Proposed internal authentication failure.
-        '422':
-          description: Proposed capture integrity or feature schema failure.
-        '503':
-          description: Proposed model or preparation service unavailable.
 components:
   securitySchemes:
     internalBearer:
@@ -163,14 +110,6 @@ components:
         observations:
           type: array
           minItems: 1
-          items: { $ref: '#/components/schemas/Observation' }
-    PreparedBatch:
-      type: object
-      required: [modelVersion, observations]
-      properties:
-        modelVersion: { type: string, minLength: 1 }
-        observations:
-          type: array
           items: { $ref: '#/components/schemas/Observation' }
     Observation:
       type: object
