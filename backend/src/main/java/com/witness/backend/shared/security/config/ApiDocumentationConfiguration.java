@@ -13,6 +13,7 @@ import io.swagger.v3.oas.models.parameters.Parameter;
 import io.swagger.v3.oas.models.parameters.RequestBody;
 import io.swagger.v3.oas.models.responses.ApiResponse;
 import io.swagger.v3.oas.models.responses.ApiResponses;
+import io.swagger.v3.oas.models.servers.Server;
 import io.swagger.v3.oas.models.security.SecurityRequirement;
 import io.swagger.v3.oas.models.security.SecurityScheme;
 import java.util.List;
@@ -21,7 +22,7 @@ import org.springdoc.core.models.GroupedOpenApi;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 
-/** Documents the session API, including login/logout handled by security filters. */
+/** Applies shared session and proxy-relative server metadata to every API document. */
 @Configuration(proxyBeanMethods = false)
 public class ApiDocumentationConfiguration {
 
@@ -52,8 +53,9 @@ public class ApiDocumentationConfiguration {
     }
 
     @Bean
-    GlobalOpenApiCustomizer sessionDocumentation() {
+    GlobalOpenApiCustomizer globalApiDocumentation() {
         return api -> {
+            api.setServers(List.of(new Server().url("/")));
             if (api.getPaths() == null) {
                 return;
             }

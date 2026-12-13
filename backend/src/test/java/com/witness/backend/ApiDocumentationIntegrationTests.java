@@ -13,6 +13,7 @@ import com.jayway.jsonpath.JsonPath;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
+import java.net.URI;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import org.junit.jupiter.api.Test;
@@ -70,6 +71,7 @@ class ApiDocumentationIntegrationTests {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertTrue(spec.path("openapi").asText().startsWith("3."));
         assertTrue(spec.path("info").path("title").asText().equals("WITNESS API"));
+        assertRelativeServerUrl(spec);
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/users/{id}",
                 "/api/admin/users/{id}/deactivate", "/api/captures",
@@ -112,10 +114,13 @@ class ApiDocumentationIntegrationTests {
         if (export != null) {
             Files.write(Path.of(export), yaml);
         }
-        mvc.perform(get("/v3/api-docs/user").session(session))
-                .andExpect(status().isOk());
-        mvc.perform(get("/v3/api-docs/administration").session(session))
-                .andExpect(status().isOk());
+        JsonNode userSpec = mapper.readTree(mvc.perform(get("/v3/api-docs/user").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertTrue(userSpec.path("paths").has("/api/captures"));
+        assertRelativeServerUrl(userSpec);
+        JsonNode administrationSpec = mapper.readTree(mvc.perform(get("/v3/api-docs/administration").session(session))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
+        assertRelativeServerUrl(administrationSpec);
         mvc.perform(get("/swagger-ui/index.html").session(session))
                 .andExpect(status().isOk());
         mvc.perform(get("/swagger-ui/swagger-ui.css").session(session))
@@ -154,5 +159,14 @@ class ApiDocumentationIntegrationTests {
                 .param("email", email).param("password", "TestLogin123!"))
                 .andExpect(status().isNoContent()).andReturn();
         return (MockHttpSession) result.getRequest().getSession(false);
+    }
+
+    private static void assertRelativeServerUrl(JsonNode spec) {
+        assertEquals(1, spec.path("servers").size());
+        assertEquals("/", spec.path("servers").path(0).path("url").asText());
+        assertEquals("http://localhost:3000/api/captures",
+                URI.create("http://localhost:3000/swagger-ui/index.html")
+                        .resolve(spec.path("servers").path(0).path("url").asText() + "api/captures")
+                        .toString());
     }
 }
