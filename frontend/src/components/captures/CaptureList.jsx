@@ -1,4 +1,5 @@
 import { useRef, useState } from 'react';
+import { Link } from 'react-router';
 import {
   formatFileSize,
   getCapture,
@@ -187,6 +188,12 @@ export default function CaptureList({ captures, onSessionExpired }) {
                   </dd>
                 </div>
               </dl>
+
+              {capture.status === 'AVAILABLE' && (
+                <Link to={`/espace/captures/${encodeURIComponent(capture.id)}/latest-results`}>
+                  View latest analysis results
+                </Link>
+              )}
 
               {detailError.id === capture.id && (
                 <p className="capture-feedback capture-feedback--error" role="alert">

@@ -71,12 +71,14 @@ public class AnalysisEngineClient {
             var actual = response.predictions().get(i);
             if (actual == null || !expected.observationId().equals(actual.observationId())
                     || actual.flowIndex() == null || expected.flowIndex() != actual.flowIndex()
+                    || actual.predictedClass() == null || actual.predictedClass().isBlank()
                     || !("BENIGN".equals(actual.canonicalLabel()) || "MALICIOUS".equals(actual.canonicalLabel()))
                     || !("normal".equals(actual.classification()) || "suspicious".equals(actual.classification()))
                     || ("BENIGN".equals(actual.canonicalLabel()) != "normal".equals(actual.classification()))
                     || actual.maliciousProbability() == null
                     || actual.maliciousProbability() < 0 || actual.maliciousProbability() > 1
-                    || !Double.isFinite(actual.maliciousProbability())) {
+                    || !Double.isFinite(actual.maliciousProbability())
+                    || !optionalUnitScore(actual.confidence())) {
                 return false;
             }
             if ("normal".equals(actual.classification())) {
@@ -88,6 +90,10 @@ public class AnalysisEngineClient {
         return normal == response.normalCount() && suspicious == response.suspiciousCount();
     }
 
+    private boolean optionalUnitScore(Double score) {
+        return score == null || (score >= 0 && score <= 1 && Double.isFinite(score));
+    }
+
     private record ClassificationRequest(List<AnalysisResultService.Observation> observations) {}
 
     public record ClassificationResponse(String modelVersion, long totalObservations,
@@ -95,7 +101,7 @@ public class AnalysisEngineClient {
             List<Prediction> predictions) {}
 
     public record Prediction(String observationId, Long flowIndex, String classification,
-            String canonicalLabel,
+            String canonicalLabel, String predictedClass, Double confidence,
             Double maliciousProbability, String sourceIp, String destinationIp,
             Integer sourcePort, Integer destinationPort, Short protocolNumber,
             String flowStartedAt) {}

@@ -65,6 +65,12 @@ public class FlowPrediction {
     @Column(name = "malicious_probability", nullable = false)
     private double maliciousProbability;
 
+    @Column(name = "predicted_class", columnDefinition = "text")
+    private String predictedClass;
+
+    @Column(name = "confidence")
+    private Double confidence;
+
     /** Required by JPA. Use the public constructor to create a prediction. */
     protected FlowPrediction() {
     }
@@ -95,6 +101,24 @@ public class FlowPrediction {
             Instant flowStartedAt,
             PredictionLabel predictedLabel,
             double maliciousProbability) {
+        this(analysisId, flowIndex, sourceIp, destinationIp, sourcePort, destinationPort,
+                protocolNumber, flowStartedAt, predictedLabel, maliciousProbability, null, null);
+    }
+
+    /** Creates a prediction with the detailed model label and optional score for that label. */
+    public FlowPrediction(
+            UUID analysisId,
+            long flowIndex,
+            InetAddress sourceIp,
+            InetAddress destinationIp,
+            Integer sourcePort,
+            Integer destinationPort,
+            Short protocolNumber,
+            Instant flowStartedAt,
+            PredictionLabel predictedLabel,
+            double maliciousProbability,
+            String predictedClass,
+            Double confidence) {
         this.analysisId = Objects.requireNonNull(analysisId, "analysisId");
         this.flowIndex = flowIndex;
         this.sourceIp = sourceIp;
@@ -105,6 +129,8 @@ public class FlowPrediction {
         this.flowStartedAt = flowStartedAt;
         this.predictedLabel = Objects.requireNonNull(predictedLabel, "predictedLabel");
         this.maliciousProbability = maliciousProbability;
+        this.predictedClass = predictedClass;
+        this.confidence = confidence;
     }
 
     public Long getId() {
@@ -149,5 +175,13 @@ public class FlowPrediction {
 
     public double getMaliciousProbability() {
         return maliciousProbability;
+    }
+
+    public String getPredictedClass() {
+        return predictedClass;
+    }
+
+    public Double getConfidence() {
+        return confidence;
     }
 }

@@ -93,8 +93,9 @@ Implemented as a guarded scaffold under `engine/training/` (`train.py`, `evaluat
   - `classification`: `"normal"` | `"suspicious"`
   - `displayLabel`: `"Normal"` | `"Suspicious"` (readable text without relying solely on color)
   - `canonicalLabel`: `"BENIGN"` | `"MALICIOUS"` (enforced by PostgreSQL `flow_predictions` check constraint `V4` and Spring Boot `PredictionLabel`)
-  - `predictedClass`: detailed class label preserved when available (e.g., `"BENIGN"`, `"ATTACK"`, `"DoS"`, `"Exploits"`) for **US12**
-  - `maliciousProbability` (`1 - sum(P(benign))`) and `confidence` in `[0.0, 1.0]`
+  - `predictedClass`: detailed class label selected by the model (e.g., `"BENIGN"`, `"ATTACK"`, `"DoS"`, `"Exploits"`) for **US12**
+  - `confidence`: the model score associated with `predictedClass`, in `[0.0, 1.0]`; it is not calibrated and must not be presented as certainty. Zero is a valid score; consumers may treat a missing score as unavailable.
+  - `maliciousProbability`: the aggregate score `1 - sum(P(benign))` in `[0.0, 1.0]`; it is not documented as a calibrated probability.
 - **SHAP (`explainer.py`):** `ShapTreeExplainerService` wraps `shap.TreeExplainer` in `RAW` output space (verifying `base_value + sum(contributions) == model_output`) as a decoupled helper so SHAP failures never block classification.
 
 ---

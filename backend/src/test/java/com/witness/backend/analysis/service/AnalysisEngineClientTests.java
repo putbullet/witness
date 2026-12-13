@@ -18,6 +18,8 @@ class AnalysisEngineClientTests {
         try (Server server = new Server(200, validResponse())) {
             var response = new AnalysisEngineClient(server.url(), "secret").classify(batch);
             assertEquals(1, response.totalObservations());
+            assertEquals("BENIGN", response.predictions().get(0).predictedClass());
+            assertEquals(0.0, response.predictions().get(0).confidence());
             assertEquals("Bearer secret", server.authorization);
         }
     }
@@ -69,7 +71,7 @@ class AnalysisEngineClientTests {
                 {"modelVersion":"model-1","totalObservations":1,"normalCount":1,
                 "suspiciousCount":0,"complete":true,"predictions":[{"observationId":"obs-1",
                 "flowIndex":0,"classification":"normal","canonicalLabel":"BENIGN",
-                "maliciousProbability":0.1}]}
+                "predictedClass":"BENIGN","confidence":0.0,"maliciousProbability":0.1}]}
                 """;
     }
 
