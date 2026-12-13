@@ -121,6 +121,9 @@ witness/
 
 ## Developer Setup
 
+Detection endpoints and the current integration blockers are documented in the
+[WIT-43 API contracts](docs/api/README.md).
+
 1. **Clone and prepare environment:**
    ```bash
    git clone https://github.com/putbullet/witness.git

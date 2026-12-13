@@ -21,6 +21,7 @@ class AnalysisEngineClientTests {
             assertEquals("BENIGN", response.predictions().get(0).predictedClass());
             assertEquals(0.0, response.predictions().get(0).confidence());
             assertEquals("Bearer secret", server.authorization);
+            assertTrue(server.requestBody.contains("\"expectedModelVersion\":\"model-1\""));
         }
     }
 
@@ -78,11 +79,13 @@ class AnalysisEngineClientTests {
     private static final class Server implements AutoCloseable {
         private final HttpServer server;
         private volatile String authorization;
+        private volatile String requestBody;
 
         Server(int status, String body) throws Exception {
             server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
             server.createContext("/internal/predictions/classify", exchange -> {
                 authorization = exchange.getRequestHeaders().getFirst("Authorization");
+                requestBody = new String(exchange.getRequestBody().readAllBytes(), StandardCharsets.UTF_8);
                 byte[] bytes = body.getBytes(StandardCharsets.UTF_8);
                 exchange.getResponseHeaders().add("Content-Type", "application/json");
                 exchange.sendResponseHeaders(status, bytes.length);

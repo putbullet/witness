@@ -1,6 +1,10 @@
-# Analysis submission API (provisional WIT-43 contract)
+# Analysis submission API (historical WIT-10 note)
 
-WIT-43 has not finalized the detection API contract. The current backend proposal is:
+The current WIT-43 contracts and pipeline status are in
+[docs/api/README.md](api/README.md), with separate public and internal OpenAPI
+specifications. This note records the earlier WIT-10 submission design.
+
+The WIT-10 submission contract, now implemented, was:
 
 - `POST /api/analyses`, authenticated `USER` session with CSRF token.
 - JSON request: `{ "captureId": "550e8400-e29b-41d4-a716-446655440000" }`.

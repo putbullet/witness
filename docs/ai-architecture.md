@@ -102,34 +102,10 @@ Implemented as a guarded scaffold under `engine/training/` (`train.py`, `evaluat
 
 ## 8. FastAPI ↔ Spring Boot Data Flow & Failure Handling
 
-```mermaid
-sequenceDiagram
-    participant User as React UI / Browser
-    participant API as Spring Boot Backend
-    participant DB as PostgreSQL
-    participant Eng as FastAPI AI Engine
-
-    User->>API: POST /api/analyses {captureId} (WIT-10, Implemented)
-    API->>DB: Lock AVAILABLE capture & insert PENDING analysis (V8/V10)
-    API-->>User: 202 Accepted {id, status: PENDING}
-
-    Note over API,Eng: AnalysisWorker polls PENDING analyses (idle until WIT-14 AnalysisResultService)
-    API->>DB: Claim analysis -> RUNNING (AnalysisLifecycleService)
-    API->>Eng: POST /internal/predictions/classify (Bearer WITNESS_ENGINE_INTERNAL_TOKEN)
-    Eng->>Eng: Verify token, model_ready, expectedModelVersion, schema & finiteness
-    alt Success
-        Eng-->>API: 200 OK {modelVersion, totalObservations, normalCount, suspiciousCount, complete: true, predictions}
-        API->>DB: Persist flow_predictions & COMPLETED event in one transaction
-    else Engine unavailable / 503 MODEL_NOT_READY / 422 / mismatch
-        Eng-->>API: 401 / 422 / 503 error (never partial predictions)
-        API->>DB: Transition analysis -> FAILED with error_code
-    end
-```
-
-- **Failure guarantees:**
-  - Unauthenticated internal calls return `401`; missing engine token fails closed (`503`).
-  - Missing/tampered model returns `503 MODEL_NOT_READY` or `ARTIFACT_INTEGRITY_ERROR`; never fabricates predictions.
-  - Duplicate `observation_id`, duplicate/negative `flow_index`, non-finite features, or count mismatches fail the entire batch atomically (`422`); Spring Boot `AnalysisEngineClient` rejects `complete != true` or mismatched counts/versions and transitions the analysis to `FAILED` (`AnalysisExecutionService.java`).
+The current sequence diagram, REST schemas, error handling and integration
+blockers are maintained in the [WIT-43 API contracts](api/README.md). In
+particular, flow preparation is not yet exposed as an engine route, so the
+classification endpoint cannot currently consume an uploaded capture.
 
 ---
 

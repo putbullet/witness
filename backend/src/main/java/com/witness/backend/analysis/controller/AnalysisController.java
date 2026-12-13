@@ -8,7 +8,6 @@ import com.witness.backend.analysis.service.AnalysisSubmissionService;
 import com.witness.backend.identity.AuthenticatedUser;
 import jakarta.validation.Valid;
 import java.util.UUID;
-import org.springframework.context.annotation.Profile;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -21,7 +20,6 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Accepts analysis requests and serves the owner's completed results. */
 @RestController
-@Profile("!init")
 @RequestMapping("/api/analyses")
 public class AnalysisController {
     private final AnalysisSubmissionService submissions;
