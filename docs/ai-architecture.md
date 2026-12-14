@@ -1,6 +1,6 @@
 # WITNESS — AI & Machine Learning Architecture
 
-> **Status Notice:** WITNESS's AI subsystem is actively under Sprint 2 development. Sections below explicitly distinguish **Implemented** components (verified in the repository), **Scaffolded / In Progress** components (implemented in `engine/` or open PRs, awaiting integration), and **Blocked / Planned** components (awaiting collective **WIT-44** approval, Yassine's **WIT-45** dataset/protocol validation, **WIT-14** backend orchestration, or frontend UI integration).
+> **Status Notice:** WITNESS's capture-to-results path is implemented, but live classification still needs an approved model artifact and a matching evaluated database version.
 
 ---
 
@@ -14,7 +14,7 @@ flowchart TD
     D --> E["5. Model Inference<br/>CatBoostClassifier via /internal/predictions/classify (WIT-11)<br/>[ENGINE ENDPOINT IMPLEMENTED; NO APPROVED MODEL LOADED]"]
     E --> F["6. Normal / Suspicious & Attack Category Output<br/>normal/suspicious + BENIGN/MALICIOUS + predictedClass (WIT-11)<br/>[ENGINE CONTRACT IMPLEMENTED]"]
     F --> G["7. Local & Global Explainability<br/>shap.TreeExplainer RAW space (explainer.py)<br/>[HELPER IMPLEMENTED; ORCHESTRATION PLANNED]"]
-    G --> H["8. Persistence & UI Presentation<br/>AnalysisResultService (WIT-14) + PostgreSQL + React (WIT-12)<br/>[DB SCHEMA READY; ORCHESTRATION & UI PLANNED]"]
+    G --> H["8. Persistence & UI Presentation<br/>AnalysisResultService (WIT-14) + PostgreSQL + React (WIT-12)<br/>[RESULT STORAGE & RESULTS UI IMPLEMENTED]"]
 ```
 
 ---
@@ -24,7 +24,7 @@ flowchart TD
 | Workflow | Input Data | Purpose | Where It Runs | Current Status |
 |---|---|---|---|---|
 | **Training** | Labelled tabular flow CSVs (`CIC-UNSW-NB15` candidate: `Data.csv` + `Label.csv`) | Fit preprocessing (on training fold only), train `CatBoostClassifier`, calibrate threshold, compute confusion matrix & metrics, export `.cbm` + `.joblib` + SHA-256 `manifest.json` | Offline under `engine/training/` (`train.py`, `evaluate.py`) | **Scaffolded / Blocked** (`status: BLOCKED_PENDING_WIT_44_AND_WIT_45`; no official model trained yet) |
-| **Inference** | Validated user `.pcap` / `.pcapng` capture stored in `/data/captures` | Extract bidirectional network flows, enforce identical feature contract, classify each observation as `normal`/`suspicious` (`BENIGN`/`MALICIOUS`) + `predictedClass` | Online inside `engine` FastAPI service (`flow_extractor.py`, `preprocessing.py`, `predictor.py`) | **Engine infrastructure implemented**; returns `503 MODEL_NOT_READY` until an approved model manifest is loaded; **WIT-14** backend orchestration pending |
+| **Inference** | Validated user `.pcap` / `.pcapng` capture stored in `/data/captures` | Extract bidirectional network flows, enforce identical feature contract, classify each observation as `normal`/`suspicious` (`BENIGN`/`MALICIOUS`) + `predictedClass` | Online inside `engine` FastAPI service (`flow_extractor.py`, `preprocessing.py`, `predictor.py`) | **WIT-14 orchestration implemented**; worker waits for an approved loaded model and matching evaluated database version. |
 | **Explainability** | Loaded `CatBoostClassifier` + prepared feature rows | Compute additive TreeSHAP feature attributions in `RAW` log-odds space explaining which flow features pushed a prediction toward attack or benign | `engine/app/services/explainer.py` (`ShapTreeExplainerService`) | **Helper implemented & unit-tested**; not yet wired into live analysis persistence (`shap_explanations`, `analysis_feature_importance`) |
 
 **How the dataset relates to training vs. PCAP files to inference:**
@@ -88,8 +88,8 @@ Implemented as a guarded scaffold under `engine/training/` (`train.py`, `evaluat
 
 ## 7. Inference, Classification Outputs & SHAP Explainability (`WIT-11` / `US12`)
 
-- **Model loading (`predictor.py`):** `CatBoostPredictor` loads only an approved WIT-46 `.cbm` at FastAPI startup. Deployment supplies the expected model version and an independently reviewed SHA-256 of the exact `manifest.json` bytes. The loader restricts references to regular files inside `/models`, rejects symlinks and traversal, verifies model and preprocessing hashes, and checks CatBoost feature order, classes, labels, and extractor metadata. It loads a private copy of the verified CBM bytes. The joblib preprocessing artifact is verified but never deserialized by this prepared-observation endpoint.
-- **Readiness policy:** An intentionally unconfigured engine serves capture validation and preview; `/health` reports `model_ready: false` and classification returns `503 MODEL_NOT_READY`. A configured but invalid model aborts engine startup with a controlled error code. `analysis_pipeline_ready` remains false until the separate PCAP-to-observations integration is implemented.
+- **Model loading (`predictor.py`):** `CatBoostPredictor` loads only an approved WIT-46 `.cbm` at FastAPI startup. Deployment supplies the expected model version and an independently reviewed SHA-256 of the exact `manifest.json` bytes. The loader restricts references to regular files inside `/models`, rejects symlinks and traversal, verifies model and preprocessing hashes, and checks CatBoost feature order, classes, labels, and extractor metadata. It loads a private copy of the verified CBM bytes. When capture preparation uses a fitted preprocessing artifact, the engine deserializes it only after verifying its approved SHA-256.
+- **Readiness policy:** An intentionally unconfigured engine serves capture validation and preview; `/health` reports `model_ready: false` and classification returns `503 MODEL_NOT_READY`. A configured but invalid model aborts engine startup with a controlled error code. `analysis_pipeline_ready` becomes true only when the verified model declares a compatible extractor and the preprocessor is loaded; the backend also checks the active evaluated database model before claiming work.
 - **Dual-level classification output:**
   - `classification`: `"normal"` | `"suspicious"`
   - `displayLabel`: `"Normal"` | `"Suspicious"` (readable text without relying solely on color)
@@ -103,10 +103,10 @@ Implemented as a guarded scaffold under `engine/training/` (`train.py`, `evaluat
 
 ## 8. FastAPI ↔ Spring Boot Data Flow & Failure Handling
 
-The current sequence diagram, REST schemas, error handling and integration
-blockers are maintained in the [WIT-43 API contracts](api/README.md). In
-particular, flow preparation is not yet exposed as an engine route, so the
-classification endpoint cannot currently consume an uploaded capture.
+The current sequence diagram, REST schemas and error handling are maintained
+in the [WIT-43 API contracts](api/README.md). The WIT-14 observations route
+prepares verified capture flows for the existing classification endpoint;
+the worker waits until the engine and PostgreSQL select the same approved model.
 
 ---
 

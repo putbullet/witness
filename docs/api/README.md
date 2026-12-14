@@ -5,8 +5,8 @@ documents are the source of truth for implemented endpoints. The
 [browser–backend snapshot](frontend-backend.openapi.yaml) and
 [backend–engine snapshot](backend-engine.openapi.yaml) preserve the focused
 WIT-43 detection contracts; they are historical references, not a second
-maintained list of every route. The [proposed preparation contract](proposed.md)
-is separate and is absent from generated specifications.
+maintained list of every route. The [original preparation proposal](proposed.md)
+is retained for history; the generated FastAPI specification includes the route.
 The existing [backend authentication guide](../../backend/README.md)
 and [AI architecture notes](../ai-architecture.md) cover adjacent workflows.
 Examples in the engine specification assume a model manifest with the two
@@ -19,9 +19,10 @@ the loaded manifest, with finite numbers.
 | --- | --- | --- | --- |
 | React → Spring Boot | `POST /api/analyses` | Implemented (WIT-10) | Admit an owned `AVAILABLE` capture, select the active evaluated model, persist `PENDING`, return `202`. |
 | Spring Boot → FastAPI | `POST /internal/predictions/classify` | Implemented (WIT-11) | Classify already prepared observations using the loaded manifest. |
-| Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | **Proposed only** (WIT-14; [details](proposed.md)) | Verify stored capture, extract and prepare version-compatible flows. Route and error mapping are not implemented. |
+| Spring Boot → FastAPI | `GET /internal/analysis-readiness` | Implemented (WIT-14) | Authenticate the worker and confirm the loaded pipeline matches the active evaluated model. |
+| Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | Implemented (WIT-14) | Verify stored capture size and SHA-256, extract flows and prepare version-compatible features. |
 | React → Spring Boot | `GET /api/analyses/{analysisId}/results`, `GET /api/analyses/captures/{captureId}/latest-results` | Implemented (WIT-12) | Return a page of completed predictions to the owner. |
-| React → Spring Boot | Analysis status and personal history | Planned (WIT-14, WIT-20) | Report lifecycle progress and list a user's analyses. |
+| React → Spring Boot | Personal analysis history | Planned (WIT-20) | List a user's analyses; WIT-14 covers durable results for an identified analysis. |
 
 Capture import, validation, preview and authentication already have separate
 contracts in [backend/README.md](../../backend/README.md). React currently uses
@@ -50,11 +51,10 @@ WIT-12 results routes check ownership and return only completed predictions.
 See the [results example and persistence notes](../analysis-api.md#reading-completed-predictions-wit-12).
 
 The persistence component commits predictions in the same transaction as
-`COMPLETED` and its event. It deliberately reports the worker as not ready
-until an `AnalysisObservationPreparer` provides trusted observations from the
-capture. The proposed engine capture-to-observations route and model setup
-remain outside this slice; no synthetic or missing features are sent to the
-classifier in production.
+`COMPLETED` and its event. The worker checks authenticated engine readiness
+and the active evaluated PostgreSQL model version before claiming a job.
+Capture preparation verifies the stored file and applies the loaded model's
+feature contract. Without an approved model, the worker leaves jobs pending.
 
 WIT-14 extends those pages with capture and model identifiers, version, committed
 counts, observation IDs, malicious probability, and optional network metadata.
@@ -131,7 +131,8 @@ sequenceDiagram
     DB-->>L: Commit AnalysisClaim(id, modelVersionId, statusVersion, deadlineAt)
     W->>X: Process committed claim
     X->>R: prepare(claim) -> PreparedBatch
-    Note over R,E: Proposed capture-to-observations bridge; not implemented
+    R->>E: POST /internal/captures/{storageKey}/observations (Bearer, size, SHA-256, version)
+    E-->>R: Verified, prepared observations or error
     X->>C: classify(batch)
     C->>E: POST /internal/predictions/classify (Bearer, expectedModelVersion)
     E-->>C: Complete predictions or error
@@ -164,12 +165,6 @@ serializes records to camelCase JSON and deserializes the engine's response.
 
 ## Remaining integration work
 
-* **Capture preparation after WIT-14:** `DatabaseAnalysisResultService` persists
-  validated results, but no `AnalysisObservationPreparer` bean exists, so the
-  worker deliberately does not claim new work. `prepare_capture_flows` exists
-  in the engine (WIT-9), but no authenticated HTTP bridge prepares PCAP/PCAPNG
-  for classification. Implement the proposed contract or agree a similarly
-  small trusted bridge; result persistence is already implemented.
 * **WIT-46 approval:** Compose supports a read-only `/models` mount, but no
   production model is supplied by this repository. Until an evaluated model
   and deployment approval values are provided, the engine reports
