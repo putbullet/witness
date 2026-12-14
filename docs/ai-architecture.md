@@ -88,7 +88,8 @@ Implemented as a guarded scaffold under `engine/training/` (`train.py`, `evaluat
 
 ## 7. Inference, Classification Outputs & SHAP Explainability (`WIT-11` / `US12`)
 
-- **Model loading (`predictor.py`):** `CatBoostPredictor` loads `.cbm` once at FastAPI startup when `WITNESS_MODEL_MANIFEST_PATH` is set, verifying artifact SHA-256 and `model.feature_names_ == manifest.feature_schema`. When unconfigured, `/health` reports `model_ready: false` and `/internal/predictions/classify` fails closed with HTTP `503 MODEL_NOT_READY`.
+- **Model loading (`predictor.py`):** `CatBoostPredictor` loads only an approved WIT-46 `.cbm` at FastAPI startup. Deployment supplies the expected model version and an independently reviewed SHA-256 of the exact `manifest.json` bytes. The loader restricts references to regular files inside `/models`, rejects symlinks and traversal, verifies model and preprocessing hashes, and checks CatBoost feature order, classes, labels, and extractor metadata. It loads a private copy of the verified CBM bytes. The joblib preprocessing artifact is verified but never deserialized by this prepared-observation endpoint.
+- **Readiness policy:** An intentionally unconfigured engine serves capture validation and preview; `/health` reports `model_ready: false` and classification returns `503 MODEL_NOT_READY`. A configured but invalid model aborts engine startup with a controlled error code. `analysis_pipeline_ready` remains false until the separate PCAP-to-observations integration is implemented.
 - **Dual-level classification output:**
   - `classification`: `"normal"` | `"suspicious"`
   - `displayLabel`: `"Normal"` | `"Suspicious"` (readable text without relying solely on color)
@@ -114,3 +115,4 @@ classification endpoint cannot currently consume an uploaded capture.
 - **Pinned runtime:** `engine/requirements.txt` and `engine/requirements-lock.txt` lock Python `3.12.16` dependencies (`catboost==1.2.10`, `shap==0.54.1`, `cicflowmeter==0.5.0`, `pandas==2.2.3`, `numpy==2.3.4`, `scikit-learn==1.9.1`, `scapy==2.6.1`).
 - **Dataset reproducibility:** `python scripts/setup_dataset.py` + `dataset/CIC-UNSW-NB15/manifests/raw-manifest.json` guarantee identical byte-for-byte inputs across all 4 developers.
 - **Model & experiment traceability:** `model_versions` stores `artifact_sha256`, `preprocessing_sha256`, `feature_schema`, `extractor_config`, and `training_dataset_version`; `model_evaluations` stores `protocol` (`JSONB`), `split_strategy`, raw confusion counts, `roc_auc`, and `pr_auc`.
+- **Approval boundary:** The engine's manifest digest approves the manifest and its referenced artifact hashes, but does not itself approve model quality. Review `evaluation_report.json`, dataset/extractor parity, and the PostgreSQL registry record separately before activating a version. The WIT-46 training scaffold remains blocked pending team and dataset approval; no production artifact is committed or automatically registered.

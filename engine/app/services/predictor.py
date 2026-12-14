@@ -11,7 +11,12 @@ from __future__ import annotations
 import hashlib
 import hmac
 import json
+import math
+import re
+import stat
+import tempfile
 from dataclasses import dataclass
+from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
@@ -50,39 +55,123 @@ class ModelManifest:
     benign_labels: tuple[str, ...] = ("BENIGN",)
     label_mapping: Mapping[str, str] = None  # type: ignore[assignment]
     decision_threshold: float = 0.5
+    target_mode: str | None = None
+    extractor_name: str | None = None
+    extractor_version: str | None = None
+    preprocessing_version: str | None = None
+    preprocessing_artifact_path: Path | None = None
+    preprocessing_sha256: str | None = None
 
     def __post_init__(self) -> None:
-        if not self.model_version:
+        if not isinstance(self.model_version, str) or not self.model_version.strip():
             raise ValueError("model_version must not be empty")
-        if not self.feature_schema:
+        if self.algorithm != "CATBOOST":
+            raise ValueError("unsupported algorithm")
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", self.artifact_sha256):
+            raise ValueError("invalid artifact SHA-256")
+        if not self.feature_schema or any(not isinstance(f, str) or not f.strip() for f in self.feature_schema):
             raise ValueError("feature_schema must not be empty")
-        if not 0.0 <= self.decision_threshold <= 1.0:
+        if len(set(self.feature_schema)) != len(self.feature_schema):
+            raise ValueError("duplicate feature names")
+        if not self.benign_labels or any(not isinstance(v, str) or not v.strip() for v in self.benign_labels):
+            raise ValueError("invalid benign labels")
+        if len(set(self.benign_labels)) != len(self.benign_labels):
+            raise ValueError("duplicate benign labels")
+        if not isinstance(self.decision_threshold, (int, float)) or isinstance(self.decision_threshold, bool) or not math.isfinite(self.decision_threshold) or not 0.0 <= self.decision_threshold <= 1.0:
             raise ValueError("decision_threshold must be in [0.0, 1.0]")
         if self.label_mapping is None:
             object.__setattr__(self, "label_mapping", {})
+        if any(not isinstance(k, str) or not k.strip() or not isinstance(v, str) or not v.strip() for k, v in self.label_mapping.items()):
+            raise ValueError("invalid label mapping")
+        if self.target_mode is not None and self.target_mode not in ("binary", "multiclass"):
+            raise ValueError("unsupported target mode")
+        if self.extractor_name is not None and self.extractor_name != "cicflowmeter":
+            raise ValueError("unsupported extractor")
+        if self.extractor_version is not None and self.extractor_version != "0.5.0":
+            raise ValueError("incompatible extractor version")
+        if self.preprocessing_version is not None and self.preprocessing_version != "median-imputer-v1":
+            raise ValueError("unsupported preprocessing version")
+        if (self.preprocessing_artifact_path is None) != (self.preprocessing_sha256 is None):
+            raise ValueError("incomplete preprocessing metadata")
+        if self.preprocessing_artifact_path is not None and self.preprocessing_version is None:
+            raise ValueError("preprocessing version missing")
+        if (self.extractor_name is None) != (self.extractor_version is None):
+            raise ValueError("incomplete extractor metadata")
+        if self.preprocessing_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", self.preprocessing_sha256):
+            raise ValueError("invalid preprocessing SHA-256")
 
     @classmethod
-    def from_file(cls, manifest_path: Path) -> "ModelManifest":
-        if not manifest_path.is_file() or manifest_path.is_symlink():
-            raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", "Model manifest file is unavailable.")
+    def from_file(cls, manifest_path: Path, *, trusted_dir: Path, expected_sha256: str) -> "ModelManifest":
+        if not re.fullmatch(r"[0-9a-fA-F]{64}", expected_sha256):
+            raise ClassificationError("MODEL_MANIFEST_UNTRUSTED", "Approved manifest SHA-256 is invalid.")
+        _checked_file(manifest_path, trusted_dir, "MODEL_MANIFEST_MISSING", "Model manifest")
         try:
-            raw = json.loads(manifest_path.read_text(encoding="utf-8"))
-        except Exception as exc:
-            raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", f"Invalid model manifest JSON: {exc}") from exc
+            payload = manifest_path.read_bytes()
+        except OSError as exc:
+            raise ClassificationError("MODEL_MANIFEST_MISSING", "Model manifest is unreadable.") from exc
+        if not hmac.compare_digest(hashlib.sha256(payload).hexdigest(), expected_sha256.lower()):
+            raise ClassificationError("MODEL_MANIFEST_UNTRUSTED", "Model manifest SHA-256 verification failed.")
+        try:
+            raw = json.loads(payload, parse_constant=_reject_json_constant)
+            if not isinstance(raw, dict):
+                raise ValueError("manifest must be an object")
+            required = ("model_version", "algorithm", "artifact_path", "artifact_sha256", "feature_schema", "benign_labels", "label_mapping", "decision_threshold")
+            if any(key not in raw for key in required):
+                raise ValueError("required field missing")
+            for key in ("model_version", "algorithm", "artifact_path", "artifact_sha256"):
+                if not isinstance(raw[key], str):
+                    raise ValueError("invalid string field")
+            if not isinstance(raw["feature_schema"], list) or not isinstance(raw["benign_labels"], list) or not isinstance(raw["label_mapping"], dict):
+                raise ValueError("invalid collection field")
+            for key in ("target_mode", "extractor_name", "extractor_version", "preprocessing_version", "preprocessing_artifact_path", "preprocessing_sha256"):
+                if key in raw and not isinstance(raw[key], str):
+                    raise ValueError("invalid optional field")
+            artifact = _sibling_path(manifest_path, raw["artifact_path"], ".cbm")
+            preprocessor = None
+            if "preprocessing_artifact_path" in raw:
+                preprocessor = _sibling_path(manifest_path, raw["preprocessing_artifact_path"], ".joblib")
+            return cls(
+                model_version=raw["model_version"], algorithm=raw["algorithm"],
+                artifact_path=artifact, artifact_sha256=raw["artifact_sha256"].lower(),
+                feature_schema=tuple(raw["feature_schema"]), benign_labels=tuple(raw["benign_labels"]),
+                label_mapping=raw["label_mapping"], decision_threshold=raw["decision_threshold"],
+                target_mode=raw.get("target_mode"), extractor_name=raw.get("extractor_name"),
+                extractor_version=raw.get("extractor_version"), preprocessing_version=raw.get("preprocessing_version"),
+                preprocessing_artifact_path=preprocessor, preprocessing_sha256=raw.get("preprocessing_sha256"),
+            )
+        except (UnicodeError, json.JSONDecodeError, ValueError, TypeError, KeyError, RecursionError) as exc:
+            raise ClassificationError("MODEL_MANIFEST_INVALID", "Model manifest is invalid or incompatible.") from exc
 
-        artifact_ref = Path(raw["artifact_path"])
-        artifact_path = artifact_ref if artifact_ref.is_absolute() else (manifest_path.parent / artifact_ref).resolve()
 
-        return cls(
-            model_version=str(raw["model_version"]),
-            algorithm=str(raw.get("algorithm", "CATBOOST")),
-            artifact_path=artifact_path,
-            artifact_sha256=str(raw["artifact_sha256"]).lower(),
-            feature_schema=tuple(str(col) for col in raw["feature_schema"]),
-            benign_labels=tuple(str(lbl) for lbl in raw.get("benign_labels", ["BENIGN"])),
-            label_mapping={str(k): str(v) for k, v in raw.get("label_mapping", {}).items()},
-            decision_threshold=float(raw.get("decision_threshold", 0.5)),
-        )
+def _reject_json_constant(value: str) -> None:
+    raise ValueError(f"Nonstandard JSON constant: {value}")
+
+
+def _sibling_path(manifest_path: Path, reference: str, suffix: str) -> Path:
+    ref = Path(reference)
+    if not reference or ref.is_absolute() or ref.name != reference or ref.suffix != suffix or reference in (".", ".."):
+        raise ValueError("unsafe artifact reference")
+    return manifest_path.parent / ref
+
+
+def _checked_file(path: Path, trusted_dir: Path, missing_code: str, label: str) -> None:
+    try:
+        root = trusted_dir.resolve(strict=True)
+        if not root.is_dir() or not path.is_absolute() or ".." in path.parts:
+            raise ValueError("unsafe location")
+        relative = path.relative_to(root)
+        current = root
+        for part in relative.parts:
+            current = current / part
+            if current.is_symlink():
+                raise ValueError("symbolic link")
+        mode = path.stat().st_mode
+        if not stat.S_ISREG(mode):
+            raise ValueError("not a regular file")
+    except FileNotFoundError as exc:
+        raise ClassificationError(missing_code, f"{label} file is unavailable.") from exc
+    except (OSError, ValueError) as exc:
+        raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", f"{label} location is unsafe or unreadable.") from exc
 
 
 @dataclass(frozen=True)
@@ -158,25 +247,51 @@ class CatBoostPredictor:
         self._manifest = None
         self._classes = []
 
-    def load_from_manifest(self, manifest_path: Path) -> ModelManifest:
-        """Verify artifact SHA-256 and feature schema, then load the CatBoost model."""
-        manifest = ModelManifest.from_file(manifest_path)
-        artifact = manifest.artifact_path
-        if not artifact.is_file() or artifact.is_symlink():
-            raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", "Model artifact file is unavailable.")
-
-        actual_sha256 = hashlib.sha256(artifact.read_bytes()).hexdigest()
-        if not hmac.compare_digest(actual_sha256, manifest.artifact_sha256):
-            raise ClassificationError(
-                "ARTIFACT_INTEGRITY_ERROR",
-                "Model artifact SHA-256 verification failed.",
-            )
+    def load_from_manifest(
+        self, manifest_path: Path, *, trusted_dir: Path,
+        expected_model_version: str, expected_manifest_sha256: str,
+    ) -> ModelManifest:
+        """Approve metadata, verify files, then load the exact verified CBM bytes."""
+        self.clear()
+        if not expected_model_version or not expected_model_version.strip():
+            raise ClassificationError("MODEL_VERSION_MISMATCH", "Approved model version is missing.")
+        manifest = ModelManifest.from_file(
+            manifest_path, trusted_dir=trusted_dir, expected_sha256=expected_manifest_sha256
+        )
+        if manifest.model_version != expected_model_version:
+            raise ClassificationError("MODEL_VERSION_MISMATCH", "Model version differs from the approved deployment version.")
+        _checked_file(manifest.artifact_path, trusted_dir, "MODEL_ARTIFACT_MISSING", "Model artifact")
+        try:
+            artifact_bytes = manifest.artifact_path.read_bytes()
+        except OSError as exc:
+            raise ClassificationError("MODEL_ARTIFACT_MISSING", "Model artifact is unreadable.") from exc
+        if not hmac.compare_digest(hashlib.sha256(artifact_bytes).hexdigest(), manifest.artifact_sha256):
+            raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", "Model artifact SHA-256 verification failed.")
+        if manifest.preprocessing_artifact_path is not None:
+            _checked_file(manifest.preprocessing_artifact_path, trusted_dir, "MODEL_ARTIFACT_MISSING", "Preprocessing artifact")
+            try:
+                preprocessor_bytes = manifest.preprocessing_artifact_path.read_bytes()
+            except OSError as exc:
+                raise ClassificationError("MODEL_ARTIFACT_MISSING", "Preprocessing artifact is unreadable.") from exc
+            assert manifest.preprocessing_sha256 is not None
+            if not hmac.compare_digest(hashlib.sha256(preprocessor_bytes).hexdigest(), manifest.preprocessing_sha256.lower()):
+                raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", "Preprocessing artifact SHA-256 verification failed.")
+        if manifest.extractor_name is not None:
+            try:
+                installed_extractor = version(manifest.extractor_name)
+            except PackageNotFoundError as exc:
+                raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Required extractor dependency is unavailable.") from exc
+            if installed_extractor != manifest.extractor_version:
+                raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Extractor dependency version is incompatible.")
 
         classifier = CatBoostClassifier()
         try:
-            classifier.load_model(str(artifact))
+            with tempfile.TemporaryDirectory(prefix="witness-model-") as directory:
+                verified_copy = Path(directory) / "verified.cbm"
+                verified_copy.write_bytes(artifact_bytes)
+                classifier.load_model(str(verified_copy), format="cbm")
         except Exception as exc:
-            raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", f"Unable to load CatBoost model: {exc}") from exc
+            raise ClassificationError("MODEL_LOAD_FAILED", "Verified CatBoost model could not be loaded.") from exc
 
         model_features = list(getattr(classifier, "feature_names_", []) or [])
         if model_features != list(manifest.feature_schema):
@@ -188,9 +303,20 @@ class CatBoostPredictor:
         classes = [str(c) for c in getattr(classifier, "classes_", [])]
         if len(classes) < 2:
             raise ClassificationError(
-                "ARTIFACT_INTEGRITY_ERROR",
+                "MODEL_COMPATIBILITY_ERROR",
                 "Loaded CatBoost model must define at least two output classes.",
             )
+        if len(set(classes)) != len(classes) or not all(c.strip() for c in classes):
+            raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Loaded model has invalid output classes.")
+        if manifest.target_mode == "binary" and set(classes) != {"BENIGN", "ATTACK"}:
+            raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Binary model output classes are incompatible.")
+        if manifest.target_mode == "multiclass" and len(classes) < 2:
+            raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Multiclass model output classes are incompatible.")
+        if any(c in manifest.benign_labels and manifest.label_mapping.get(c, c) not in manifest.benign_labels for c in classes):
+            raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Benign output class mapping is inconsistent.")
+        benign = [c for c in classes if c in manifest.benign_labels or manifest.label_mapping.get(c, c) in manifest.benign_labels]
+        if not benign or len(benign) == len(classes):
+            raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Model must have benign and malicious output classes.")
 
         self._model = classifier
         self._manifest = manifest
@@ -275,7 +401,7 @@ class CatBoostPredictor:
         try:
             probabilities = np.asarray(self._model.predict_proba(feature_df), dtype=np.float64)
         except Exception as exc:
-            raise ClassificationError("INFERENCE_FAILED", f"Model inference failed: {exc}") from exc
+            raise ClassificationError("INFERENCE_FAILED", "Model inference failed.") from exc
 
         if probabilities.shape != (len(observations), len(self._classes)):
             raise ClassificationError(

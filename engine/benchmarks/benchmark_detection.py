@@ -84,6 +84,7 @@ def create_synthetic_model(directory: Path) -> Path:
                 "artifact_sha256": _sha256_file(artifact),
                 "feature_schema": list(SYNTHETIC_FEATURES),
                 "benign_labels": ["BENIGN"],
+                "label_mapping": {},
                 "decision_threshold": 0.5,
             }
         ),
@@ -142,6 +143,8 @@ def run_benchmark(
     manifest_path: Path,
     *,
     model_kind: str,
+    expected_manifest_sha256: str,
+    expected_model_version: str,
     warmups: int = 3,
     runs: int = 30,
 ) -> dict[str, object]:
@@ -150,7 +153,11 @@ def run_benchmark(
         raise ValueError("warmups must be non-negative and runs must be positive")
 
     predictor = CatBoostPredictor()
-    manifest = predictor.load_from_manifest(manifest_path)
+    manifest = predictor.load_from_manifest(
+        manifest_path, trusted_dir=manifest_path.parent.resolve(),
+        expected_model_version=expected_model_version,
+        expected_manifest_sha256=expected_manifest_sha256,
+    )
     preprocessor = _preprocessor_from_manifest(manifest_path, manifest.feature_schema)
     csv_bytes = csv_path.stat().st_size
     csv_sha256 = _sha256_file(csv_path)
@@ -231,6 +238,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     )
     parser.add_argument("--warmups", type=int, default=3)
     parser.add_argument("--runs", type=int, default=30)
+    parser.add_argument("--expected-manifest-sha256", help="Independently approved manifest digest")
+    parser.add_argument("--expected-model-version", help="Independently approved model version")
     args = parser.parse_args(argv)
 
     if args.synthetic_model:
@@ -238,11 +247,17 @@ def main(argv: Sequence[str] | None = None) -> int:
             manifest_path = create_synthetic_model(Path(directory))
             report = run_benchmark(
                 args.csv, manifest_path, model_kind="synthetic_test_only",
+                expected_manifest_sha256=_sha256_file(manifest_path),
+                expected_model_version="synthetic-benchmark-only",
                 warmups=args.warmups, runs=args.runs,
             )
     else:
+        if not args.expected_manifest_sha256 or not args.expected_model_version:
+            parser.error("--manifest requires --expected-manifest-sha256 and --expected-model-version")
         report = run_benchmark(
             args.csv, args.manifest, model_kind="provided_manifest",
+            expected_manifest_sha256=args.expected_manifest_sha256,
+            expected_model_version=args.expected_model_version,
             warmups=args.warmups, runs=args.runs,
         )
     print(json.dumps(report, indent=2))

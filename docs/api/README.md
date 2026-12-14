@@ -90,9 +90,10 @@ PostgreSQL modelVersionId. Spring now sends it on classification; FastAPI
 compares it to the loaded manifest **before** inference and returns
 `MODEL_VERSION_MISMATCH` (`422`) if different. Spring also checks the returned
 `modelVersion`. Neither side fixes a particular version or algorithm in the
-wire contract. The engine's manifest verifies artifact SHA-256 and feature
-names at load time. Model selection in PostgreSQL and engine artifact loading
-remain separate operational concerns (WIT-55).
+wire contract. At startup the engine requires a deployment-approved manifest
+SHA-256 and model version, then verifies artifact hashes, feature order and
+output labels before reporting `model_ready: true`. Model selection in
+PostgreSQL remains a separate approval step (WIT-55).
 
 Each `observationId` and nonnegative `flowIndex` must be unique. Predictions
 must be in request order with the same identities. `totalObservations` must
@@ -169,11 +170,10 @@ serializes records to camelCase JSON and deserializes the engine's response.
   in the engine (WIT-9), but no authenticated HTTP bridge prepares PCAP/PCAPNG
   for classification. Implement the proposed contract or agree a similarly
   small trusted bridge; result persistence is already implemented.
-* **WIT-55 / WIT-46:** Compose does not set `WITNESS_MODEL_MANIFEST_PATH` or
-  provide an approved model artifact. The engine reports `model_ready: false`
-  and classification returns `503 MODEL_NOT_READY`. A registry evaluation
-  alone is insufficient for execution. Training and artifact readiness must
-  be verified in the deployment used by the team.
+* **WIT-46 approval:** Compose supports a read-only `/models` mount, but no
+  production model is supplied by this repository. Until an evaluated model
+  and deployment approval values are provided, the engine reports
+  `model_ready: false` and classification returns `503 MODEL_NOT_READY`.
 * **WIT-20:** Personal analysis history is planned. The WIT-12 results page
   can be linked using the analysis ID once history is available.
 

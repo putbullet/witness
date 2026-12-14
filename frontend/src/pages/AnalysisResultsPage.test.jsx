@@ -27,6 +27,7 @@ const show = (path = `/espace/analyses/${analysisId}/results`) => render(
 beforeEach(() => { getAnalysisResults.mockReset(); });
 
 it('keeps each model class and its score on the matching observation row', async () => {
+  // A score of zero is a real score; a missing score is shown as unavailable.
   getAnalysisResults.mockResolvedValue(result());
   show();
 
@@ -37,6 +38,14 @@ it('keeps each model class and its score on the matching observation row', async
   expect(within(second).getByRole('cell', { name: 'DoS' })).toBeInTheDocument();
   expect(within(second).getByRole('cell', { name: 'Unavailable' })).toBeInTheDocument();
   expect(table).toHaveAccessibleDescription(/scale from 0 to 1/i);
+});
+
+it('shows normal and suspicious percentages from the completed summary', async () => {
+  // The visible counters must agree with the returned observation totals.
+  getAnalysisResults.mockResolvedValue(result());
+  show();
+
+  await screen.findByText('Total observations');
   expect(screen.getByText('Total observations').nextElementSibling).toHaveTextContent('2');
   expect(screen.getByText('Normal observations').nextElementSibling).toHaveTextContent('1');
   expect(screen.getByText('Suspicious observations').nextElementSibling).toHaveTextContent('1');
@@ -44,6 +53,7 @@ it('keeps each model class and its score on the matching observation row', async
 });
 
 it('shows zero counts and an explicit empty state', async () => {
+  // Empty results still show zero counters instead of hiding the summary.
   getAnalysisResults.mockResolvedValue(result({ totalFlows: 0, benignFlows: 0,
     maliciousFlows: 0, totalElements: 0, totalPages: 0, predictions: [] }));
   show();
@@ -53,17 +63,25 @@ it('shows zero counts and an explicit empty state', async () => {
   expect(screen.getAllByText('0% of total')).toHaveLength(2);
 });
 
-it('keeps global counts across pages and names the completed analysis returned for a capture', async () => {
+it('names the completed analysis returned for a capture', async () => {
+  // The capture route must identify which completed analysis produced the results.
+  getAnalysisResults.mockResolvedValue(result());
+  show(`/espace/captures/${captureId}/latest-results`);
+
+  expect(await screen.findByText(analysisId)).toBeInTheDocument();
+});
+
+it('keeps global counts while moving between result pages', async () => {
+  // Pagination changes rows, while the summary remains for the whole analysis.
   const pageOne = result({ page: 1, totalPages: 2, totalFlows: 51,
     benignFlows: 50, maliciousFlows: 1, totalElements: 51,
     predictions: [{ flowIndex: 50, canonicalLabel: 'MALICIOUS' }] });
   getAnalysisResults.mockResolvedValueOnce(result({ totalPages: 2, totalFlows: 51, benignFlows: 50,
     maliciousFlows: 1, totalElements: 51 }));
   getAnalysisResults.mockResolvedValueOnce(pageOne);
-  show(`/espace/captures/${captureId}/latest-results`);
+  show();
   expect(await screen.findByText('Total observations')).toBeInTheDocument();
   expect(screen.getByText('Total observations').nextElementSibling).toHaveTextContent('51');
-  expect(screen.getByText(analysisId)).toBeInTheDocument();
   fireEvent.click(screen.getByRole('link', { name: 'Next' }));
   expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
   expect(screen.getByText('Total observations').nextElementSibling).toHaveTextContent('51');
@@ -71,6 +89,7 @@ it('keeps global counts across pages and names the completed analysis returned f
 });
 
 it('shows loading without a final summary', () => {
+  // In-progress data must not be presented as a completed summary.
   getAnalysisResults.mockImplementation(() => new Promise(() => {}));
   show();
   expect(screen.getByRole('status')).toHaveTextContent('Loading results');
@@ -78,6 +97,7 @@ it('shows loading without a final summary', () => {
 });
 
 it('shows unavailable state without a final summary', async () => {
+  // An unavailable result must remain an error state, without final counters.
   getAnalysisResults.mockImplementation(() => Promise.reject(Object.assign(
     new Error('Results are unavailable for this analysis.'), { status: 409 })));
   show();

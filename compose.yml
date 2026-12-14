@@ -51,9 +51,14 @@ services:
       dockerfile: Dockerfile
     environment:
       WITNESS_ENGINE_INTERNAL_TOKEN: "${WITNESS_ENGINE_INTERNAL_TOKEN:?Set WITNESS_ENGINE_INTERNAL_TOKEN in .env}"
+      WITNESS_MODEL_MANIFEST_PATH: "${WITNESS_MODEL_MANIFEST_PATH:-}"
+      WITNESS_EXPECTED_MODEL_VERSION: "${WITNESS_EXPECTED_MODEL_VERSION:-}"
+      WITNESS_EXPECTED_MANIFEST_SHA256: "${WITNESS_EXPECTED_MANIFEST_SHA256:-}"
+      WITNESS_TRUSTED_MODEL_DIR: /models
     volumes:
       - witness-captures:/data/captures:ro
       - witness-results:/data/results:rw
+      - ${WITNESS_MODEL_HOST_DIR:-./engine/training/artifacts}:/models:ro,z
     healthcheck:
       test:
         - CMD
