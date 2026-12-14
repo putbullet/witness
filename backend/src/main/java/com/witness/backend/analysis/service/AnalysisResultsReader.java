@@ -64,6 +64,10 @@ public class AnalysisResultsReader {
                 analysis.getId(), PageRequest.of(page, PAGE_SIZE));
         if (analysis.getTotalFlows() == null || analysis.getBenignFlows() == null
                 || analysis.getMaliciousFlows() == null
+                || analysis.getTotalFlows() < 0 || analysis.getBenignFlows() < 0
+                || analysis.getMaliciousFlows() < 0
+                || analysis.getBenignFlows() > analysis.getTotalFlows()
+                || analysis.getTotalFlows() - analysis.getBenignFlows() != analysis.getMaliciousFlows()
                 || results.getTotalElements() != analysis.getTotalFlows()
                 || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.BENIGN)
                     != analysis.getBenignFlows()

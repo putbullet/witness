@@ -3,6 +3,45 @@ import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
 import { getAnalysisResults } from '../services/analysisResultsService.js';
 import './AnalysisResultsPage.css';
 
+function AnalysisSummary({ results, resultPath }) {
+  const { totalFlows, benignFlows, maliciousFlows } = results;
+  const normalPercent = totalFlows === 0 ? 0 : (benignFlows / totalFlows) * 100;
+  const suspiciousPercent = totalFlows === 0 ? 0 : (maliciousFlows / totalFlows) * 100;
+  const percent = (value) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value)}%`;
+
+  return (
+    <section className="analysis-results__summary" aria-labelledby="analysis-summary-title">
+      <h2 id="analysis-summary-title">Analysis summary</h2>
+      <p>Completed analysis <code>{results.analysisId}</code></p>
+      <div className="analysis-results__cards">
+        <div className="analysis-results__card">
+          <span>Total observations</span>
+          <strong>{totalFlows.toLocaleString('en-US')}</strong>
+        </div>
+        <div className="analysis-results__card">
+          <span>Normal observations</span>
+          <strong>{benignFlows.toLocaleString('en-US')}</strong>
+          <span>{percent(normalPercent)} of total</span>
+        </div>
+        <div className="analysis-results__card">
+          <span>Suspicious observations</span>
+          <strong>{maliciousFlows.toLocaleString('en-US')}</strong>
+          <span>{percent(suspiciousPercent)} of total</span>
+        </div>
+      </div>
+      {totalFlows > 0 && (
+        <div className="analysis-results__distribution" role="img"
+          aria-label={`${percent(normalPercent)} normal and ${percent(suspiciousPercent)} suspicious observations`}>
+          <span style={{ width: `${normalPercent}%` }} />
+        </div>
+      )}
+      <p>Suspicious observations are model predictions, not confirmed attacks.</p>
+      <a href="#analysis-details">View detailed results</a>
+      {results.page > 0 && <p><Link to={resultPath}>Go to the first page</Link></p>}
+    </section>
+  );
+}
+
 function Results({ analysisId, captureId, page }) {
   const navigate = useNavigate();
   const [results, setResults] = useState(null);
@@ -34,48 +73,52 @@ function Results({ analysisId, captureId, page }) {
   if (!results) return <p role="status">Loading results…</p>;
 
   const resultPath = `/espace/analyses/${encodeURIComponent(results.analysisId)}/results`;
-  if (results.predictions.length === 0) {
-    return page === 0 ? <p>No observations were recorded.</p> : (
-      <p>This page has no observations. <Link to={resultPath}>Go to the first page</Link></p>
-    );
-  }
-
   return (
     <>
-      <p id="score-description">The model assigns the displayed class a score on a scale from 0 to 1. Treat it as an uncalibrated model output.</p>
-      <div className="analysis-results__table" role="region" aria-label="Prediction rows" tabIndex={0}>
-        <table aria-describedby="score-description">
-          <thead>
-            <tr>
-              <th scope="col">Observation</th>
-              <th scope="col">Classification</th>
-              <th scope="col">Predicted class</th>
-              <th scope="col">Model score</th>
-            </tr>
-          </thead>
-          <tbody>
-            {results.predictions.map(({ flowIndex, canonicalLabel, predictedClass, confidence }) => {
-              const label = typeof predictedClass === 'string' ? predictedClass.trim() : '';
-              const hasScore = label && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1;
-              return (
-                <tr key={flowIndex}>
-                  <th scope="row">{flowIndex + 1}</th>
-                  <td>{canonicalLabel === 'BENIGN' ? 'Normal' : 'Suspicious'}</td>
-                  <td>{label || 'Unavailable'}</td>
-                  <td>{hasScore ? confidence.toString() : 'Unavailable'}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
-      </div>
-      {results.totalPages > 1 && (
-        <nav className="analysis-results__pagination" aria-label="Result pages">
-          {page > 0 && <Link to={`${resultPath}?page=${page - 1}`}>Previous</Link>}
-          <span>Page {page + 1} of {results.totalPages}</span>
-          {page + 1 < results.totalPages && <Link to={`${resultPath}?page=${page + 1}`}>Next</Link>}
-        </nav>
-      )}
+      <AnalysisSummary results={results} resultPath={resultPath} />
+      <section id="analysis-details" aria-labelledby="analysis-details-title">
+        <h2 id="analysis-details-title">Detailed results</h2>
+        {results.predictions.length === 0 ? (
+          <p>{page === 0 ? 'No observations were recorded.' : 'This page has no observations.'}</p>
+        ) : (
+          <>
+            <p id="score-description">The model assigns the displayed class a score on a scale from 0 to 1. Treat it as an uncalibrated model output.</p>
+            <div className="analysis-results__table" role="region" aria-label="Prediction rows" tabIndex={0}>
+              <table aria-describedby="score-description">
+                <thead>
+                  <tr>
+                    <th scope="col">Observation</th>
+                    <th scope="col">Classification</th>
+                    <th scope="col">Predicted class</th>
+                    <th scope="col">Model score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {results.predictions.map(({ flowIndex, canonicalLabel, predictedClass, confidence }) => {
+                    const label = typeof predictedClass === 'string' ? predictedClass.trim() : '';
+                    const hasScore = label && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1;
+                    return (
+                      <tr key={flowIndex}>
+                        <th scope="row">{flowIndex + 1}</th>
+                        <td>{canonicalLabel === 'BENIGN' ? 'Normal' : 'Suspicious'}</td>
+                        <td>{label || 'Unavailable'}</td>
+                        <td>{hasScore ? confidence.toString() : 'Unavailable'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+        {results.totalPages > 1 && (
+          <nav className="analysis-results__pagination" aria-label="Result pages">
+            {page > 0 && <Link to={`${resultPath}?page=${page - 1}`}>Previous</Link>}
+            <span>Page {page + 1} of {results.totalPages}</span>
+            {page + 1 < results.totalPages && <Link to={`${resultPath}?page=${page + 1}`}>Next</Link>}
+          </nav>
+        )}
+      </section>
     </>
   );
 }

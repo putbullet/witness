@@ -61,6 +61,17 @@ counts, observation IDs, malicious probability, and optional network metadata.
 Each page contains at most 50 predictions. Missing and foreign analyses share
 `404`; non-completed or incomplete results return `409`.
 
+For WIT-13, `totalFlows`, `benignFlows` and `maliciousFlows` come from the
+completed analysis record and cover every page. The results reader checks them
+against all persisted prediction rows: counts must be nonnegative,
+`totalFlows = benignFlows + maliciousFlows = totalElements`, and the per-label
+counts must match persisted `BENIGN` and `MALICIOUS` rows. The UI shows
+`BENIGN` as Normal and `MALICIOUS` as Suspicious. It renders a final summary
+only for a coherent completed response; `409` leaves it unavailable. The
+capture route identifies the selected completed analysis with `analysisId`,
+which anchors later pages. Suspicious is a model prediction, not a confirmed
+attack; model scores are uncalibrated and errors remain possible.
+
 ### Internal conventions
 
 Spring Boot alone sends `Authorization: Bearer <internal token>` and JSON to
