@@ -98,8 +98,17 @@ class ApiDocumentationIntegrationTests {
                 .path("required").toString().contains("createdAt"));
         assertTrue(spec.path("components").path("schemas").path("AnalysisResultsResponse")
                 .path("required").toString().contains("predictions"));
-        assertTrue(spec.path("paths").path("/api/analyses/{analysisId}/results")
-                .path("get").path("responses").has("409"));
+        for (String field : new String[] {"totalFlows", "benignFlows", "maliciousFlows", "totalElements"}) {
+            assertTrue(spec.path("components").path("schemas").path("AnalysisResultsResponse")
+                    .path("properties").has(field), field);
+        }
+        for (String path : new String[] {"/api/analyses/{analysisId}/results",
+                "/api/analyses/captures/{captureId}/latest-results"}) {
+            for (String code : new String[] {"200", "400", "401", "403", "404", "409"}) {
+                assertTrue(spec.path("paths").path(path).path("get").path("responses").has(code),
+                        path + " " + code);
+            }
+        }
         assertEquals("#/components/schemas/AnalysisErrorResponse",
                 spec.path("paths").path("/api/analyses").path("post").path("responses")
                         .path("409").path("content").path("application/json")

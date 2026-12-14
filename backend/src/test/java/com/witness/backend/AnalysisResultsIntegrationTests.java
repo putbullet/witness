@@ -34,6 +34,7 @@ import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -132,7 +133,8 @@ class AnalysisResultsIntegrationTests {
         mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId())
                         .session(login(other)))
                 .andExpect(status().isNotFound())
-                .andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"));
+                .andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"))
+                .andExpect(jsonPath("$.predictions").doesNotExist());
         mvc.perform(get("/api/analyses/{id}/results", UUID.randomUUID())
                         .session(login(other)))
                 .andExpect(status().isNotFound())
@@ -187,6 +189,112 @@ class AnalysisResultsIntegrationTests {
                         .session(login(fixture.owner())))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.code").value("RESULTS_NOT_READY"));
+    }
+
+    @Test
+    void singleLabelSummariesAllowZeroInEitherCategory() throws Exception {
+        for (PredictionLabel label : List.of(PredictionLabel.BENIGN, PredictionLabel.MALICIOUS)) {
+            Fixture fixture = fixture();
+            int benign = label == PredictionLabel.BENIGN ? 2 : 0;
+            int malicious = 2 - benign;
+            lifecycle.complete(fixture.claim(), benign, malicious, results,
+                    response(fixture.version(), benign, malicious));
+            mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId())
+                            .session(login(fixture.owner())))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalFlows").value(2))
+                    .andExpect(jsonPath("$.benignFlows").value(benign))
+                    .andExpect(jsonPath("$.maliciousFlows").value(malicious))
+                    .andExpect(jsonPath("$.totalElements").value(2))
+                    .andExpect(jsonPath("$.predictions[0].canonicalLabel").value(label.name()));
+            assertEquals(benign, predictions.countByAnalysisIdAndPredictedLabel(
+                    fixture.analysis().getId(), PredictionLabel.BENIGN));
+            assertEquals(malicious, predictions.countByAnalysisIdAndPredictedLabel(
+                    fixture.analysis().getId(), PredictionLabel.MALICIOUS));
+        }
+    }
+
+    @Test
+    void globalSummaryIsStableAcrossPagesAndRejectsWrongPersistedLabels() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 50, 1, results, response(fixture.version(), 50, 1));
+        MockHttpSession session = login(fixture.owner());
+        for (int page : List.of(0, 1)) {
+            mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId())
+                            .session(session).param("page", Integer.toString(page)))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.totalFlows").value(51))
+                    .andExpect(jsonPath("$.benignFlows").value(50))
+                    .andExpect(jsonPath("$.maliciousFlows").value(1))
+                    .andExpect(jsonPath("$.totalElements").value(51))
+                    .andExpect(jsonPath("$.predictions.length()").value(page == 0 ? 50 : 1));
+        }
+        jdbc.update("UPDATE flow_predictions SET predicted_label = 'BENIGN' WHERE analysis_id = ? AND flow_index = 50",
+                fixture.analysis().getId());
+        mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId()).session(session))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESULTS_NOT_READY"));
+    }
+
+    @Test
+    void pendingRunningAndFailedAnalysesHaveNoFinalSummary() throws Exception {
+        Fixture fixture = fixture();
+        Capture pendingCapture = captures.saveAndFlush(new Capture(fixture.owner().getId(), "pending.pcap",
+                CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
+        jdbc.update("UPDATE captures SET status = 'AVAILABLE' WHERE id = ?", pendingCapture.getId());
+        Analysis pending = analyses.saveAndFlush(new Analysis(pendingCapture.getId(),
+                fixture.owner().getId(), fixture.model().getId(), null));
+        MockHttpSession session = login(fixture.owner());
+        for (Analysis analysis : List.of(pending, fixture.analysis())) {
+            mvc.perform(get("/api/analyses/{id}/results", analysis.getId()).session(session))
+                    .andExpect(status().isConflict())
+                    .andExpect(jsonPath("$.code").value("RESULTS_NOT_READY"));
+        }
+        lifecycle.fail(fixture.claim(), "EXECUTION_FAILED");
+        mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId()).session(session))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESULTS_NOT_READY"));
+    }
+
+    @Test
+    void inactiveOwnerCannotReadResultsFromExistingSession() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 1, 1, results, response(fixture.version()));
+        MockHttpSession session = login(fixture.owner());
+        User owner = users.findById(fixture.owner().getId()).orElseThrow();
+        owner.deactivate();
+        users.saveAndFlush(owner);
+        mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId()).session(session))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/analyses/captures/{id}/latest-results", fixture.capture().getId())
+                        .session(session))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void latestResultsIdentifyOlderCompletedAnalysisWhenNewRequestIsPending() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 1, 1, results, response(fixture.version()));
+        Analysis newer = analyses.saveAndFlush(new Analysis(fixture.capture().getId(),
+                fixture.owner().getId(), fixture.model().getId(), null));
+        MockHttpSession session = login(fixture.owner());
+        mvc.perform(get("/api/analyses/{id}/results", newer.getId()).session(session))
+                .andExpect(status().isConflict());
+        mvc.perform(get("/api/analyses/captures/{id}/latest-results", fixture.capture().getId())
+                        .session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analysisId").value(fixture.analysis().getId().toString()))
+                .andExpect(jsonPath("$.totalFlows").value(2));
+    }
+
+    private static AnalysisEngineClient.ClassificationResponse response(String version, int benign, int malicious) {
+        var rows = IntStream.range(0, benign + malicious).mapToObj(index -> {
+            boolean normal = index < benign;
+            return prediction("obs-" + index, (long) index,
+                    normal ? "normal" : "suspicious", normal ? "BENIGN" : "MALICIOUS",
+                    normal ? 0.1 : 0.93);
+        }).toList();
+        return new AnalysisEngineClient.ClassificationResponse(version, rows.size(), benign, malicious, true, rows);
     }
 
     private Fixture fixture() {

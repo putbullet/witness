@@ -13,8 +13,11 @@ import java.util.UUID;
                 "benignFlows", "maliciousFlows", "totalElements"})
 public record AnalysisResultsResponse(UUID analysisId, int page, int totalPages,
         List<ObservationResult> predictions, UUID captureId, UUID modelVersionId,
-        String modelVersion, long totalFlows, long benignFlows, long maliciousFlows,
-        long totalElements) {
+        String modelVersion,
+        @Schema(description = "Total classified observations across all pages.") long totalFlows,
+        @Schema(description = "Persisted BENIGN predictions across all pages (Normal).") long benignFlows,
+        @Schema(description = "Persisted MALICIOUS predictions across all pages (Suspicious model predictions).") long maliciousFlows,
+        @Schema(description = "Total persisted prediction rows across all pages.") long totalElements) {
 
     @Schema(description = "Persisted flow result. Detailed class and confidence may be unavailable on legacy rows.",
             requiredProperties = {"flowIndex", "canonicalLabel", "predictedClass", "confidence",
