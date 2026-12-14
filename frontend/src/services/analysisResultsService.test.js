@@ -19,12 +19,14 @@ const respond = (body, status = 200) => apiRequest.mockResolvedValue({
 beforeEach(() => { apiRequest.mockReset(); });
 
 it('accepts consistent global counters and the requested analysis', async () => {
+  // A complete result with matching totals can be shown to the user.
   respond(valid());
   await expect(getAnalysisResults({ analysisId, page: 0 })).resolves.toEqual(valid());
   expect(apiRequest).toHaveBeenCalledWith(`/analyses/${analysisId}/results?page=0`,
     { signal: undefined });
 });
 
+// These small mutations check separate response fields without duplicating setup.
 it.each([
   ['missing counter', (value) => { delete value.benignFlows; }],
   ['negative count', (value) => { value.maliciousFlows = -1; }],
@@ -44,9 +46,14 @@ it.each([
 });
 
 it('identifies the completed analysis selected for a capture', async () => {
+  // A capture lookup must return the analysis identifier chosen by the server.
   respond(valid());
   await expect(getAnalysisResults({ captureId, page: 0 })).resolves.toHaveProperty(
     'analysisId', analysisId);
+});
+
+it('rejects results belonging to another capture', async () => {
+  // A mismatched capture ID must not be displayed as the requested capture's result.
   const wrong = valid();
   wrong.captureId = analysisId;
   respond(wrong);
@@ -54,9 +61,14 @@ it('identifies the completed analysis selected for a capture', async () => {
     'The server returned unexpected analysis results.');
 });
 
-it('preserves HTTP status for unavailable results and auth handling', async () => {
+it('preserves the unavailable-result status', async () => {
+  // The page needs the 409 status to show a result-specific error.
   respond({}, 409);
   await expect(getAnalysisResults({ analysisId, page: 0 })).rejects.toMatchObject({ status: 409 });
+});
+
+it('preserves the authentication-failure status', async () => {
+  // The caller needs the 401 status to trigger its session handling.
   respond({}, 401);
   await expect(getAnalysisResults({ analysisId, page: 0 })).rejects.toMatchObject({ status: 401 });
 });

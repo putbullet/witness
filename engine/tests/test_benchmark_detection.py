@@ -32,10 +32,17 @@ class DetectionBenchmarkTests(unittest.TestCase):
     def tearDown(self) -> None:
         self.temporary.cleanup()
 
+    def approval(self) -> dict[str, str]:
+        return {
+            "expected_manifest_sha256": hashlib.sha256(self.manifest.read_bytes()).hexdigest(),
+            "expected_model_version": "synthetic-benchmark-only",
+        }
+
     def test_reports_file_size_observation_count_and_real_timing_samples(self) -> None:
         csv_path = FIXTURES / "synthetic_flows_valid.csv"
         report = run_benchmark(
-            csv_path, self.manifest, model_kind="synthetic_test_only", warmups=1, runs=3
+            csv_path, self.manifest, model_kind="synthetic_test_only", warmups=1, runs=3,
+            **self.approval(),
         )
 
         self.assertEqual(report["input"]["bytes"], csv_path.stat().st_size)
@@ -52,6 +59,7 @@ class DetectionBenchmarkTests(unittest.TestCase):
                 FIXTURES / "synthetic_flows_incompatible_columns.csv",
                 self.manifest,
                 model_kind="synthetic_test_only",
+                **self.approval(),
                 warmups=0,
                 runs=1,
             )
@@ -67,6 +75,7 @@ class DetectionBenchmarkTests(unittest.TestCase):
             {
                 "preprocessing_artifact_path": artifact.name,
                 "preprocessing_sha256": hashlib.sha256(artifact.read_bytes()).hexdigest(),
+                "preprocessing_version": "median-imputer-v1",
             }
         )
         self.manifest.write_text(json.dumps(metadata), encoding="utf-8")
@@ -75,6 +84,7 @@ class DetectionBenchmarkTests(unittest.TestCase):
             FIXTURES / "synthetic_flows_missing_values.csv",
             self.manifest,
             model_kind="synthetic_test_only",
+            **self.approval(),
             warmups=0,
             runs=1,
         )

@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import hashlib
 from pathlib import Path
 import tempfile
 import unittest
@@ -11,6 +12,7 @@ import numpy as np
 import pandas as pd
 
 from training.sample import generate_deterministic_sample
+from app.services.predictor import CatBoostPredictor
 from training.train import (
     TrainingConfig,
     TrainingConfigurationError,
@@ -112,6 +114,15 @@ class TrainingScaffoldTests(unittest.TestCase):
             self.assertTrue((version_dir / "scaffold-test-v1-preprocessor.joblib").is_file())
             self.assertTrue((version_dir / "manifest.json").is_file())
             self.assertTrue((version_dir / "evaluation_report.json").is_file())
+            predictor = CatBoostPredictor()
+            loaded = predictor.load_from_manifest(
+                version_dir / "manifest.json",
+                trusted_dir=out_dir,
+                expected_model_version="scaffold-test-v1",
+                expected_manifest_sha256=hashlib.sha256((version_dir / "manifest.json").read_bytes()).hexdigest(),
+            )
+            self.assertTrue(predictor.is_ready)
+            self.assertEqual(loaded.feature_schema, config.feature_columns)
 
     def test_split_csv_alignment_feature_hash_groups_binary_mode_and_deterministic_sample(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:

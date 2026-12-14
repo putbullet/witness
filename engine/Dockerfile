@@ -13,9 +13,10 @@ COPY app/ ./app/
 
 RUN groupadd --gid 10001 witness \
     && useradd --uid 10001 --gid witness --create-home --home-dir /home/witness --shell /usr/sbin/nologin witness \
-    && mkdir -p /data/captures /data/results \
+    && mkdir -p /data/captures /data/results /models \
     && chown 10001:10001 /home/witness /data/captures /data/results \
-    && chmod 2770 /data/captures /data/results
+    && chmod 2770 /data/captures /data/results \
+    && chmod 755 /models
 
 USER 10001:10001
 EXPOSE 8000

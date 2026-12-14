@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import logging
 import math
 import os
 import re
@@ -73,6 +74,7 @@ EXPECTED_DEPENDENCIES = {
 }
 
 predictor = CatBoostPredictor()
+model_logger = logging.getLogger("uvicorn.error")
 internal_bearer = HTTPBearer(
     auto_error=False,
     scheme_name="InternalBearer",
@@ -84,9 +86,28 @@ internal_bearer = HTTPBearer(
 async def lifespan(_: FastAPI):
     manifest_env = os.environ.get("WITNESS_MODEL_MANIFEST_PATH", "").strip()
     if manifest_env:
-        predictor.load_from_manifest(Path(manifest_env))
+        model_logger.info("event=model_load_started")
+        try:
+            manifest = predictor.load_from_manifest(
+                Path(manifest_env),
+                trusted_dir=Path(os.environ.get("WITNESS_TRUSTED_MODEL_DIR", "/models")),
+                expected_model_version=os.environ.get("WITNESS_EXPECTED_MODEL_VERSION", ""),
+                expected_manifest_sha256=os.environ.get("WITNESS_EXPECTED_MANIFEST_SHA256", ""),
+            )
+        except ClassificationError as exc:
+            predictor.clear()
+            model_logger.error("event=model_load_failed code=%s", exc.code)
+            raise RuntimeError(f"Model startup validation failed: {exc.code}") from None
+        model_logger.info(
+            "event=model_load_success version=%s algorithm=%s integrity=verified compatibility=verified",
+            manifest.model_version, manifest.algorithm,
+        )
     else:
         predictor.clear()
+        if os.environ.get("WITNESS_EXPECTED_MODEL_VERSION", "").strip() or os.environ.get("WITNESS_EXPECTED_MANIFEST_SHA256", "").strip():
+            model_logger.error("event=model_load_failed code=MODEL_MANIFEST_MISSING")
+            raise RuntimeError("Model startup validation failed: MODEL_MANIFEST_MISSING")
+        model_logger.info("event=model_unconfigured readiness=false")
     yield
 
 
@@ -281,7 +302,7 @@ def health_check() -> JSONResponse:
         "service": "witness-engine",
         "model_ready": predictor.is_ready,
         "model_version": predictor.manifest.model_version if predictor.manifest else None,
-        "analysis_pipeline_ready": predictor.is_ready,
+        "analysis_pipeline_ready": False,
         "dependencies": dependencies,
         "storage": {
             "captures": {"path": str(CAPTURES_PATH), "readable": captures_readable},

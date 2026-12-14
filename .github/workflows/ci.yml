@@ -1,19 +1,24 @@
-
 name: CI
 
+# Run the same checks for main, proposed changes, and manual verification.
 on:
   push:
     branches:
       - main
-      - feature/WIT-36-ci-tests
   pull_request:
     branches:
       - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
 
 jobs:
+  # Check the browser app without starting backend services.
   frontend:
-    name: Frontend Tests and Build
+    name: Frontend lint, tests, and build
     runs-on: ubuntu-latest
+    timeout-minutes: 15
 
     defaults:
       run:
@@ -23,47 +28,51 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: frontend/package-lock.json
 
-      - name: Install dependencies
+      - name: Install locked dependencies
         run: npm ci
 
-      - name: Run tests
+      - name: Lint source and tests
+        run: npm run lint
+
+      - name: Run frontend tests
         run: npm test
 
       - name: Build frontend
         run: npm run build
 
-      - name: Run lint
-        run: npm run lint
-
+  # Run Spring tests, including PostgreSQL integration tests via Testcontainers.
   backend:
-    name: Backend Tests
+    name: Backend tests
     runs-on: ubuntu-latest
+    timeout-minutes: 30
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Java
+      - name: Set up Temurin Java 21
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
           cache: maven
 
-      - name: Run Maven tests
+      - name: Run Maven Wrapper tests
         working-directory: backend
-        run: chmod +x mvnw && ./mvnw -B test
+        run: ./mvnw -B test
 
+  # Run the engine's unittest suite with its pinned Python dependencies.
   engine:
-    name: Engine Tests
+    name: Engine tests
     runs-on: ubuntu-latest
+    timeout-minutes: 20
 
     defaults:
       run:
@@ -73,17 +82,15 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Python
+      - name: Set up Python 3.12
         uses: actions/setup-python@v5
         with:
           python-version: '3.12'
           cache: pip
           cache-dependency-path: engine/requirements-lock.txt
 
-      - name: Install dependencies
-        run: |
-          python -m pip install --upgrade pip
-          python -m pip install -r requirements-lock.txt
+      - name: Install pinned dependencies
+        run: python -m pip install -r requirements-lock.txt
 
-      - name: Run unit tests
+      - name: Run engine unit tests
         run: python -m unittest discover -s tests -v
