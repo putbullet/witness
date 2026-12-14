@@ -24,4 +24,12 @@ public class CaptureLookupService implements CaptureLookup {
                 capture.getId(), capture.getOwnerId(), capture.getStatus() == CaptureStatus.AVAILABLE,
                 capture.getDeletedAt() != null));
     }
+
+    @Override
+    public Optional<CaptureProcessingMetadata> findForProcessing(UUID captureId) {
+        return repository.findById(captureId).map(capture -> new CaptureProcessingMetadata(
+                capture.getId(), capture.getStatus() == CaptureStatus.AVAILABLE,
+                capture.getDeletedAt() != null, capture.getStorageKey(),
+                capture.getSizeBytes(), capture.getSha256()));
+    }
 }

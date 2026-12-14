@@ -1,7 +1,7 @@
 # Proposed WIT-14 observation preparation
 
-This is a design input, **not an implemented route**. The generated FastAPI
-OpenAPI document intentionally excludes it.
+This is the original design input. The route is now implemented by WIT-14;
+the generated FastAPI OpenAPI document is authoritative for its current contract.
 
 Proposed boundary: `POST /internal/captures/{storageKey}/observations`, called
 by Spring Boot with the existing internal Bearer token. `storageKey` is a
@@ -28,5 +28,6 @@ Example complete response for an illustrative two-feature manifest:
 {"modelVersion":"approved-model-v1","observations":[{"observationId":"flow-000000","flowIndex":0,"features":{"flow_duration":1.25,"tot_fwd_pkts":3}}]}
 ```
 
-WIT-14 must settle the route, error codes, empty-capture behavior, and
-metadata propagation before implementation.
+The implemented WIT-14 route adds `totalObservations` to the response, rejects
+empty flow batches, propagates optional network metadata, and returns safe
+structured error codes. See the generated FastAPI OpenAPI document for details.

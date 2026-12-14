@@ -2,6 +2,7 @@
 
 import hashlib
 import hmac
+import json
 import logging
 import math
 import os
@@ -31,6 +32,10 @@ from app.services.predictor import (
     ClassificationError,
     ModelNotReadyError,
     ObservationInput,
+)
+from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, _installed_extractor_version
+from app.services.preprocessing import (
+    FeatureSchemaContract, FlowPreprocessor, PreprocessingError, prepare_capture_flows,
 )
 
 APP_VERSION = "0.1.0"
@@ -74,6 +79,7 @@ EXPECTED_DEPENDENCIES = {
 }
 
 predictor = CatBoostPredictor()
+analysis_preprocessor: FlowPreprocessor | None = None
 model_logger = logging.getLogger("uvicorn.error")
 internal_bearer = HTTPBearer(
     auto_error=False,
@@ -84,6 +90,8 @@ internal_bearer = HTTPBearer(
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
+    global analysis_preprocessor
+    analysis_preprocessor = None
     manifest_env = os.environ.get("WITNESS_MODEL_MANIFEST_PATH", "").strip()
     if manifest_env:
         model_logger.info("event=model_load_started")
@@ -94,10 +102,26 @@ async def lifespan(_: FastAPI):
                 expected_model_version=os.environ.get("WITNESS_EXPECTED_MODEL_VERSION", ""),
                 expected_manifest_sha256=os.environ.get("WITNESS_EXPECTED_MANIFEST_SHA256", ""),
             )
-        except ClassificationError as exc:
+            if (manifest.extractor_name == EXTRACTOR_NAME
+                    and manifest.extractor_version == _installed_extractor_version()):
+                contract = FeatureSchemaContract(
+                    schema_version=manifest.model_version,
+                    feature_columns=manifest.feature_schema,
+                    non_finite_policy=("IMPUTE_WITH_ARTIFACT" if manifest.preprocessing_artifact_path else "REJECT"),
+                    preprocessing_version=manifest.preprocessing_version or "schema-contract-v1",
+                )
+                analysis_preprocessor = (
+                    FlowPreprocessor.from_artifact_file(
+                        contract, manifest.preprocessing_artifact_path,
+                        expected_sha256=manifest.preprocessing_sha256,
+                    ) if manifest.preprocessing_artifact_path else FlowPreprocessor(contract)
+                )
+        except (ClassificationError, PreprocessingError, ValueError) as exc:
             predictor.clear()
-            model_logger.error("event=model_load_failed code=%s", exc.code)
-            raise RuntimeError(f"Model startup validation failed: {exc.code}") from None
+            analysis_preprocessor = None
+            code = getattr(exc, "code", "MODEL_COMPATIBILITY_ERROR")
+            model_logger.error("event=model_load_failed code=%s", code)
+            raise RuntimeError(f"Model startup validation failed: {code}") from None
         model_logger.info(
             "event=model_load_success version=%s algorithm=%s integrity=verified compatibility=verified",
             manifest.model_version, manifest.algorithm,
@@ -109,6 +133,8 @@ async def lifespan(_: FastAPI):
             raise RuntimeError("Model startup validation failed: MODEL_MANIFEST_MISSING")
         model_logger.info("event=model_unconfigured readiness=false")
     yield
+    analysis_preprocessor = None
+    predictor.clear()
 
 
 app = FastAPI(
@@ -208,6 +234,23 @@ class ClassifyObservationsRequest(ApiModel):
     )
 
 
+class PrepareCaptureRequest(ApiModel):
+    expected_size_bytes: int = Field(gt=0)
+    expected_sha256: str = Field(pattern=r"^[0-9a-f]{64}$")
+    expected_model_version: str = Field(min_length=1)
+
+
+class PreparedObservationsResponse(ApiModel):
+    model_version: str
+    total_observations: int
+    observations: list[ObservationPayload]
+
+
+class AnalysisReadinessResponse(ApiModel):
+    analysis_pipeline_ready: bool
+    model_version: str | None
+
+
 class ObservationPredictionPayload(ApiModel):
     observation_id: str
     flow_index: int
@@ -302,7 +345,7 @@ def health_check() -> JSONResponse:
         "service": "witness-engine",
         "model_ready": predictor.is_ready,
         "model_version": predictor.manifest.model_version if predictor.manifest else None,
-        "analysis_pipeline_ready": False,
+        "analysis_pipeline_ready": healthy and predictor.is_ready and analysis_preprocessor is not None,
         "dependencies": dependencies,
         "storage": {
             "captures": {"path": str(CAPTURES_PATH), "readable": captures_readable},
@@ -530,6 +573,79 @@ def validate_capture(
         packet_count=packet_count,
         error_code=None,
         retryable=False,
+    )
+
+
+@app.get(
+    "/internal/analysis-readiness",
+    response_model=AnalysisReadinessResponse,
+    tags=["Health"],
+    summary="Authenticated readiness for the analysis worker",
+    dependencies=[Depends(internal_bearer)],
+)
+def analysis_readiness(
+    authorization: str | None = Header(default=None, include_in_schema=False),
+) -> AnalysisReadinessResponse:
+    _require_internal_access(authorization)
+    health = health_check()
+    payload = json.loads(health.body)
+    return AnalysisReadinessResponse(
+        analysis_pipeline_ready=health.status_code == 200 and payload["analysis_pipeline_ready"],
+        model_version=payload["model_version"],
+    )
+
+
+@app.post(
+    "/internal/captures/{storage_key}/observations",
+    response_model=PreparedObservationsResponse,
+    tags=["Captures"],
+    summary="Verify a stored capture and prepare model-compatible flow observations",
+    dependencies=[Depends(internal_bearer)],
+    responses={401: {"description": "Missing or invalid internal Bearer token."},
+               422: {"description": "Capture, feature schema or model version is invalid."},
+               503: {"description": "Model, extractor or capture storage is unavailable."}},
+)
+def prepare_capture_observations(
+    storage_key: str,
+    request: PrepareCaptureRequest,
+    authorization: str | None = Header(default=None, include_in_schema=False),
+) -> PreparedObservationsResponse:
+    _require_internal_access(authorization)
+    manifest = predictor.manifest
+    if not predictor.is_ready or manifest is None or analysis_preprocessor is None:
+        raise HTTPException(status_code=503, detail={"code": "MODEL_NOT_READY", "message": "Capture analysis is unavailable."})
+    if request.expected_model_version != manifest.model_version:
+        raise HTTPException(status_code=422, detail={"code": "MODEL_VERSION_MISMATCH", "message": "Selected model version differs from the loaded model."})
+    try:
+        prepared = prepare_capture_flows(
+            CAPTURES_PATH, storage_key, request.expected_size_bytes,
+            request.expected_sha256, analysis_preprocessor,
+        )
+    except FlowExtractionError as exc:
+        status = 503 if exc.code in {"CAPTURE_FILE_UNAVAILABLE", "FLOW_EXTRACTION_TIMEOUT", "FLOW_EXTRACTION_FAILED"} else 422
+        raise HTTPException(status_code=status, detail={"code": exc.code, "message": "Capture preparation failed."}) from exc
+    except PreprocessingError as exc:
+        raise HTTPException(status_code=422, detail={"code": exc.code, "message": "Capture features are incompatible with the model."}) from exc
+
+    if (prepared.input_observation_count != prepared.output_observation_count
+            or len(prepared.observations) != prepared.output_observation_count
+            or len(prepared.features) != prepared.output_observation_count
+            or prepared.output_observation_count == 0):
+        raise HTTPException(status_code=422, detail={"code": "COUNT_MISMATCH", "message": "Capture preparation produced incomplete observations."})
+    observations = [
+        ObservationPayload(
+            observation_id=meta.observation_id,
+            flow_index=meta.flow_index,
+            features={name: float(value) for name, value in row.items()},
+            source_ip=meta.source_ip, destination_ip=meta.destination_ip,
+            source_port=meta.source_port, destination_port=meta.destination_port,
+            protocol_number=meta.protocol_number, flow_started_at=meta.flow_started_at,
+        )
+        for meta, (_, row) in zip(prepared.observations, prepared.features.iterrows(), strict=True)
+    ]
+    return PreparedObservationsResponse(
+        model_version=manifest.model_version,
+        total_observations=len(observations), observations=observations,
     )
 
 

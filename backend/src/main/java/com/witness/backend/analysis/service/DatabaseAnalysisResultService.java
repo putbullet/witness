@@ -35,7 +35,8 @@ public class DatabaseAnalysisResultService implements AnalysisResultService {
 
     @Override
     public boolean isReady() {
-        return preparers.getIfAvailable() != null;
+        AnalysisObservationPreparer preparer = preparers.getIfAvailable();
+        return preparer != null && preparer.isReady();
     }
 
     @Override
