@@ -30,6 +30,7 @@ import com.witness.backend.identity.repository.UserRepository;
 import com.witness.backend.modelregistry.model.ModelVersion;
 import com.witness.backend.modelregistry.repository.ModelVersionRepository;
 import java.net.InetAddress;
+import java.sql.Timestamp;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
@@ -285,6 +286,106 @@ class AnalysisResultsIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.analysisId").value(fixture.analysis().getId().toString()))
                 .andExpect(jsonPath("$.totalFlows").value(2));
+    }
+
+    @Test
+    void historyListsOnlyOwnedAnalysesWithCaptureNamesAndStatusesInRequestOrder() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 1, 1, results, response(fixture.version()));
+        Analysis failed = historyAnalysis(fixture, "failed.pcap", AnalysisStatus.FAILED);
+        Analysis running = historyAnalysis(fixture, "running.pcap", AnalysisStatus.RUNNING);
+        Analysis pending = historyAnalysis(fixture, "queued.pcap", AnalysisStatus.PENDING);
+        Fixture other = fixture();
+        MockHttpSession session = login(fixture.owner());
+
+        mvc.perform(get("/api/analyses").session(session).param("requestedBy", other.owner().getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.analyses.length()").value(4))
+                .andExpect(jsonPath("$.analyses[0].id").value(pending.getId().toString()))
+                .andExpect(jsonPath("$.analyses[0].captureId").value(pending.getCaptureId().toString()))
+                .andExpect(jsonPath("$.analyses[0].captureName").value("queued.pcap"))
+                .andExpect(jsonPath("$.analyses[0].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.analyses[0].status").value("PENDING"))
+                .andExpect(jsonPath("$.analyses[0].predictions").doesNotExist())
+                .andExpect(jsonPath("$.analyses[1].id").value(running.getId().toString()))
+                .andExpect(jsonPath("$.analyses[1].status").value("RUNNING"))
+                .andExpect(jsonPath("$.analyses[2].id").value(failed.getId().toString()))
+                .andExpect(jsonPath("$.analyses[2].status").value("FAILED"))
+                .andExpect(jsonPath("$.analyses[3].id").value(fixture.analysis().getId().toString()))
+                .andExpect(jsonPath("$.analyses[3].status").value("COMPLETED"));
+        mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId()).session(session))
+                .andExpect(status().isOk());
+        mvc.perform(get("/api/analyses/{id}/results", other.analysis().getId()).session(session))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    void historyIsEmptyForNewUsersAndRequiresAnActiveUserSession() throws Exception {
+        mvc.perform(get("/api/analyses")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/analyses").session(login(user(UserRole.ADMIN))))
+                .andExpect(status().isForbidden());
+        User owner = user(UserRole.USER);
+        MockHttpSession session = login(owner);
+        mvc.perform(get("/api/analyses").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analyses").isEmpty())
+                .andExpect(jsonPath("$.hasNext").value(false));
+        for (String invalid : List.of("-1", "2147483647", "invalid")) {
+            mvc.perform(get("/api/analyses").session(session).param("page", invalid))
+                    .andExpect(status().isBadRequest())
+                    .andExpect(jsonPath("$.code").value("INVALID_ANALYSIS_REQUEST"));
+        }
+        owner.deactivate();
+        users.saveAndFlush(owner);
+        mvc.perform(get("/api/analyses").session(session)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void historyPagesKeepNewestRequestsFirstWithNoDuplicateRows() throws Exception {
+        Fixture fixture = fixture();
+        var older = IntStream.range(0, 25).mapToObj(index -> {
+            Analysis previous = new Analysis(fixture.capture().getId(), fixture.owner().getId(),
+                    fixture.model().getId(), null);
+            Instant now = Instant.now();
+            previous.start(now, now.plusSeconds(60));
+            previous.fail(now, "ENGINE_UNAVAILABLE");
+            return previous;
+        }).toList();
+        analyses.saveAllAndFlush(older);
+        Instant firstRequest = fixture.analysis().getCreatedAt().minusSeconds(60);
+        for (int index = 0; index < older.size(); index++) {
+            jdbc.update("UPDATE analyses SET created_at = ? WHERE id = ?",
+                    Timestamp.from(firstRequest.plusSeconds(index)), older.get(index).getId());
+        }
+        MockHttpSession session = login(fixture.owner());
+        mvc.perform(get("/api/analyses").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analyses.length()").value(25))
+                .andExpect(jsonPath("$.analyses[0].id").value(fixture.analysis().getId().toString()))
+                .andExpect(jsonPath("$.analyses[24].id").value(older.get(1).getId().toString()))
+                .andExpect(jsonPath("$.hasNext").value(true));
+        mvc.perform(get("/api/analyses").param("page", "1").session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analyses.length()").value(1))
+                .andExpect(jsonPath("$.analyses[0].id").value(older.getFirst().getId().toString()))
+                .andExpect(jsonPath("$.hasNext").value(false));
+    }
+
+    private Analysis historyAnalysis(Fixture fixture, String name, AnalysisStatus status) {
+        Capture capture = captures.saveAndFlush(new Capture(fixture.owner().getId(), name,
+                CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
+        jdbc.update("UPDATE captures SET status = 'AVAILABLE' WHERE id = ?", capture.getId());
+        Analysis analysis = new Analysis(capture.getId(), fixture.owner().getId(), fixture.model().getId(), null);
+        if (status != AnalysisStatus.PENDING) {
+            Instant now = Instant.now();
+            analysis.start(now, now.plusSeconds(60));
+            if (status == AnalysisStatus.FAILED) {
+                analysis.fail(now, "ENGINE_UNAVAILABLE");
+            }
+        }
+        return analyses.saveAndFlush(analysis);
     }
 
     private static AnalysisEngineClient.ClassificationResponse response(String version, int benign, int malicious) {

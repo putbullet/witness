@@ -1,6 +1,7 @@
 import { Navigate, Route, Routes } from 'react-router';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import AccountPage from './pages/AccountPage.jsx';
+import AnalysisHistoryPage from './pages/AnalysisHistoryPage.jsx';
 import AnalysisResultsPage from './pages/AnalysisResultsPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import './App.css';
@@ -24,6 +25,7 @@ export default function App() {
         element={<ProtectedRoute key="user" allowedRole="USER" />}
       >
         <Route index element={<AccountPage />} />
+        <Route path="analyses" element={<AnalysisHistoryPage />} />
         <Route path="analyses/:analysisId/results" element={<AnalysisResultsPage />} />
         <Route path="captures/:captureId/latest-results" element={<AnalysisResultsPage />} />
       </Route>

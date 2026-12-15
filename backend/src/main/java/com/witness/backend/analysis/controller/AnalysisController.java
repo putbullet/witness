@@ -1,8 +1,11 @@
 package com.witness.backend.analysis.controller;
 
+import com.witness.backend.analysis.dto.AnalysisErrorResponse;
+import com.witness.backend.analysis.dto.AnalysisHistoryResponse;
 import com.witness.backend.analysis.dto.AnalysisRequest;
 import com.witness.backend.analysis.dto.AnalysisResponse;
 import com.witness.backend.analysis.dto.AnalysisResultsResponse;
+import com.witness.backend.analysis.service.AnalysisHistoryReader;
 import com.witness.backend.analysis.service.AnalysisResultsReader;
 import com.witness.backend.analysis.service.AnalysisSubmissionService;
 import com.witness.backend.identity.AuthenticatedUser;
@@ -14,6 +17,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
 import java.util.UUID;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -25,17 +30,39 @@ import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
-/** Accepts analysis requests and serves the owner's completed results. */
+/** Accepts analysis requests and serves the owner's history and completed results. */
 @RestController
 @RequestMapping("/api/analyses")
 @Tag(name = "Analyses", description = "Asynchronous intrusion analysis requests; USER role and capture ownership required.")
 public class AnalysisController {
     private final AnalysisSubmissionService submissions;
     private final AnalysisResultsReader results;
+    private final AnalysisHistoryReader history;
 
-    public AnalysisController(AnalysisSubmissionService submissions, AnalysisResultsReader results) {
+    public AnalysisController(AnalysisSubmissionService submissions, AnalysisResultsReader results,
+            AnalysisHistoryReader history) {
         this.submissions = submissions;
         this.results = results;
+        this.history = history;
+    }
+
+    @GetMapping
+    @Operation(summary = "List the signed-in user's analysis history",
+            description = "Returns up to 25 entries per page, newest requests first.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "The signed-in user's analysis history"),
+            @ApiResponse(responseCode = "400", description = "Invalid page",
+                    content = @Content(schema = @Schema(implementation = AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "401", description = "Session required",
+                    content = @Content(schema = @Schema(implementation = AnalysisErrorResponse.class))),
+            @ApiResponse(responseCode = "403", description = "Active USER account required",
+                    content = @Content(schema = @Schema(implementation = AnalysisErrorResponse.class)))
+    })
+    public AnalysisHistoryResponse history(
+            @Parameter(description = "Zero-based page of analysis history")
+            @RequestParam(defaultValue = "0") @Min(0) @Max(AnalysisHistoryReader.MAX_PAGE) int page,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
+        return history.list(page, user);
     }
 
     @PostMapping

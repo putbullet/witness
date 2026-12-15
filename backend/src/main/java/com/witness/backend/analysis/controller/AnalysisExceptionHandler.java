@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
+import org.springframework.web.method.annotation.HandlerMethodValidationException;
 import org.springframework.web.method.annotation.MethodArgumentTypeMismatchException;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -56,7 +57,7 @@ public class AnalysisExceptionHandler {
     }
 
     @ExceptionHandler({MethodArgumentNotValidException.class, HttpMessageNotReadableException.class,
-            MethodArgumentTypeMismatchException.class})
+            MethodArgumentTypeMismatchException.class, HandlerMethodValidationException.class})
     public ResponseEntity<AnalysisErrorResponse> invalidRequest() {
         return ResponseEntity.badRequest().body(new AnalysisErrorResponse(
                 "INVALID_ANALYSIS_REQUEST", "The analysis request is invalid."));
@@ -75,6 +76,6 @@ public class AnalysisExceptionHandler {
     @ExceptionHandler(DataAccessException.class)
     public ResponseEntity<AnalysisErrorResponse> persistenceFailure() {
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).body(new AnalysisErrorResponse(
-                "ANALYSIS_UNAVAILABLE", "The analysis could not be submitted."));
+                "ANALYSIS_UNAVAILABLE", "The analysis request could not be completed."));
     }
 }

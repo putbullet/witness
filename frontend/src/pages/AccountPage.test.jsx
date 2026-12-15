@@ -97,6 +97,7 @@ describe('AccountPage logout', () => {
     expect(
       screen.getByRole('region', { name: 'Capture workspace' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Analysis history' })).toHaveAttribute('href', '/espace/analyses');
     userView.unmount();
 
     renderAccount('ADMIN');

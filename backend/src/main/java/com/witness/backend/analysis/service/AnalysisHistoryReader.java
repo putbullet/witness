@@ -1,0 +1,45 @@
+package com.witness.backend.analysis.service;
+
+import com.witness.backend.analysis.dto.AnalysisHistoryResponse;
+import com.witness.backend.analysis.model.Analysis;
+import com.witness.backend.analysis.repository.AnalysisRepository;
+import com.witness.backend.capture.CaptureLookup;
+import com.witness.backend.identity.AccountStatusChecker;
+import com.witness.backend.identity.AuthenticatedUser;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+@Service
+public class AnalysisHistoryReader {
+    public static final int PAGE_SIZE = 25;
+    public static final int MAX_PAGE = Integer.MAX_VALUE / PAGE_SIZE;
+
+    private final AnalysisRepository analyses;
+    private final CaptureLookup captures;
+    private final AccountStatusChecker accounts;
+
+    public AnalysisHistoryReader(AnalysisRepository analyses, CaptureLookup captures, AccountStatusChecker accounts) {
+        this.analyses = analyses;
+        this.captures = captures;
+        this.accounts = accounts;
+    }
+
+    @Transactional(readOnly = true)
+    public AnalysisHistoryResponse list(int page, AuthenticatedUser user) {
+        if (user == null || !accounts.isActive(user.getId())) {
+            throw new AccessDeniedException("An active account is required.");
+        }
+        var ownerId = user.getId();
+        var slice = analyses.findAllByRequestedByOrderByCreatedAtDescIdDesc(ownerId, PageRequest.of(page, PAGE_SIZE));
+        var captureIds = slice.stream().map(Analysis::getCaptureId).distinct().toList();
+        var captureNames = captures.findNamesForOwner(ownerId, captureIds);
+        var entries = slice.stream()
+                .map(analysis -> new AnalysisHistoryResponse.Entry(
+                        analysis.getId(), analysis.getCaptureId(), captureNames.get(analysis.getCaptureId()),
+                        analysis.getCreatedAt(), analysis.getStatus()))
+                .toList();
+        return new AnalysisHistoryResponse(page, slice.hasNext(), entries);
+    }
+}
