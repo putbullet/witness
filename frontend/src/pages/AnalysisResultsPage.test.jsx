@@ -151,6 +151,7 @@ it('shows unavailable state without a final summary', async () => {
     new Error('Results are unavailable for this analysis.'), { status: 409 })));
   show();
   expect(await screen.findByRole('alert')).toHaveTextContent('Results are unavailable');
+  expect(screen.getByRole('link', { name: 'Check analysis status in history' })).toHaveAttribute('href', '/espace/analyses');
   expect(screen.queryByText('Analysis summary')).not.toBeInTheDocument();
 });
 

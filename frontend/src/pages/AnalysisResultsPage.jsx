@@ -149,7 +149,14 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
   }
 
   if (page === null) return <p role="alert">The requested results page is invalid.</p>;
-  if (errorMessage) return <p role="alert">{errorMessage}</p>;
+  if (errorMessage) {
+    return (
+      <div className="analysis-results__error">
+        <p role="alert">{errorMessage}</p>
+        <p><Link to="/espace/analyses">Check analysis status in history</Link></p>
+      </div>
+    );
+  }
   if (!results) return <p role="status">Loading results…</p>;
 
   const resultPath = `/espace/analyses/${encodeURIComponent(results.analysisId)}/results`;

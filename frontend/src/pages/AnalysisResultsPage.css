@@ -12,6 +12,21 @@
   margin: 0;
 }
 
+.analysis-results > a:first-child,
+.analysis-results__error a {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--color-brand);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.analysis-results > a:first-child:hover,
+.analysis-results__error a:hover {
+  text-decoration: underline;
+}
+
 .analysis-results__explainability {
   margin: 1.5rem 0 2rem;
   padding: 1rem 1.25rem;

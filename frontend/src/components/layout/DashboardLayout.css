@@ -678,12 +678,11 @@ body:has(.dashboard-shell) #root {
     grid-column: 1 / -1;
     grid-row: 2;
     display: flex;
+    flex-wrap: wrap;
     gap: 0.25rem;
     margin-bottom: 0;
-    overflow-x: auto;
-    overflow-y: hidden;
+    overflow: visible;
     padding-bottom: 0.25rem;
-    scrollbar-width: none;
   }
 
   .dashboard-navigation::-webkit-scrollbar {

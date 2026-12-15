@@ -12,6 +12,19 @@
   margin: 0;
 }
 
+.analysis-history > a:first-child {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--color-brand);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.analysis-history > a:first-child:hover {
+  text-decoration: underline;
+}
+
 .analysis-history__toolbar {
   display: flex;
   flex-wrap: wrap;
