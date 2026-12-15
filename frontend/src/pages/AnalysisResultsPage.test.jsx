@@ -1,18 +1,20 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
+import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { MemoryRouter, Route, Routes } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
-import { getAnalysisResults } from '../services/analysisResultsService.js';
+import { getAnalysisResults, getAnalysisResultsCsv } from '../services/analysisResultsService.js';
 import AnalysisResultsPage from './AnalysisResultsPage.jsx';
 
-vi.mock('../services/analysisResultsService.js', () => ({ getAnalysisResults: vi.fn() }));
+vi.mock('../services/analysisResultsService.js', () => ({
+  getAnalysisResults: vi.fn(), getAnalysisResultsCsv: vi.fn(),
+}));
 
 const analysisId = '11111111-1111-4111-8111-111111111111';
 const captureId = '22222222-2222-4222-8222-222222222222';
 const predictions = [
-  { flowIndex: 0, canonicalLabel: 'BENIGN', predictedClass: 'BENIGN', confidence: 0 },
-  { flowIndex: 1, canonicalLabel: 'MALICIOUS', predictedClass: 'DoS', confidence: null },
+  { flowIndex: 0, observationId: 'obs-0', canonicalLabel: 'BENIGN', predictedClass: 'BENIGN', confidence: 0 },
+  { flowIndex: 1, observationId: 'obs-1', canonicalLabel: 'MALICIOUS', predictedClass: 'DoS', confidence: null },
 ];
-const result = (extra = {}) => ({ analysisId, captureId, page: 0, totalPages: 1,
+const result = (extra = {}) => ({ analysisId, captureId, page: 0, totalPages: 1, filter: 'all',
   totalFlows: 2, benignFlows: 1, maliciousFlows: 1, totalElements: 2,
   predictions, ...extra });
 const show = (path = `/espace/analyses/${analysisId}/results`) => render(
@@ -24,7 +26,7 @@ const show = (path = `/espace/analyses/${analysisId}/results`) => render(
   </MemoryRouter>,
 );
 
-beforeEach(() => { getAnalysisResults.mockReset(); });
+beforeEach(() => { getAnalysisResults.mockReset(); getAnalysisResultsCsv.mockReset(); });
 
 it('keeps each model class and its score on the matching observation row', async () => {
   // A score of zero is a real score; a missing score is shown as unavailable.
@@ -38,6 +40,7 @@ it('keeps each model class and its score on the matching observation row', async
   expect(within(second).getByRole('cell', { name: 'DoS' })).toBeInTheDocument();
   expect(within(second).getByRole('cell', { name: 'Unavailable' })).toBeInTheDocument();
   expect(table).toHaveAccessibleDescription(/scale from 0 to 1/i);
+  expect(within(first).getByRole('rowheader')).toHaveTextContent('obs-0');
 });
 
 it('shows normal and suspicious percentages from the completed summary', async () => {
@@ -75,7 +78,7 @@ it('keeps global counts while moving between result pages', async () => {
   // Pagination changes rows, while the summary remains for the whole analysis.
   const pageOne = result({ page: 1, totalPages: 2, totalFlows: 51,
     benignFlows: 50, maliciousFlows: 1, totalElements: 51,
-    predictions: [{ flowIndex: 50, canonicalLabel: 'MALICIOUS' }] });
+    predictions: [{ flowIndex: 50, observationId: 'obs-50', canonicalLabel: 'MALICIOUS' }] });
   getAnalysisResults.mockResolvedValueOnce(result({ totalPages: 2, totalFlows: 51, benignFlows: 50,
     maliciousFlows: 1, totalElements: 51 }));
   getAnalysisResults.mockResolvedValueOnce(pageOne);
@@ -86,6 +89,52 @@ it('keeps global counts while moving between result pages', async () => {
   expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
   expect(screen.getByText('Total observations').nextElementSibling).toHaveTextContent('51');
   expect(getAnalysisResults).toHaveBeenLastCalledWith(expect.objectContaining({ analysisId, page: 1 }));
+});
+
+it('filters from the history result page and resets pagination', async () => {
+  getAnalysisResults.mockResolvedValueOnce(result({ page: 1, totalPages: 2,
+    totalFlows: 51, benignFlows: 50, maliciousFlows: 1, totalElements: 51,
+    predictions: [{ flowIndex: 50, observationId: 'obs-50', canonicalLabel: 'MALICIOUS' }] }));
+  getAnalysisResults.mockResolvedValueOnce(result({ filter: 'normal', totalFlows: 51,
+    benignFlows: 50, maliciousFlows: 1, totalElements: 50,
+    predictions: [{ flowIndex: 0, observationId: 'obs-0', canonicalLabel: 'BENIGN' }] }));
+  show({ pathname: `/espace/analyses/${analysisId}/results`, search: '?page=1',
+    state: { historyPage: 2 } });
+  await screen.findByText('Page 2 of 2');
+  fireEvent.change(screen.getByRole('combobox', { name: 'Filter observations' }),
+    { target: { value: 'normal' } });
+  await screen.findByText('50 observations match this filter.');
+  expect(getAnalysisResults).toHaveBeenLastCalledWith(expect.objectContaining({
+    analysisId, page: 0, filter: 'normal',
+  }));
+  expect(screen.queryByText('Page 2 of 2')).not.toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Back to analysis history' }))
+    .toHaveAttribute('href', '/espace/analyses?page=2');
+});
+
+it('shows a clear empty state for a filter without matches', async () => {
+  getAnalysisResults.mockResolvedValue(result({ filter: 'suspicious',
+    totalFlows: 2, benignFlows: 2, maliciousFlows: 0, totalElements: 0,
+    totalPages: 0, predictions: [] }));
+  show(`/espace/analyses/${analysisId}/results?filter=suspicious`);
+  expect(await screen.findByText('No suspicious observations were found.')).toBeInTheDocument();
+  expect(screen.getByText('0 observations match this filter.')).toBeInTheDocument();
+});
+
+it('exports the current filter from the analysis returned by the server', async () => {
+  const file = new Blob(['CSV'], { type: 'text/csv' });
+  getAnalysisResults.mockResolvedValue(result({ filter: 'normal', totalElements: 1,
+    predictions: [predictions[0]] }));
+  getAnalysisResultsCsv.mockResolvedValue(file);
+  URL.createObjectURL = vi.fn(() => 'blob:witness-test');
+  URL.revokeObjectURL = vi.fn();
+  const click = vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(() => {});
+  show(`/espace/analyses/${analysisId}/results?filter=normal`);
+  fireEvent.click(await screen.findByRole('button', { name: 'Export CSV' }));
+  await waitFor(() => expect(getAnalysisResultsCsv).toHaveBeenCalledWith({ analysisId, filter: 'normal' }));
+  await waitFor(() => expect(URL.createObjectURL).toHaveBeenCalledWith(file));
+  expect(click).toHaveBeenCalled();
+  click.mockRestore();
 });
 
 it('shows loading without a final summary', () => {

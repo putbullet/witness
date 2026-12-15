@@ -24,6 +24,9 @@ public interface FlowPredictionRepository extends JpaRepository<FlowPrediction, 
      */
     Page<FlowPrediction> findAllByAnalysisIdOrderByFlowIndex(UUID analysisId, Pageable pageable);
 
+    Page<FlowPrediction> findAllByAnalysisIdAndPredictedLabelOrderByFlowIndex(
+            UUID analysisId, PredictionLabel predictedLabel, Pageable pageable);
+
     /**
      * Lists predictions with a particular label in flow order.
      *

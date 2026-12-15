@@ -1,15 +1,19 @@
 package com.witness.backend.analysis.service;
 
-import com.witness.backend.analysis.dto.AnalysisResultsResponse;
 import com.witness.backend.analysis.PredictionLabel;
+import com.witness.backend.analysis.dto.AnalysisResultsResponse;
 import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.model.AnalysisStatus;
+import com.witness.backend.analysis.model.FlowPrediction;
 import com.witness.backend.analysis.repository.AnalysisRepository;
 import com.witness.backend.analysis.repository.FlowPredictionRepository;
 import com.witness.backend.identity.AccountStatusChecker;
 import com.witness.backend.identity.AuthenticatedUser;
 import com.witness.backend.modelregistry.ValidatedModelLookup;
+import java.nio.charset.StandardCharsets;
+import java.util.List;
 import java.util.UUID;
+import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -32,21 +36,39 @@ public class AnalysisResultsReader {
     }
 
     @Transactional(readOnly = true)
-    public AnalysisResultsResponse byAnalysis(UUID analysisId, int page, AuthenticatedUser user) {
+    public AnalysisResultsResponse byAnalysis(UUID analysisId, int page, String filter, AuthenticatedUser user) {
         Analysis analysis = analyses.findByIdAndRequestedBy(analysisId, activeUserId(user))
                 .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
         if (analysis.getStatus() != AnalysisStatus.COMPLETED) {
             throw new Failure(Code.RESULTS_NOT_READY);
         }
-        return readPage(analysis, page);
+        return readPage(analysis, page, Filter.parse(filter));
     }
 
     @Transactional(readOnly = true)
-    public AnalysisResultsResponse latestForCapture(UUID captureId, int page, AuthenticatedUser user) {
+    public AnalysisResultsResponse latestForCapture(UUID captureId, int page, String filter,
+            AuthenticatedUser user) {
         Analysis analysis = analyses.findFirstByCaptureIdAndRequestedByAndStatusOrderByFinishedAtDescIdDesc(
                 captureId, activeUserId(user), AnalysisStatus.COMPLETED)
                 .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
-        return readPage(analysis, page);
+        return readPage(analysis, page, Filter.parse(filter));
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportCsv(UUID analysisId, String filter, AuthenticatedUser user) {
+        Analysis analysis = analyses.findByIdAndRequestedBy(analysisId, activeUserId(user))
+                .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
+        if (analysis.getStatus() != AnalysisStatus.COMPLETED) {
+            throw new Failure(Code.RESULTS_NOT_READY);
+        }
+        Filter selected = Filter.parse(filter);
+        AnalysisResultsResponse first = readPage(analysis, 0, selected);
+        StringBuilder csv = new StringBuilder("observation_id,classification,predicted_class,score\r\n");
+        appendCsvRows(csv, first.predictions());
+        for (int page = 1; page < first.totalPages(); page++) {
+            appendCsvRows(csv, readPage(analysis, page, selected).predictions());
+        }
+        return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
 
     private UUID activeUserId(AuthenticatedUser user) {
@@ -56,19 +78,27 @@ public class AnalysisResultsReader {
         return user.getId();
     }
 
-    private AnalysisResultsResponse readPage(Analysis analysis, int page) {
+    private AnalysisResultsResponse readPage(Analysis analysis, int page, Filter filter) {
         if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
             throw new Failure(Code.INVALID_RESULTS_PAGE);
         }
-        var results = predictions.findAllByAnalysisIdOrderByFlowIndex(
-                analysis.getId(), PageRequest.of(page, PAGE_SIZE));
+        Page<FlowPrediction> results = filter.label == null
+                ? predictions.findAllByAnalysisIdOrderByFlowIndex(analysis.getId(), PageRequest.of(page, PAGE_SIZE))
+                : predictions.findAllByAnalysisIdAndPredictedLabelOrderByFlowIndex(
+                        analysis.getId(), filter.label, PageRequest.of(page, PAGE_SIZE));
+        long expectedFilteredCount = switch (filter) {
+            case ALL -> analysis.getTotalFlows() == null ? -1 : analysis.getTotalFlows();
+            case NORMAL -> analysis.getBenignFlows() == null ? -1 : analysis.getBenignFlows();
+            case SUSPICIOUS -> analysis.getMaliciousFlows() == null ? -1 : analysis.getMaliciousFlows();
+        };
         if (analysis.getTotalFlows() == null || analysis.getBenignFlows() == null
                 || analysis.getMaliciousFlows() == null
                 || analysis.getTotalFlows() < 0 || analysis.getBenignFlows() < 0
                 || analysis.getMaliciousFlows() < 0
                 || analysis.getBenignFlows() > analysis.getTotalFlows()
                 || analysis.getTotalFlows() - analysis.getBenignFlows() != analysis.getMaliciousFlows()
-                || results.getTotalElements() != analysis.getTotalFlows()
+                || predictions.countByAnalysisId(analysis.getId()) != analysis.getTotalFlows()
+                || results.getTotalElements() != expectedFilteredCount
                 || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.BENIGN)
                     != analysis.getBenignFlows()
                 || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.MALICIOUS)
@@ -77,15 +107,60 @@ public class AnalysisResultsReader {
         }
         String modelVersion = models.version(analysis.getModelVersionId())
                 .orElseThrow(() -> new Failure(Code.RESULTS_NOT_READY));
-        return new AnalysisResultsResponse(analysis.getId(), page, results.getTotalPages(),
+        return new AnalysisResultsResponse(analysis.getId(), page, results.getTotalPages(), filter.value,
                 results.map(AnalysisResultsResponse.ObservationResult::from).getContent(),
                 analysis.getCaptureId(), analysis.getModelVersionId(), modelVersion,
                 analysis.getTotalFlows(), analysis.getBenignFlows(), analysis.getMaliciousFlows(),
                 results.getTotalElements());
     }
 
+    private static void appendCsvRows(StringBuilder csv, List<AnalysisResultsResponse.ObservationResult> rows) {
+        for (var row : rows) {
+            csv.append(csvCell(row.observationId())).append(',')
+                    .append(row.canonicalLabel() == PredictionLabel.BENIGN ? "Normal" : "Suspicious")
+                    .append(',').append(csvCell(row.predictedClass())).append(',');
+            if (row.confidence() != null) {
+                csv.append(row.confidence());
+            }
+            csv.append("\r\n");
+        }
+    }
+
+    private static String csvCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        // Prefix spreadsheet formulas while retaining normal CSV quoting for delimiters and line breaks.
+        String safe = !value.isEmpty() && "=+-@\t\r\n".indexOf(value.charAt(0)) >= 0
+                ? "'" + value : value;
+        return "\"" + safe.replace("\"", "\"\"") + "\"";
+    }
+
+    private enum Filter {
+        ALL("all", null), NORMAL("normal", PredictionLabel.BENIGN),
+        SUSPICIOUS("suspicious", PredictionLabel.MALICIOUS);
+
+        private final String value;
+        private final PredictionLabel label;
+
+        Filter(String value, PredictionLabel label) {
+            this.value = value;
+            this.label = label;
+        }
+
+        private static Filter parse(String value) {
+            for (Filter filter : values()) {
+                if (filter.value.equals(value)) {
+                    return filter;
+                }
+            }
+            throw new Failure(Code.INVALID_RESULTS_FILTER);
+        }
+    }
+
     public enum Code {
-        ACCOUNT_INACTIVE, ANALYSIS_NOT_FOUND, RESULTS_NOT_READY, INVALID_RESULTS_PAGE
+        ACCOUNT_INACTIVE, ANALYSIS_NOT_FOUND, RESULTS_NOT_READY, INVALID_RESULTS_PAGE,
+        INVALID_RESULTS_FILTER
     }
 
     public static final class Failure extends RuntimeException {

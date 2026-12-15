@@ -3,6 +3,7 @@ package com.witness.backend;
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertThrows;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -32,6 +33,7 @@ import com.witness.backend.modelregistry.repository.ModelVersionRepository;
 import java.net.InetAddress;
 import java.sql.Timestamp;
 import java.time.Instant;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -286,6 +288,120 @@ class AnalysisResultsIntegrationTests {
                 .andExpect(status().isOk())
                 .andExpect(jsonPath("$.analysisId").value(fixture.analysis().getId().toString()))
                 .andExpect(jsonPath("$.totalFlows").value(2));
+    }
+
+    @Test
+    void filteredPagesAndCsvContainExactlyTheSameOwnedPredictions() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 51, 1, results, response(fixture.version(), 51, 1));
+        MockHttpSession session = login(fixture.owner());
+        UUID id = fixture.analysis().getId();
+
+        MvcResult firstPage = mvc.perform(get("/api/analyses/{id}/results", id)
+                        .session(session).param("filter", "normal"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.filter").value("normal"))
+                .andExpect(jsonPath("$.totalFlows").value(52))
+                .andExpect(jsonPath("$.totalElements").value(51))
+                .andExpect(jsonPath("$.totalPages").value(2))
+                .andExpect(jsonPath("$.predictions.length()").value(50))
+                .andReturn();
+        MvcResult secondPage = mvc.perform(get("/api/analyses/{id}/results", id).session(session)
+                        .param("filter", "normal").param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.predictions.length()").value(1))
+                .andExpect(jsonPath("$.predictions[0].observationId").value("obs-50"))
+                .andReturn();
+        mvc.perform(get("/api/analyses/captures/{id}/latest-results", fixture.capture().getId())
+                        .session(session).param("filter", "suspicious"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(1))
+                .andExpect(jsonPath("$.predictions[0].observationId").value("obs-51"));
+
+        MvcResult normalExport = mvc.perform(get("/api/analyses/{id}/results/export.csv", id)
+                        .session(session).param("filter", "normal"))
+                .andExpect(status().isOk())
+                .andReturn();
+        assertTrue(normalExport.getResponse().getContentType().startsWith("text/csv"));
+        assertTrue(normalExport.getResponse().getHeader("Content-Disposition").contains(id.toString()));
+        String normalCsv = normalExport.getResponse().getContentAsString();
+        String[] normalLines = normalCsv.split("\r\n");
+        assertEquals(52, normalLines.length);
+        assertEquals("observation_id,classification,predicted_class,score", normalLines[0]);
+        List<String> displayedIds = new ArrayList<>(JsonPath.read(
+                firstPage.getResponse().getContentAsString(), "$.predictions[*].observationId"));
+        displayedIds.addAll(JsonPath.read(
+                secondPage.getResponse().getContentAsString(), "$.predictions[*].observationId"));
+        for (int row = 0; row < displayedIds.size(); row++) {
+            assertTrue(normalLines[row + 1].startsWith("\"" + displayedIds.get(row) + "\",Normal,"));
+        }
+        assertFalse(normalCsv.contains("obs-51"));
+
+        String suspiciousCsv = mvc.perform(get("/api/analyses/{id}/results/export.csv", id)
+                        .session(session).param("filter", "suspicious"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals(2, suspiciousCsv.split("\r\n").length);
+        assertTrue(suspiciousCsv.contains("\"obs-51\",Suspicious,"));
+        assertFalse(suspiciousCsv.contains("obs-0"));
+    }
+
+    @Test
+    void emptyFilterAndCsvEscapingPreserveSafeRowsAndOptionalScores() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 2, 0, results, response(fixture.version(), 2, 0));
+        UUID id = fixture.analysis().getId();
+        jdbc.update("UPDATE flow_predictions SET observation_id = ? WHERE analysis_id = ? AND flow_index = 0",
+                "=1,\"quoted\"\nline", id);
+        jdbc.update("UPDATE flow_predictions SET confidence = NULL WHERE analysis_id = ? AND flow_index = 1", id);
+        MockHttpSession session = login(fixture.owner());
+
+        mvc.perform(get("/api/analyses/{id}/results", id).session(session).param("filter", "suspicious"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.totalElements").value(0))
+                .andExpect(jsonPath("$.predictions").isEmpty());
+        String emptyCsv = mvc.perform(get("/api/analyses/{id}/results/export.csv", id)
+                        .session(session).param("filter", "suspicious"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertEquals("observation_id,classification,predicted_class,score\r\n", emptyCsv);
+
+        String normalCsv = mvc.perform(get("/api/analyses/{id}/results/export.csv", id)
+                        .session(session).param("filter", "normal"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        assertTrue(normalCsv.contains("\"'=1,\"\"quoted\"\"\nline\",Normal,"));
+        assertTrue(normalCsv.contains("\"obs-1\",Normal,\"Benign\",\r\n"));
+    }
+
+    @Test
+    void exportRejectsForeignMissingUnfinishedAndInvalidRequests() throws Exception {
+        Fixture fixture = fixture();
+        UUID id = fixture.analysis().getId();
+        MockHttpSession owner = login(fixture.owner());
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", id).session(owner))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.code").value("RESULTS_NOT_READY"));
+        lifecycle.complete(fixture.claim(), 1, 1, results, response(fixture.version()));
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", id).session(owner)
+                        .param("filter", "unknown"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RESULTS_FILTER"));
+        mvc.perform(get("/api/analyses/{id}/results", id).session(owner)
+                        .param("filter", "unknown"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.code").value("INVALID_RESULTS_FILTER"));
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", id))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", id)
+                        .session(login(user(UserRole.ADMIN))))
+                .andExpect(status().isForbidden());
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", id)
+                        .session(login(user(UserRole.USER))))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("ANALYSIS_NOT_FOUND"));
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", UUID.randomUUID()).session(owner))
+                .andExpect(status().isNotFound());
+        Analysis failed = historyAnalysis(fixture, "failed-export.pcap", AnalysisStatus.FAILED);
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", failed.getId()).session(owner))
+                .andExpect(status().isConflict());
     }
 
     @Test
