@@ -52,6 +52,15 @@ In Docker, Compose passes
 value. See the [infrastructure guide](../docs/infrastructure.md) when changing
 upload limits.
 
+## Analysis workflow, history & results
+
+- From the USER capture library, **Available** captures provide an **Analyze capture** action (`POST /api/analyses`, protected by session cookie + CSRF token).
+- Queued submissions return HTTP `202` (`PENDING`) with the analysis ID and link directly to `/espace/analyses`.
+- If no approved ML model is active in PostgreSQL (`503 MODEL_UNAVAILABLE`), the UI displays an explicit unavailability error without fabricating analysis progress or predictions.
+- `/espace/analyses` displays paginated personal analysis history (`GET /api/analyses?page=...`) and polls automatically while any job is `PENDING` or `RUNNING`.
+- Completed analyses link to `/espace/analyses/:analysisId/results` (and `/espace/captures/:captureId/latest-results`), displaying global flow counts (`Normal` vs `Suspicious`), model version, network flow metadata (`IP:port`, protocol), predicted class, model score, suspicious probability, `all`/`normal`/`suspicious` filtering, and CSV export (`GET /api/analyses/:id/results/export.csv`).
+- SHAP explainability currently renders an explicit **unavailable** status explaining that backend SHAP orchestration/endpoints are not yet exposed, and clarifying that SHAP attributions represent feature influence rather than causal proof.
+
 ## Run with Docker
 
 Prerequisites: Docker Desktop must be running, and the root `.env` file must be configured according to the [infrastructure guide](../docs/infrastructure.md).
@@ -107,13 +116,19 @@ After changing `.env.local`, restart Vite. For Docker, this value is provided at
 
 - `components/LoginForm.jsx`: credential entry, validation, and submission.
 - `components/CreateUserForm.jsx`: ADMIN creation of USER accounts.
-- `components/captures/`: USER capture import form, workspace, metadata list, and packet preview.
+- `components/captures/`: USER capture import form, workspace, metadata list, packet preview, and analysis submission (`POST /api/analyses`).
+- `components/layout/`: shared dashboard shell (`DashboardLayout.jsx`), `UserPageShell.jsx`, account summary, and navigation icons.
 - `components/ProtectedRoute.jsx`: session verification and role-based redirects.
 - `pages/LoginPage.jsx`: sign-in page and restoration of an existing session.
 - `pages/AccountPage.jsx`: details for the signed-in account.
+- `pages/AnalysisHistoryPage.jsx`: paginated analysis history (`GET /api/analyses`) with live polling for `PENDING`/`RUNNING` jobs.
+- `pages/AnalysisResultsPage.jsx`: completed analysis summary, flow classification table, filtering, CSV export, and honest SHAP unavailability notice.
 - `services/apiConfig.js`: API base URL.
 - `services/sessionService.js`: CSRF, sign-in, and account lookup requests.
 - `services/captureService.js`: credentialed capture API requests and client-side file checks.
+- `services/analysisService.js`: CSRF-protected analysis submission (`POST /api/analyses`) and `503 MODEL_UNAVAILABLE` handling.
+- `services/analysisHistoryService.js`: paginated personal analysis history client.
+- `services/analysisResultsService.js`: paginated results (`GET /api/analyses/{id}/results`, `latest-results`) and CSV export client.
 - `App.jsx`: route definitions.
 
 The backend also enforces API permissions.

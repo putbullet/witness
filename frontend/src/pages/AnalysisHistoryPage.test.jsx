@@ -1,5 +1,5 @@
-import { fireEvent, render, screen, within } from '@testing-library/react';
-import { MemoryRouter, Route, Routes } from 'react-router';
+import { act, fireEvent, render, screen, within } from '@testing-library/react';
+import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { getAnalysisHistory } from '../services/analysisHistoryService.js';
 import { getAnalysisResults } from '../services/analysisResultsService.js';
@@ -74,4 +74,60 @@ it('loads the next page when the user chooses older analyses', async () => {
   expect(await screen.findByRole('rowheader', { name: 'capture-25.pcap' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Newer analyses' })).toHaveAttribute('href', '/espace/analyses?page=0');
   expect(getAnalysisHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
+});
+
+it('polls open analyses until they complete', async () => {
+  vi.useFakeTimers();
+  try {
+    getAnalysisHistory
+      .mockResolvedValueOnce({ page: 0, hasNext: false, analyses: [entry(1, 'RUNNING')] })
+      .mockResolvedValueOnce({ page: 0, hasNext: false, analyses: [entry(1, 'COMPLETED')] });
+    show();
+
+    await act(async () => {
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByText('Running')).toBeInTheDocument();
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(2500);
+      await Promise.resolve();
+    });
+    expect(screen.getByText('Completed')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: /View results/i })).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('renders inside the Witness dashboard shell when account context is present', async () => {
+  getAnalysisHistory.mockResolvedValue({ page: 0, hasNext: false, analyses: [] });
+  render(
+    <MemoryRouter initialEntries={['/espace/analyses']}>
+      <Routes>
+        <Route
+          path="/espace"
+          element={
+            <Outlet
+              context={{
+                id: 'account-01',
+                email: 'analyst@witness.test',
+                firstName: 'Mina',
+                lastName: 'El Amrani',
+                role: 'USER',
+              }}
+            />
+          }
+        >
+          <Route path="analyses" element={<AnalysisHistoryPage />} />
+        </Route>
+      </Routes>
+    </MemoryRouter>,
+  );
+
+  expect(await screen.findByText(/No analyses yet/)).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
+  expect(screen.getByRole('link', { name: 'Analysis history' }))
+    .toHaveAttribute('aria-current', 'page');
 });

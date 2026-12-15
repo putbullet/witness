@@ -9,6 +9,7 @@ import {
   listCaptures,
   uploadCapture,
 } from '../../services/captureService.js';
+import { AnalysisApiError, submitAnalysis } from '../../services/analysisService.js';
 
 vi.mock('../../services/captureService.js', async (importOriginal) => {
   const actual = await importOriginal();
@@ -18,6 +19,14 @@ vi.mock('../../services/captureService.js', async (importOriginal) => {
     getCapturePreview: vi.fn(),
     listCaptures: vi.fn(),
     uploadCapture: vi.fn(),
+  };
+});
+
+vi.mock('../../services/analysisService.js', async (importOriginal) => {
+  const actual = await importOriginal();
+  return {
+    ...actual,
+    submitAnalysis: vi.fn(),
   };
 });
 
@@ -372,5 +381,99 @@ describe('CaptureWorkspace', () => {
 
     expect(await screen.findByText('sample.pcap')).toBeInTheDocument();
     await waitFor(() => expect(listCaptures).toHaveBeenCalledTimes(2));
+  });
+
+  it('queues an analysis for an AVAILABLE capture and shows the queued ID', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    submitAnalysis.mockResolvedValue({
+      id: '11111111-1111-4111-8111-111111111111',
+      captureId: capture.id,
+      status: 'PENDING',
+      createdAt: '2026-12-15T12:00:00Z',
+    });
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+
+    expect(await screen.findByText('Analysis queued')).toBeInTheDocument();
+    expect(screen.getByText('11111111-1111-4111-8111-111111111111')).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Track progress in analysis history' }))
+      .toHaveAttribute('href', '/espace/analyses');
+    expect(submitAnalysis).toHaveBeenCalledWith({ captureId: capture.id });
+  });
+
+  it('prevents duplicate analysis submissions while the request is pending', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    let resolveSubmit;
+    submitAnalysis.mockReturnValue(new Promise((resolve) => {
+      resolveSubmit = resolve;
+    }));
+    renderWorkspace();
+
+    const button = await screen.findByRole('button', { name: 'Analyze capture' });
+    fireEvent.click(button);
+
+    const pendingButton = screen.getByRole('button', { name: 'Starting analysis…' });
+    expect(pendingButton).toBeDisabled();
+    fireEvent.click(pendingButton);
+    expect(submitAnalysis).toHaveBeenCalledTimes(1);
+
+    resolveSubmit({
+      id: '11111111-1111-4111-8111-111111111111',
+      captureId: capture.id,
+      status: 'PENDING',
+      createdAt: '2026-12-15T12:00:00Z',
+    });
+    expect(await screen.findByText('Analysis queued')).toBeInTheDocument();
+  });
+
+  it('shows a clear 503 error when no validated ML model is active', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    submitAnalysis.mockRejectedValue(
+      new AnalysisApiError(
+        503,
+        'No validated ML model is active right now. An approved model must be registered before analyses can run.',
+        'MODEL_UNAVAILABLE',
+      ),
+    );
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      /No validated ML model is active right now/i,
+    );
+  });
+
+  it('shows duplicate-analysis feedback with a link to analysis history', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    submitAnalysis.mockRejectedValue(
+      new AnalysisApiError(
+        409,
+        'An analysis is already queued or running for this capture.',
+        'DUPLICATE_ANALYSIS',
+      ),
+    );
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+
+    expect(await screen.findByRole('alert')).toHaveTextContent(
+      'An analysis is already queued or running for this capture.',
+    );
+    expect(screen.getByRole('link', { name: 'Check open analysis in history' }))
+      .toHaveAttribute('href', '/espace/analyses');
+  });
+
+  it('redirects to sign-in when analysis submission returns 401', async () => {
+    listCaptures.mockResolvedValue([{ ...capture, status: 'AVAILABLE' }]);
+    submitAnalysis.mockRejectedValue(
+      new AnalysisApiError(401, 'Your session has expired. Sign in again to continue.'),
+    );
+    renderWorkspace();
+
+    fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
 });

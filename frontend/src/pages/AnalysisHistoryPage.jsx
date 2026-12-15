@@ -1,8 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
+import UserPageShell from '../components/layout/UserPageShell.jsx';
 import { getAnalysisHistory } from '../services/analysisHistoryService.js';
 import './AnalysisHistoryPage.css';
 
+const HISTORY_POLL_INTERVAL_MS = 2500;
 const statusLabels = {
   PENDING: 'Queued',
   RUNNING: 'Running',
@@ -22,7 +24,10 @@ function History({ page }) {
     const controller = new AbortController();
     getAnalysisHistory({ page, signal: controller.signal })
       .then((response) => {
-        if (!controller.signal.aborted) setHistory(response);
+        if (!controller.signal.aborted) {
+          setError('');
+          setHistory(response);
+        }
       })
       .catch((failure) => {
         if (controller.signal.aborted) return;
@@ -36,6 +41,40 @@ function History({ page }) {
       });
     return () => controller.abort();
   }, [page, navigate, attempt]);
+
+  const hasActiveAnalysis = Boolean(
+    history?.analyses?.some(({ status }) => status === 'PENDING' || status === 'RUNNING'),
+  );
+
+  useEffect(() => {
+    if (!hasActiveAnalysis) return undefined;
+
+    const controller = new AbortController();
+    let timeoutId;
+    const poll = () => {
+      getAnalysisHistory({ page, signal: controller.signal })
+        .then((response) => {
+          if (!controller.signal.aborted) {
+            setHistory(response);
+            if (response.analyses.some(({ status }) => status === 'PENDING' || status === 'RUNNING')) {
+              timeoutId = window.setTimeout(poll, HISTORY_POLL_INTERVAL_MS);
+            }
+          }
+        })
+        .catch((failure) => {
+          if (controller.signal.aborted) return;
+          if (failure.status === 401) {
+            navigate('/login', { replace: true });
+          }
+        });
+    };
+
+    timeoutId = window.setTimeout(poll, HISTORY_POLL_INTERVAL_MS);
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeoutId);
+    };
+  }, [hasActiveAnalysis, page, navigate]);
 
   if (error) {
     return (
@@ -59,6 +98,20 @@ function History({ page }) {
 
   return (
     <>
+      <div className="analysis-history__toolbar">
+        {hasActiveAnalysis && (
+          <p className="analysis-history__hint" role="status">
+            Refreshing automatically while queued or running analyses complete.
+          </p>
+        )}
+        <button
+          type="button"
+          className="analysis-history__refresh"
+          onClick={() => setAttempt((current) => current + 1)}
+        >
+          Refresh history
+        </button>
+      </div>
       <div className="analysis-history__table" role="region" aria-label="Analysis history table" tabIndex={0}>
         <table>
           <thead>
@@ -83,12 +136,16 @@ function History({ page }) {
                     </span>
                   </td>
                   <td>
-                    {status === 'COMPLETED' && (
+                    {status === 'COMPLETED' ? (
                       <Link to={`${historyPath}/${encodeURIComponent(id)}/results`}
                         state={{ historyPage: page }}
                         aria-label={`View results for ${name}, requested ${requestedAt}`}>
                         View results
                       </Link>
+                    ) : status === 'FAILED' ? (
+                      <span className="analysis-history__status-note">Execution did not complete</span>
+                    ) : (
+                      <span className="analysis-history__status-note">Pending completion</span>
                     )}
                   </td>
                 </tr>
@@ -115,10 +172,15 @@ export default function AnalysisHistoryPage() {
   const validPage = /^\d+$/.test(pageParam) && Number.isSafeInteger(page);
 
   return (
-    <main className="analysis-history" aria-labelledby="analysis-history-title">
-      <Link to="/espace">Back to workspace</Link>
-      <h1 id="analysis-history-title">Analysis history</h1>
+    <UserPageShell
+      title="Analysis history"
+      titleId="analysis-history-title"
+      description="Track queued, running, completed, and failed analyses for your captures."
+      action={{ href: '/espace#capture-library', label: 'My captures', icon: 'files' }}
+      fallbackClassName="analysis-history"
+      backLink={<Link to="/espace">Back to workspace</Link>}
+    >
       {validPage ? <History key={page} page={page} /> : <p role="alert">The requested history page is invalid.</p>}
-    </main>
+    </UserPageShell>
   );
 }

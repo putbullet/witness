@@ -153,3 +153,36 @@ it('shows unavailable state without a final summary', async () => {
   expect(await screen.findByRole('alert')).toHaveTextContent('Results are unavailable');
   expect(screen.queryByText('Analysis summary')).not.toBeInTheDocument();
 });
+
+it('displays model version, network flow metadata, malicious probability, and honest SHAP status', async () => {
+  getAnalysisResults.mockResolvedValue(result({
+    modelVersion: 'cic-unsw-catboost-v1',
+    predictions: [
+      {
+        flowIndex: 0,
+        observationId: 'obs-0',
+        canonicalLabel: 'MALICIOUS',
+        predictedClass: 'DoS',
+        confidence: 0.91,
+        maliciousProbability: 0.914,
+        sourceIp: '192.0.2.10',
+        destinationIp: '198.51.100.20',
+        sourcePort: 51422,
+        destinationPort: 80,
+        protocolNumber: 6,
+      },
+    ],
+    totalFlows: 1,
+    benignFlows: 0,
+    maliciousFlows: 1,
+    totalElements: 1,
+  }));
+  show();
+
+  expect(await screen.findByText('cic-unsw-catboost-v1')).toBeInTheDocument();
+  expect(screen.getByText('192.0.2.10:51422 → 198.51.100.20:80 (TCP)')).toBeInTheDocument();
+  expect(screen.getByText('91.4%')).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Explainability (SHAP)' })).toBeInTheDocument();
+  expect(screen.getByText('Not yet available from backend API')).toBeInTheDocument();
+  expect(screen.getByText(/not proof of causation/i)).toBeInTheDocument();
+});

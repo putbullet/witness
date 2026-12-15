@@ -6,6 +6,7 @@ import {
   getCapturePreview,
   validationMessageForCapture,
 } from '../../services/captureService.js';
+import { submitAnalysis } from '../../services/analysisService.js';
 
 const STATUS_LABELS = {
   PENDING_VALIDATION: 'Pending validation',
@@ -35,6 +36,39 @@ export default function CaptureList({ captures, onSessionExpired }) {
   const [previewsById, setPreviewsById] = useState({});
   const [loadingPreviewId, setLoadingPreviewId] = useState('');
   const [previewError, setPreviewError] = useState({ id: '', message: '' });
+  const [submittingAnalysisId, setSubmittingAnalysisId] = useState('');
+  const [queuedAnalysesByCapture, setQueuedAnalysesByCapture] = useState({});
+  const [analysisErrorsByCapture, setAnalysisErrorsByCapture] = useState({});
+
+  async function startAnalysis(capture) {
+    if (submittingAnalysisId === capture.id) return;
+    setSubmittingAnalysisId(capture.id);
+    setAnalysisErrorsByCapture((current) => {
+      const next = { ...current };
+      delete next[capture.id];
+      return next;
+    });
+
+    try {
+      const queued = await submitAnalysis({ captureId: capture.id });
+      setQueuedAnalysesByCapture((current) => ({ ...current, [capture.id]: queued }));
+    } catch (error) {
+      if (!onSessionExpired?.(error)) {
+        setAnalysisErrorsByCapture((current) => ({
+          ...current,
+          [capture.id]: {
+            code: error?.code || '',
+            message:
+              error instanceof Error
+                ? error.message
+                : 'Unable to submit this capture for analysis.',
+          },
+        }));
+      }
+    } finally {
+      setSubmittingAnalysisId((current) => (current === capture.id ? '' : current));
+    }
+  }
 
   async function toggleDetails(capture) {
     const requestId = ++detailRequest.current;
@@ -138,36 +172,51 @@ export default function CaptureList({ captures, onSessionExpired }) {
                     {STATUS_LABELS[capture.status] || 'Status unavailable'}
                   </span>
                 </div>
-                <button
-                  type="button"
-                  className="capture-button capture-button--secondary"
-                  onClick={() => toggleDetails(capture)}
-                  disabled={loadingCaptureId === capture.id}
-                  aria-expanded={isOpen}
-                  aria-controls={detailsId}
-                >
-                  {loadingCaptureId === capture.id
-                    ? 'Loading metadata…'
-                    : isOpen
-                      ? 'Hide metadata'
-                      : 'Show metadata'}
-                </button>
-                {capture.status === 'AVAILABLE' && (
+                <div className="capture-card__actions">
+                  {capture.status === 'AVAILABLE' && (
+                    <button
+                      type="button"
+                      className="capture-button capture-button--primary"
+                      onClick={() => startAnalysis(capture)}
+                      disabled={submittingAnalysisId === capture.id}
+                      aria-busy={submittingAnalysisId === capture.id}
+                    >
+                      {submittingAnalysisId === capture.id
+                        ? 'Starting analysis…'
+                        : 'Analyze capture'}
+                    </button>
+                  )}
                   <button
                     type="button"
                     className="capture-button capture-button--secondary"
-                    onClick={() => togglePreview(capture)}
-                    disabled={loadingPreviewId === capture.id}
-                    aria-expanded={isPreviewOpen}
-                    aria-controls={previewId}
+                    onClick={() => toggleDetails(capture)}
+                    disabled={loadingCaptureId === capture.id}
+                    aria-expanded={isOpen}
+                    aria-controls={detailsId}
                   >
-                    {loadingPreviewId === capture.id
-                      ? 'Loading preview…'
-                      : isPreviewOpen
-                        ? 'Hide preview'
-                        : 'Preview dataset'}
+                    {loadingCaptureId === capture.id
+                      ? 'Loading metadata…'
+                      : isOpen
+                        ? 'Hide metadata'
+                        : 'Show metadata'}
                   </button>
-                )}
+                  {capture.status === 'AVAILABLE' && (
+                    <button
+                      type="button"
+                      className="capture-button capture-button--secondary"
+                      onClick={() => togglePreview(capture)}
+                      disabled={loadingPreviewId === capture.id}
+                      aria-expanded={isPreviewOpen}
+                      aria-controls={previewId}
+                    >
+                      {loadingPreviewId === capture.id
+                        ? 'Loading preview…'
+                        : isPreviewOpen
+                          ? 'Hide preview'
+                          : 'Preview dataset'}
+                    </button>
+                  )}
+                </div>
               </div>
 
               <dl className="capture-card__metadata">
@@ -190,9 +239,37 @@ export default function CaptureList({ captures, onSessionExpired }) {
               </dl>
 
               {capture.status === 'AVAILABLE' && (
-                <Link to={`/espace/captures/${encodeURIComponent(capture.id)}/latest-results`}>
-                  View latest analysis results
-                </Link>
+                <div className="capture-card__links">
+                  <Link to={`/espace/captures/${encodeURIComponent(capture.id)}/latest-results`}>
+                    View latest analysis results
+                  </Link>
+                  <Link to="/espace/analyses">View analysis history</Link>
+                </div>
+              )}
+
+              {queuedAnalysesByCapture[capture.id] && (
+                <div className="capture-analysis-notice capture-analysis-notice--queued" role="status">
+                  <p>
+                    <strong>Analysis queued</strong> — status:{' '}
+                    <span>{queuedAnalysesByCapture[capture.id].status}</span> (
+                    <code>{queuedAnalysesByCapture[capture.id].id}</code>).
+                  </p>
+                  <p>
+                    Execution runs asynchronously.{' '}
+                    <Link to="/espace/analyses">Track progress in analysis history</Link>.
+                  </p>
+                </div>
+              )}
+
+              {analysisErrorsByCapture[capture.id] && (
+                <div className="capture-analysis-notice capture-analysis-notice--error" role="alert">
+                  <p>{analysisErrorsByCapture[capture.id].message}</p>
+                  {analysisErrorsByCapture[capture.id].code === 'DUPLICATE_ANALYSIS' && (
+                    <p>
+                      <Link to="/espace/analyses">Check open analysis in history</Link>
+                    </p>
+                  )}
+                </div>
               )}
 
               {detailError.id === capture.id && (
@@ -209,6 +286,18 @@ export default function CaptureList({ captures, onSessionExpired }) {
                       <dt>SHA-256</dt>
                       <dd><code>{detailsById[capture.id].sha256}</code></dd>
                     </div>
+                    {detailsById[capture.id].validation?.packetCount !== null && (
+                      <div>
+                        <dt>Validated packets</dt>
+                        <dd>{detailsById[capture.id].validation.packetCount.toLocaleString()}</dd>
+                      </div>
+                    )}
+                    {detailsById[capture.id].validation?.parserVersion && (
+                      <div>
+                        <dt>Parser</dt>
+                        <dd>{detailsById[capture.id].validation.parserVersion}</dd>
+                      </div>
+                    )}
                   </dl>
                 </div>
               )}

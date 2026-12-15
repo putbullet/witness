@@ -113,3 +113,39 @@ it('rejects unavailable exports and unexpected response types', async () => {
   await expect(getAnalysisResultsCsv({ analysisId, filter: 'all' }))
     .rejects.toThrow('unexpected CSV');
 });
+
+it('accepts optional WIT-14 network metadata and rejects out-of-range maliciousProbability', async () => {
+  const rich = {
+    ...valid(),
+    modelVersion: 'cic-unsw-v1',
+    predictions: [
+      {
+        flowIndex: 0,
+        observationId: 'obs-0',
+        canonicalLabel: 'BENIGN',
+        maliciousProbability: 0.12,
+        sourceIp: '192.0.2.1',
+        destinationIp: '198.51.100.2',
+        sourcePort: 443,
+        destinationPort: 50000,
+        protocolNumber: 6,
+        flowStartedAt: '2026-12-15T10:00:00Z',
+      },
+      {
+        flowIndex: 1,
+        observationId: 'obs-1',
+        canonicalLabel: 'MALICIOUS',
+        maliciousProbability: 0.89,
+      },
+    ],
+  };
+  respond(rich);
+  await expect(getAnalysisResults({ analysisId, page: 0 })).resolves.toEqual(rich);
+
+  const invalidProb = valid();
+  invalidProb.predictions[0].maliciousProbability = 1.5;
+  respond(invalidProb);
+  await expect(getAnalysisResults({ analysisId, page: 0 })).rejects.toThrow(
+    'The server returned unexpected analysis results.',
+  );
+});

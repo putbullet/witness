@@ -10,11 +10,18 @@ const resultsError = (status) => {
     403: 'Your account cannot view analysis results.',
     404: 'No completed analysis results were found.',
     409: 'Results are unavailable for this analysis. It may be unfinished or incomplete.',
+    503: 'The analysis results service is currently unavailable.',
   };
   const error = new Error(messages[status] || 'Unable to load analysis results.');
   error.status = status;
   return error;
 };
+
+const isOptionalString = (value) => value === undefined || value === null || typeof value === 'string';
+const isOptionalPort = (value) =>
+  value === undefined || value === null || (Number.isSafeInteger(value) && value >= 0 && value <= 65535);
+const isOptionalProbability = (value) =>
+  value === undefined || value === null || (Number.isFinite(value) && value >= 0 && value <= 1);
 
 export async function getAnalysisResults({ analysisId, captureId, page, filter = 'all', signal }) {
   if (!FILTERS.includes(filter)) throw new Error('The requested results filter is invalid.');
@@ -42,6 +49,7 @@ export async function getAnalysisResults({ analysisId, captureId, page, filter =
     || results.totalElements !== (filter === 'normal' ? results.benignFlows
       : filter === 'suspicious' ? results.maliciousFlows : results.totalFlows)
     || results.totalPages !== Math.ceil(results.totalElements / 50)
+    || !isOptionalString(results.modelVersion)
     || !Array.isArray(results.predictions)
     || results.predictions.length > 50
     || results.predictions.length !== (page < results.totalPages
@@ -49,6 +57,14 @@ export async function getAnalysisResults({ analysisId, captureId, page, filter =
     || results.predictions.some((row) => !row || !Number.isSafeInteger(row.flowIndex)
       || row.flowIndex < 0 || typeof row.observationId !== 'string'
       || !row.observationId || !['BENIGN', 'MALICIOUS'].includes(row.canonicalLabel)
+      || !isOptionalProbability(row.maliciousProbability)
+      || !isOptionalString(row.sourceIp)
+      || !isOptionalString(row.destinationIp)
+      || !isOptionalPort(row.sourcePort)
+      || !isOptionalPort(row.destinationPort)
+      || (row.protocolNumber !== undefined && row.protocolNumber !== null
+        && (!Number.isSafeInteger(row.protocolNumber) || row.protocolNumber < 0 || row.protocolNumber > 255))
+      || !isOptionalString(row.flowStartedAt)
       || (filter === 'normal' && row.canonicalLabel !== 'BENIGN')
       || (filter === 'suspicious' && row.canonicalLabel !== 'MALICIOUS'))) {
     throw new Error('The server returned unexpected analysis results.');
