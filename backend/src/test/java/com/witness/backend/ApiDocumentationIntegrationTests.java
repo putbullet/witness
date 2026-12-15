@@ -77,6 +77,7 @@ class ApiDocumentationIntegrationTests {
                 "/api/admin/users/{id}/deactivate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
                 "/api/analyses/{analysisId}/results",
+                "/api/analyses/{analysisId}/results/export.csv",
                 "/api/analyses/captures/{captureId}/latest-results"};
         for (String path : paths) {
             assertTrue(spec.path("paths").has(path), path);
@@ -98,11 +99,14 @@ class ApiDocumentationIntegrationTests {
                 .path("required").toString().contains("createdAt"));
         assertTrue(spec.path("components").path("schemas").path("AnalysisResultsResponse")
                 .path("required").toString().contains("predictions"));
+        assertTrue(spec.path("components").path("schemas").path("AnalysisResultsResponse")
+                .path("required").toString().contains("filter"));
         for (String field : new String[] {"totalFlows", "benignFlows", "maliciousFlows", "totalElements"}) {
             assertTrue(spec.path("components").path("schemas").path("AnalysisResultsResponse")
                     .path("properties").has(field), field);
         }
         for (String path : new String[] {"/api/analyses/{analysisId}/results",
+                "/api/analyses/{analysisId}/results/export.csv",
                 "/api/analyses/captures/{captureId}/latest-results"}) {
             for (String code : new String[] {"200", "400", "401", "403", "404", "409"}) {
                 assertTrue(spec.path("paths").path(path).path("get").path("responses").has(code),

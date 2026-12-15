@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
-import { getAnalysisResults } from '../services/analysisResultsService.js';
+import { getAnalysisResults, getAnalysisResultsCsv } from '../services/analysisResultsService.js';
 import './AnalysisResultsPage.css';
 
-function AnalysisSummary({ results, resultPath, returnState }) {
+function AnalysisSummary({ results, firstPagePath, returnState }) {
   const { totalFlows, benignFlows, maliciousFlows } = results;
   const normalPercent = totalFlows === 0 ? 0 : (benignFlows / totalFlows) * 100;
   const suspiciousPercent = totalFlows === 0 ? 0 : (maliciousFlows / totalFlows) * 100;
@@ -37,21 +37,23 @@ function AnalysisSummary({ results, resultPath, returnState }) {
       )}
       <p>Suspicious observations are model predictions, not confirmed attacks.</p>
       <a href="#analysis-details">View detailed results</a>
-      {results.page > 0 && <p><Link to={resultPath} state={returnState}>Go to the first page</Link></p>}
+      {results.page > 0 && <p><Link to={firstPagePath} state={returnState}>Go to the first page</Link></p>}
     </section>
   );
 }
 
-function Results({ analysisId, captureId, page, returnState }) {
+function Results({ analysisId, captureId, page, filter, onFilterChange, returnState }) {
   const navigate = useNavigate();
   const [results, setResults] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
+  const [exportError, setExportError] = useState('');
+  const [exporting, setExporting] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     if (page === null) return undefined;
 
-    getAnalysisResults({ analysisId, captureId, page, signal: controller.signal })
+    getAnalysisResults({ analysisId, captureId, page, filter, signal: controller.signal })
       .then((response) => {
         if (!controller.signal.aborted) setResults(response);
       })
@@ -66,20 +68,62 @@ function Results({ analysisId, captureId, page, returnState }) {
         }
       });
     return () => controller.abort();
-  }, [analysisId, captureId, page, navigate]);
+  }, [analysisId, captureId, page, filter, navigate]);
+
+  async function exportCsv() {
+    setExportError('');
+    setExporting(true);
+    try {
+      const file = await getAnalysisResultsCsv({ analysisId: results.analysisId, filter });
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `analysis-${results.analysisId}-${filter}.csv`;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (error.status === 401) navigate('/login', { replace: true });
+      else setExportError(error.message || 'Unable to export analysis results.');
+    } finally {
+      setExporting(false);
+    }
+  }
 
   if (page === null) return <p role="alert">The requested results page is invalid.</p>;
   if (errorMessage) return <p role="alert">{errorMessage}</p>;
   if (!results) return <p role="status">Loading results…</p>;
 
   const resultPath = `/espace/analyses/${encodeURIComponent(results.analysisId)}/results`;
+  const pagePath = (nextPage) => {
+    const query = new URLSearchParams();
+    if (filter !== 'all') query.set('filter', filter);
+    if (nextPage > 0) query.set('page', String(nextPage));
+    return query.size ? `${resultPath}?${query}` : resultPath;
+  };
   return (
     <>
-      <AnalysisSummary results={results} resultPath={resultPath} returnState={returnState} />
+      <AnalysisSummary results={results} firstPagePath={pagePath(0)} returnState={returnState} />
       <section id="analysis-details" aria-labelledby="analysis-details-title">
         <h2 id="analysis-details-title">Detailed results</h2>
+        <div className="analysis-results__controls">
+          <label htmlFor="results-filter">Filter observations</label>
+          <select id="results-filter" value={filter} onChange={onFilterChange}>
+            <option value="all">All</option>
+            <option value="normal">Normal</option>
+            <option value="suspicious">Suspicious</option>
+          </select>
+          <button type="button" onClick={exportCsv} disabled={exporting}>
+            {exporting ? 'Preparing CSV…' : 'Export CSV'}
+          </button>
+        </div>
+        <p>{results.totalElements.toLocaleString('en-US')} observations match this filter.</p>
+        {exportError && <p role="alert">{exportError}</p>}
         {results.predictions.length === 0 ? (
-          <p>{page === 0 ? 'No observations were recorded.' : 'This page has no observations.'}</p>
+          <p>{results.totalElements === 0
+            ? filter === 'all' ? 'No observations were recorded.' : `No ${filter} observations were found.`
+            : 'This page has no observations.'}</p>
         ) : (
           <>
             <p id="score-description">The model assigns the displayed class a score on a scale from 0 to 1. Treat it as an uncalibrated model output.</p>
@@ -87,19 +131,19 @@ function Results({ analysisId, captureId, page, returnState }) {
               <table aria-describedby="score-description">
                 <thead>
                   <tr>
-                    <th scope="col">Observation</th>
+                    <th scope="col">Observation ID</th>
                     <th scope="col">Classification</th>
                     <th scope="col">Predicted class</th>
                     <th scope="col">Model score</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {results.predictions.map(({ flowIndex, canonicalLabel, predictedClass, confidence }) => {
+                  {results.predictions.map(({ observationId, canonicalLabel, predictedClass, confidence }) => {
                     const label = typeof predictedClass === 'string' ? predictedClass.trim() : '';
                     const hasScore = label && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1;
                     return (
-                      <tr key={flowIndex}>
-                        <th scope="row">{flowIndex + 1}</th>
+                      <tr key={observationId}>
+                        <th scope="row">{observationId}</th>
                         <td>{canonicalLabel === 'BENIGN' ? 'Normal' : 'Suspicious'}</td>
                         <td>{label || 'Unavailable'}</td>
                         <td>{hasScore ? confidence.toString() : 'Unavailable'}</td>
@@ -113,10 +157,10 @@ function Results({ analysisId, captureId, page, returnState }) {
         )}
         {results.totalPages > 1 && (
           <nav className="analysis-results__pagination" aria-label="Result pages">
-            {page > 0 && <Link to={`${resultPath}?page=${page - 1}`} state={returnState}>Previous</Link>}
+            {page > 0 && <Link to={pagePath(page - 1)} state={returnState}>Previous</Link>}
             <span>Page {page + 1} of {results.totalPages}</span>
             {page + 1 < results.totalPages && (
-              <Link to={`${resultPath}?page=${page + 1}`} state={returnState}>Next</Link>
+              <Link to={pagePath(page + 1)} state={returnState}>Next</Link>
             )}
           </nav>
         )}
@@ -127,7 +171,7 @@ function Results({ analysisId, captureId, page, returnState }) {
 
 export default function AnalysisResultsPage() {
   const { analysisId, captureId } = useParams();
-  const [search] = useSearchParams();
+  const [search, setSearch] = useSearchParams();
   const { state } = useLocation();
   const historyPage = state?.historyPage;
   const fromHistory = analysisId && Number.isSafeInteger(historyPage) && historyPage >= 0;
@@ -135,6 +179,14 @@ export default function AnalysisResultsPage() {
   const page = /^\d+$/.test(pageParam) && Number.isSafeInteger(Number(pageParam))
     ? Number(pageParam)
     : null;
+  const filter = search.get('filter') ?? 'all';
+  const validFilter = ['all', 'normal', 'suspicious'].includes(filter);
+
+  const changeFilter = (event) => {
+    const next = new URLSearchParams();
+    if (event.target.value !== 'all') next.set('filter', event.target.value);
+    setSearch(next, { state });
+  };
 
   return (
     <main className="analysis-results" aria-labelledby="analysis-results-title">
@@ -142,13 +194,15 @@ export default function AnalysisResultsPage() {
         ? <Link to={`/espace/analyses?page=${historyPage}`}>Back to analysis history</Link>
         : <Link to="/espace#capture-library">Back to captures</Link>}
       <h1 id="analysis-results-title">Analysis results</h1>
-      <Results
-        key={`${analysisId ? 'analysis' : 'capture'}:${analysisId ?? captureId}:${page}`}
+      {validFilter ? <Results
+        key={`${analysisId ? 'analysis' : 'capture'}:${analysisId ?? captureId}:${page}:${filter}`}
         analysisId={analysisId}
         captureId={captureId}
         page={page}
+        filter={filter}
+        onFilterChange={changeFilter}
         returnState={fromHistory ? { historyPage } : undefined}
-      />
+      /> : <p role="alert">The requested results filter is invalid.</p>}
     </main>
   );
 }

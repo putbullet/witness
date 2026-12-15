@@ -8,16 +8,16 @@ import java.util.List;
 import java.util.UUID;
 
 @Schema(description = "One page of persisted predictions from a completed, owned analysis.",
-        requiredProperties = {"analysisId", "page", "totalPages", "predictions",
+        requiredProperties = {"analysisId", "page", "totalPages", "filter", "predictions",
                 "captureId", "modelVersionId", "modelVersion", "totalFlows",
                 "benignFlows", "maliciousFlows", "totalElements"})
-public record AnalysisResultsResponse(UUID analysisId, int page, int totalPages,
+public record AnalysisResultsResponse(UUID analysisId, int page, int totalPages, String filter,
         List<ObservationResult> predictions, UUID captureId, UUID modelVersionId,
         String modelVersion,
         @Schema(description = "Total classified observations across all pages.") long totalFlows,
         @Schema(description = "Persisted BENIGN predictions across all pages (Normal).") long benignFlows,
         @Schema(description = "Persisted MALICIOUS predictions across all pages (Suspicious model predictions).") long maliciousFlows,
-        @Schema(description = "Total persisted prediction rows across all pages.") long totalElements) {
+        @Schema(description = "Prediction rows matching the filter across all pages.") long totalElements) {
 
     @Schema(description = "Persisted flow result. Detailed class and confidence may be unavailable on legacy rows.",
             requiredProperties = {"flowIndex", "canonicalLabel", "predictedClass", "confidence",

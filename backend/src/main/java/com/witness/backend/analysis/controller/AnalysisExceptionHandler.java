@@ -45,13 +45,14 @@ public class AnalysisExceptionHandler {
             case ACCOUNT_INACTIVE -> HttpStatus.FORBIDDEN;
             case ANALYSIS_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case RESULTS_NOT_READY -> HttpStatus.CONFLICT;
-            case INVALID_RESULTS_PAGE -> HttpStatus.BAD_REQUEST;
+            case INVALID_RESULTS_PAGE, INVALID_RESULTS_FILTER -> HttpStatus.BAD_REQUEST;
         };
         String message = switch (failure.code()) {
             case ACCOUNT_INACTIVE -> "This account cannot view analysis results.";
             case ANALYSIS_NOT_FOUND -> "No analysis results were found.";
             case RESULTS_NOT_READY -> "Results are unavailable for this analysis.";
             case INVALID_RESULTS_PAGE -> "The requested results page is invalid.";
+            case INVALID_RESULTS_FILTER -> "The requested results filter is invalid.";
         };
         return ResponseEntity.status(status).body(new AnalysisErrorResponse(failure.code().name(), message));
     }

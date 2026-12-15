@@ -20,6 +20,8 @@ import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
 import java.util.UUID;
+import org.springframework.http.HttpHeaders;
+import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -90,7 +92,7 @@ public class AnalysisController {
     }
 
     @GetMapping("/{analysisId}/results")
-    @Operation(summary = "Read completed analysis results", description = "Returns 50 predictions per page to the analysis owner.")
+    @Operation(summary = "Read completed analysis results", description = "Returns 50 predictions per page to the analysis owner; filter is all, normal or suspicious.")
     @ApiResponses({
             @ApiResponse(responseCode = "200", description = "Completed predictions"),
             @ApiResponse(responseCode = "400", description = "Invalid analysis ID or page",
@@ -107,8 +109,32 @@ public class AnalysisController {
     public AnalysisResultsResponse results(
             @Parameter(description = "Analysis UUID") @PathVariable UUID analysisId,
             @Parameter(description = "Zero-based page of 50 predictions") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "all, normal or suspicious") @RequestParam(defaultValue = "all") String filter,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
-        return results.byAnalysis(analysisId, page, user);
+        return results.byAnalysis(analysisId, page, filter, user);
+    }
+
+    @GetMapping(value = "/{analysisId}/results/export.csv", produces = "text/csv")
+    @Operation(summary = "Export filtered completed predictions as CSV",
+            description = "Exports every prediction matching the selected filter, in flow order, to the analysis owner.")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "CSV file with a header and matching predictions"),
+            @ApiResponse(responseCode = "400", description = "Invalid analysis ID or filter"),
+            @ApiResponse(responseCode = "401", description = "Session required"),
+            @ApiResponse(responseCode = "403", description = "USER role required"),
+            @ApiResponse(responseCode = "404", description = "Analysis missing or owned by another user"),
+            @ApiResponse(responseCode = "409", description = "Analysis not completed or results incomplete")
+    })
+    public ResponseEntity<byte[]> exportResults(
+            @Parameter(description = "Analysis UUID") @PathVariable UUID analysisId,
+            @Parameter(description = "all, normal or suspicious") @RequestParam(defaultValue = "all") String filter,
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
+        byte[] csv = results.exportCsv(analysisId, filter, user);
+        return ResponseEntity.ok()
+                .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
+                .header(HttpHeaders.CONTENT_DISPOSITION,
+                        "attachment; filename=\"analysis-" + analysisId + ".csv\"")
+                .body(csv);
     }
 
     @GetMapping("/captures/{captureId}/latest-results")
@@ -130,7 +156,8 @@ public class AnalysisController {
     public AnalysisResultsResponse latestResults(
             @Parameter(description = "Capture UUID") @PathVariable UUID captureId,
             @Parameter(description = "Zero-based page of 50 predictions") @RequestParam(defaultValue = "0") int page,
+            @Parameter(description = "all, normal or suspicious") @RequestParam(defaultValue = "all") String filter,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
-        return results.latestForCapture(captureId, page, user);
+        return results.latestForCapture(captureId, page, filter, user);
     }
 }

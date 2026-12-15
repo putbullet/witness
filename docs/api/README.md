@@ -23,6 +23,7 @@ the loaded manifest, with finite numbers.
 | Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | Implemented (WIT-14) | Verify stored capture size and SHA-256, extract flows and prepare version-compatible features. |
 | React → Spring Boot | `GET /api/analyses/{analysisId}/results`, `GET /api/analyses/captures/{captureId}/latest-results` | Implemented (WIT-12) | Return a page of completed predictions to the owner. |
 | React → Spring Boot | `GET /api/analyses?page=0` | Implemented (WIT-20) | List the signed-in user's analyses from newest to oldest. |
+| React → Spring Boot | `GET /api/analyses/{analysisId}/results/export.csv` | Implemented (WIT-21) | Export the owner's completed predictions matching the selected filter. |
 
 Capture import, validation, preview and authentication already have separate
 contracts in [backend/README.md](../../backend/README.md). React currently uses
@@ -72,13 +73,31 @@ to their saved results by analysis ID.
 For WIT-13, `totalFlows`, `benignFlows` and `maliciousFlows` come from the
 completed analysis record and cover every page. The results reader checks them
 against all persisted prediction rows: counts must be nonnegative,
-`totalFlows = benignFlows + maliciousFlows = totalElements`, and the per-label
+`totalFlows = benignFlows + maliciousFlows`, and the per-label
 counts must match persisted `BENIGN` and `MALICIOUS` rows. The UI shows
 `BENIGN` as Normal and `MALICIOUS` as Suspicious. It renders a final summary
 only for a coherent completed response; `409` leaves it unavailable. The
 capture route identifies the selected completed analysis with `analysisId`,
 which anchors later pages. Suspicious is a model prediction, not a confirmed
 attack; model scores are uncalibrated and errors remain possible.
+
+WIT-21 adds `filter=all|normal|suspicious` to both results routes. The default
+is `all`. The response includes the selected `filter`; `totalElements` and
+`totalPages` describe only matching predictions, while `totalFlows`,
+`benignFlows` and `maliciousFlows` still describe the complete analysis.
+Predictions remain ordered by `flowIndex` and paged in groups of 50. A filter
+with no matches returns an empty page and zero matching elements.
+
+`GET /api/analyses/{analysisId}/results/export.csv?filter=suspicious` returns
+every matching observation in that same order, including those on later pages.
+The UTF-8 CSV has the header
+`observation_id,classification,predicted_class,score`; the score is blank when
+unavailable. Text fields are quoted, embedded quotes are doubled, and values
+that start with spreadsheet formula characters receive a leading apostrophe.
+The file contains only its header when the filter has no matches. A USER session
+is required. Missing or foreign analysis IDs return `404`; an unfinished,
+failed or incomplete analysis returns `409`; an invalid filter returns `400`.
+ADMIN has no implicit access to this export.
 
 ### Internal conventions
 
