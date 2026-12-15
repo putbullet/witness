@@ -1,10 +1,42 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
+import UserPageShell from '../components/layout/UserPageShell.jsx';
 import { getAnalysisResults, getAnalysisResultsCsv } from '../services/analysisResultsService.js';
 import './AnalysisResultsPage.css';
 
+const PROTOCOL_NAMES = {
+  1: 'ICMP',
+  6: 'TCP',
+  17: 'UDP',
+  47: 'GRE',
+  50: 'ESP',
+  51: 'AH',
+  58: 'ICMPv6',
+  132: 'SCTP',
+};
+
+function formatFlowEndpoint(row) {
+  const { sourceIp, destinationIp, sourcePort, destinationPort, protocolNumber } = row;
+  if (!sourceIp && !destinationIp) return '—';
+  const source = sourceIp ? (sourcePort !== null && sourcePort !== undefined ? `${sourceIp}:${sourcePort}` : sourceIp) : '—';
+  const destination = destinationIp
+    ? (destinationPort !== null && destinationPort !== undefined ? `${destinationIp}:${destinationPort}` : destinationIp)
+    : '—';
+  const protocol = Number.isSafeInteger(protocolNumber)
+    ? ` (${PROTOCOL_NAMES[protocolNumber] || `Proto ${protocolNumber}`})`
+    : '';
+  return `${source} → ${destination}${protocol}`;
+}
+
+function formatProbability(value) {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value < 0 || value > 1) {
+    return '—';
+  }
+  return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value * 100)}%`;
+}
+
 function AnalysisSummary({ results, firstPagePath, returnState }) {
-  const { totalFlows, benignFlows, maliciousFlows } = results;
+  const { totalFlows, benignFlows, maliciousFlows, modelVersion } = results;
   const normalPercent = totalFlows === 0 ? 0 : (benignFlows / totalFlows) * 100;
   const suspiciousPercent = totalFlows === 0 ? 0 : (maliciousFlows / totalFlows) * 100;
   const percent = (value) => `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value)}%`;
@@ -12,7 +44,14 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
   return (
     <section className="analysis-results__summary" aria-labelledby="analysis-summary-title">
       <h2 id="analysis-summary-title">Analysis summary</h2>
-      <p>Completed analysis <code>{results.analysisId}</code></p>
+      <p>
+        Completed analysis <code>{results.analysisId}</code>
+        {modelVersion && (
+          <>
+            {' '}· Model version <code>{modelVersion}</code>
+          </>
+        )}
+      </p>
       <div className="analysis-results__cards">
         <div className="analysis-results__card">
           <span>Total observations</span>
@@ -38,6 +77,24 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
       <p>Suspicious observations are model predictions, not confirmed attacks.</p>
       <a href="#analysis-details">View detailed results</a>
       {results.page > 0 && <p><Link to={firstPagePath} state={returnState}>Go to the first page</Link></p>}
+    </section>
+  );
+}
+
+function ExplainabilityStatus() {
+  return (
+    <section className="analysis-results__explainability" aria-labelledby="explainability-title">
+      <h2 id="explainability-title">Explainability (SHAP)</h2>
+      <p className="analysis-results__explainability-badge">Not yet available from backend API</p>
+      <p>
+        Per-flow and global SHAP feature attributions are not yet exposed by the Spring Boot analysis
+        endpoints (the engine <code>TreeExplainer</code> helper and database schema exist, while backend
+        orchestration and API delivery remain pending).
+      </p>
+      <p>
+        When enabled, SHAP values show how individual network-flow features positively or negatively
+        influence a model prediction—they provide model interpretability, not proof of causation.
+      </p>
     </section>
   );
 }
@@ -92,7 +149,14 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
   }
 
   if (page === null) return <p role="alert">The requested results page is invalid.</p>;
-  if (errorMessage) return <p role="alert">{errorMessage}</p>;
+  if (errorMessage) {
+    return (
+      <div className="analysis-results__error">
+        <p role="alert">{errorMessage}</p>
+        <p><Link to="/espace/analyses">Check analysis status in history</Link></p>
+      </div>
+    );
+  }
   if (!results) return <p role="status">Loading results…</p>;
 
   const resultPath = `/espace/analyses/${encodeURIComponent(results.analysisId)}/results`;
@@ -105,6 +169,7 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
   return (
     <>
       <AnalysisSummary results={results} firstPagePath={pagePath(0)} returnState={returnState} />
+      <ExplainabilityStatus />
       <section id="analysis-details" aria-labelledby="analysis-details-title">
         <h2 id="analysis-details-title">Detailed results</h2>
         <div className="analysis-results__controls">
@@ -132,21 +197,26 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
                 <thead>
                   <tr>
                     <th scope="col">Observation ID</th>
+                    <th scope="col">Network flow</th>
                     <th scope="col">Classification</th>
                     <th scope="col">Predicted class</th>
                     <th scope="col">Model score</th>
+                    <th scope="col">Suspicious probability</th>
                   </tr>
                 </thead>
                 <tbody>
-                  {results.predictions.map(({ observationId, canonicalLabel, predictedClass, confidence }) => {
+                  {results.predictions.map((row) => {
+                    const { observationId, canonicalLabel, predictedClass, confidence, maliciousProbability } = row;
                     const label = typeof predictedClass === 'string' ? predictedClass.trim() : '';
                     const hasScore = label && Number.isFinite(confidence) && confidence >= 0 && confidence <= 1;
                     return (
                       <tr key={observationId}>
                         <th scope="row">{observationId}</th>
+                        <td>{formatFlowEndpoint(row)}</td>
                         <td>{canonicalLabel === 'BENIGN' ? 'Normal' : 'Suspicious'}</td>
                         <td>{label || 'Unavailable'}</td>
                         <td>{hasScore ? confidence.toString() : 'Unavailable'}</td>
+                        <td>{formatProbability(maliciousProbability)}</td>
                       </tr>
                     );
                   })}
@@ -189,11 +259,16 @@ export default function AnalysisResultsPage() {
   };
 
   return (
-    <main className="analysis-results" aria-labelledby="analysis-results-title">
-      {fromHistory
+    <UserPageShell
+      title="Analysis results"
+      titleId="analysis-results-title"
+      description="Inspect persisted flow classifications, filter predictions, and export CSV reports."
+      action={{ href: '/espace/analyses', label: 'Analysis history', icon: 'history' }}
+      fallbackClassName="analysis-results"
+      backLink={fromHistory
         ? <Link to={`/espace/analyses?page=${historyPage}`}>Back to analysis history</Link>
         : <Link to="/espace#capture-library">Back to captures</Link>}
-      <h1 id="analysis-results-title">Analysis results</h1>
+    >
       {validFilter ? <Results
         key={`${analysisId ? 'analysis' : 'capture'}:${analysisId ?? captureId}:${page}:${filter}`}
         analysisId={analysisId}
@@ -203,6 +278,6 @@ export default function AnalysisResultsPage() {
         onFilterChange={changeFilter}
         returnState={fromHistory ? { historyPage } : undefined}
       /> : <p role="alert">The requested results filter is invalid.</p>}
-    </main>
+    </UserPageShell>
   );
 }

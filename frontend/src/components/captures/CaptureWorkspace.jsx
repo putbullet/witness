@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { Link, useNavigate } from 'react-router';
 import CaptureImportForm from './CaptureImportForm.jsx';
 import CaptureList from './CaptureList.jsx';
 import WorkspaceIcon from '../layout/WorkspaceIcon.jsx';
@@ -98,23 +98,57 @@ export default function CaptureWorkspace() {
     };
   }, [hasActiveValidation, refreshCaptures]);
 
+  const availableCount = captures.filter(({ status }) => status === 'AVAILABLE').length;
+  const validatingCount = captures.filter(
+    ({ status }) => status === 'PENDING_VALIDATION' || status === 'VALIDATING',
+  ).length;
+  const failedCount = captures.filter(
+    ({ status }) => status === 'REJECTED' || status === 'VALIDATION_FAILED',
+  ).length;
+
   return (
     <section className="capture-workspace" aria-labelledby="captures-title">
       <div className="capture-workspace__header">
         <div>
           <h2 id="captures-title">Your captures</h2>
-          <p>Import and review capture metadata for your account.</p>
+          <p>Import, validate, preview, and submit PCAP/PCAPNG captures for analysis.</p>
         </div>
-        <button
-          type="button"
-          className="capture-button capture-button--secondary"
-          onClick={() => refreshCaptures()}
-          disabled={isLoading}
-          aria-busy={isLoading}
-        >
-          {isLoading ? 'Refreshing…' : 'Refresh list'}
-        </button>
+        <div className="capture-workspace__header-actions">
+          <Link className="capture-button capture-button--secondary capture-button--link" to="/espace/analyses">
+            View analysis history
+          </Link>
+          <button
+            type="button"
+            className="capture-button capture-button--secondary"
+            onClick={() => refreshCaptures()}
+            disabled={isLoading}
+            aria-busy={isLoading}
+          >
+            {isLoading ? 'Refreshing…' : 'Refresh list'}
+          </button>
+        </div>
       </div>
+
+      {captures.length > 0 && (
+        <dl className="capture-summary-strip" aria-label="Capture status summary">
+          <div>
+            <dt>Total captures</dt>
+            <dd>{captures.length}</dd>
+          </div>
+          <div>
+            <dt>Ready for analysis</dt>
+            <dd>{availableCount}</dd>
+          </div>
+          <div>
+            <dt>Pending / Validating</dt>
+            <dd>{validatingCount}</dd>
+          </div>
+          <div>
+            <dt>Rejected / Failed</dt>
+            <dd>{failedCount}</dd>
+          </div>
+        </dl>
+      )}
 
       <div className="capture-workspace__grid">
         <CaptureImportForm

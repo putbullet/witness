@@ -7,6 +7,54 @@
   border-radius: 0.75rem;
 }
 
+.dashboard-content .analysis-results {
+  width: 100%;
+  margin: 0;
+}
+
+.analysis-results > a:first-child,
+.analysis-results__error a {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--color-brand);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.analysis-results > a:first-child:hover,
+.analysis-results__error a:hover {
+  text-decoration: underline;
+}
+
+.analysis-results__explainability {
+  margin: 1.5rem 0 2rem;
+  padding: 1rem 1.25rem;
+  background: var(--color-surface-quiet);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.analysis-results__explainability h2 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+
+.analysis-results__explainability p {
+  margin: 0.4rem 0 0;
+}
+
+.analysis-results__explainability-badge {
+  display: inline-block;
+  margin: 0 0 0.35rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  background: #edf0ef;
+  color: #384743;
+  font-size: 0.8rem;
+  font-weight: 500;
+}
+
 .analysis-results p {
   color: var(--color-muted);
 }

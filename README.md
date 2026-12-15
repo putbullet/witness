@@ -36,10 +36,13 @@ flowchart LR
 
 | Service | Technology & Responsibility | Implementation Status |
 |---|---|---|
-| **Frontend** (`frontend/`) | React 19, Vite, Nginx reverse proxy. Login/logout, admin user creation, capture upload, status polling, and packet preview UI. | **Implemented** (auth, admin, capture UI); analysis submission & results/XAI UI **Planned** |
-| **Backend** (`backend/`) | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0. Session/CSRF auth, RBAC & owner isolation, capture storage, `CaptureValidationWorker`, `AnalysisSubmissionService`, `AnalysisLifecycleService`, `AnalysisEngineClient`. | **Implemented** (auth, capture lifecycle, analysis submission & engine client); `WIT-14` `AnalysisResultService` **Planned** |
-| **AI Engine** (`engine/`) | Python 3.12.16, FastAPI, Scapy, CICFlowMeter `0.5.0`, CatBoost `1.2.10`, SHAP `0.54.1`. Internal validation, preview, flow extraction, preprocessing, classification, and SHAP helper. | **Validation & preview implemented**; **ML services implemented in engine**, awaiting approved model (`WIT-44`/`WIT-45`/`WIT-46`) and `WIT-14` wiring |
-| **Database** (`database/migrations/`) | PostgreSQL 16.16 + Flyway (`V1`–`V10`). 11 tables (`users`, `captures`, `model_versions`, `model_evaluations`, `analyses`, `analysis_events`, `flow_predictions`, `shap_explanations`, `analysis_feature_importance`, `analysis_artifacts`, `audit_logs`) + `model_evaluation_metrics` view. | **Implemented** (`V1`–`V10`); `predicted_class` persistence for US12 under evaluation |
+| **Frontend** (`frontend/`) | React 19, Vite, Nginx reverse proxy. Login/logout, admin user creation, capture upload, validation polling, packet preview, analysis submission, live analysis history, filtered results, CSV export, and SHAP status notice. | **Implemented** (auth, admin, captures, analysis submission, history, results & CSV export); SHAP charts await backend explanation API |
+| **Backend** (`backend/`) | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0. Session/CSRF auth, RBAC & owner isolation, capture storage, `CaptureValidationWorker`, `AnalysisSubmissionService`, `AnalysisLifecycleService`, `AnalysisEngineClient`, `DatabaseAnalysisResultService`, `AnalysisHistoryReader`, `AnalysisResultsReader`. | **Implemented** (auth, capture lifecycle, analysis submission, persistence, history, results, CSV export); SHAP API endpoints **Planned** |
+| **AI Engine** (`engine/`) | Python 3.12.16, FastAPI, Scapy, CICFlowMeter `0.5.0`, CatBoost `1.2.10`, SHAP `0.54.1`. Internal validation, preview, flow extraction, preprocessing, classification, and SHAP helper. | **Validation, preview, preparation & classification routes implemented**; awaiting approved trained model (`WIT-44`/`WIT-45`/`WIT-46`) |
+| **Database** (`database/migrations/`) | PostgreSQL 16.16 + Flyway (`V1`–`V12`). 11 tables (`users`, `captures`, `model_versions`, `model_evaluations`, `analyses`, `analysis_events`, `flow_predictions`, `shap_explanations`, `analysis_feature_importance`, `analysis_artifacts`, `audit_logs`) + `model_evaluation_metrics` view. | **Implemented** (`V1`–`V12`, including `predicted_class`, `confidence`, and `observation_id`) |
+
+- **Frontend ↔ Spring Boot:** Browser requests go to `/api/*` (proxied by Nginx in Docker or Vite in local dev) using the `JSESSIONID` HttpOnly session cookie and a fresh `X-CSRF-TOKEN` from `GET /api/auth/csrf` on write operations.
+- **Spring Boot ↔ FastAPI:** Backend calls `ENGINE_BASE_URL` (`http://engine:8000`) over the private Docker bridge network using `Authorization: Bearer <WITNESS_ENGINE_INTERNAL_TOKEN>`; the browser never calls FastAPI directly.
 
 See [docs/infrastructure.md](docs/infrastructure.md) and [docs/database.md](docs/database.md) for deployment and schema details.
 
@@ -54,8 +57,8 @@ flowchart LR
     F --> PR["4. Feature Validation &<br/>Preprocessing<br/>(Scaffolded; Schema Blocked)"]
     PR --> M["5. CatBoost Inference<br/>(Endpoint Ready; No Model)"]
     M --> C["6. Normal / Suspicious +<br/>Detailed Class<br/>(Contract Ready)"]
-    C --> S["7. SHAP TreeExplainer<br/>(Helper Ready; Orchestration Planned)"]
-    S --> DB["8. Backend Persistence & UI<br/>(WIT-14 / UI Planned)"]
+    C --> S["7. SHAP TreeExplainer<br/>(Helper Ready; API Planned)"]
+    S --> DB["8. Backend Persistence & UI<br/>(Implemented)"]
 ```
 
 ### Training vs. Inference vs. Explainability
@@ -74,7 +77,7 @@ flowchart LR
 | 5–6. Classification (`WIT-11`) | `engine/app/services/predictor.py`, `/internal/predictions/classify` | **In Progress / No Approved Model** | Returns `503 MODEL_NOT_READY` until a validated model is loaded; preserves `normal`/`suspicious` + `predictedClass` |
 | 7. SHAP explanations (`US12`) | `engine/app/services/explainer.py` | **Helper Implemented / Orchestration Planned** | `TreeExplainer` verified locally; persistence & UI planned |
 | 8. Model training (`WIT-46`) | `engine/training/` | **Blocked** | Guarded by `BLOCKED_PENDING_WIT_44_AND_WIT_45`; awaiting Yassine's `WIT-45` & team `WIT-44` approval |
-| 9. Backend result orchestration (`WIT-14`) | `AnalysisResultService` | **Planned** | Backend `AnalysisWorker` remains idle until `WIT-14` supplies `AnalysisResultService` |
+| 9. Backend result orchestration (`WIT-14`) | `DatabaseAnalysisResultService`, `EngineAnalysisObservationPreparer`, `AnalysisResultsReader`, `AnalysisHistoryReader` | **Implemented** | Observation preparation, prediction persistence, history, filtering, and CSV export are merged; live inference still requires an approved model (`WIT-46`) |
 
 For the deep technical specification, see [docs/ai-architecture.md](docs/ai-architecture.md), [docs/ml/model-and-dataset-study.md](docs/ml/model-and-dataset-study.md), [docs/ml/cic-unsw-dataset-audit.md](docs/ml/cic-unsw-dataset-audit.md), and [docs/analysis-api.md](docs/analysis-api.md).
 
@@ -106,7 +109,7 @@ witness/
 ├── frontend/                 # React application and Nginx image
 ├── backend/                  # Spring Boot modular monolith
 ├── engine/                   # FastAPI engine, ML services, training scaffold, tests
-├── database/migrations/      # Flyway migrations (V1–V10)
+├── database/migrations/      # Flyway migrations (V1–V12)
 ├── dataset/                  # Dataset documentation, SHA-256 manifests, local raw/ (ignored)
 ├── scripts/                  # Team setup scripts (setup_dataset.py)
 ├── infrastructure/nginx/     # Reverse proxy configuration

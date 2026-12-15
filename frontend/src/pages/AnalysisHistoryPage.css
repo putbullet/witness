@@ -7,6 +7,60 @@
   border-radius: 0.75rem;
 }
 
+.dashboard-content .analysis-history {
+  width: 100%;
+  margin: 0;
+}
+
+.analysis-history > a:first-child {
+  display: inline-block;
+  margin-bottom: 0.75rem;
+  color: var(--color-brand);
+  font-size: 0.9rem;
+  font-weight: 500;
+  text-decoration: none;
+}
+
+.analysis-history > a:first-child:hover {
+  text-decoration: underline;
+}
+
+.analysis-history__toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  margin: 1rem 0;
+}
+
+.analysis-history__hint {
+  margin: 0;
+  font-size: 0.875rem;
+}
+
+.analysis-history__refresh {
+  min-height: 2.35rem;
+  margin-left: auto;
+  padding: 0.4rem 0.85rem;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.45rem;
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 500;
+}
+
+.analysis-history__refresh:hover {
+  background: var(--color-surface-quiet);
+}
+
+.analysis-history__status-note {
+  color: var(--color-muted);
+  font-size: 0.85rem;
+}
+
 .analysis-history p {
   color: var(--color-muted);
 }
