@@ -8,6 +8,8 @@ import org.springframework.data.jpa.repository.JpaRepository;
 /** Persistence operations for capture metadata owned by the capture module. */
 public interface CaptureRepository extends JpaRepository<Capture, UUID> {
 
+    List<Capture> findAllByOwnerIdAndIdIn(UUID ownerId, List<UUID> ids);
+
     /**
      * Lists non-deleted captures for an owner, newest first.
      *

@@ -22,7 +22,7 @@ the loaded manifest, with finite numbers.
 | Spring Boot → FastAPI | `GET /internal/analysis-readiness` | Implemented (WIT-14) | Authenticate the worker and confirm the loaded pipeline matches the active evaluated model. |
 | Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | Implemented (WIT-14) | Verify stored capture size and SHA-256, extract flows and prepare version-compatible features. |
 | React → Spring Boot | `GET /api/analyses/{analysisId}/results`, `GET /api/analyses/captures/{captureId}/latest-results` | Implemented (WIT-12) | Return a page of completed predictions to the owner. |
-| React → Spring Boot | Personal analysis history | Planned (WIT-20) | List a user's analyses; WIT-14 covers durable results for an identified analysis. |
+| React → Spring Boot | `GET /api/analyses?page=0` | Implemented (WIT-20) | List the signed-in user's analyses from newest to oldest. |
 
 Capture import, validation, preview and authentication already have separate
 contracts in [backend/README.md](../../backend/README.md). React currently uses
@@ -60,6 +60,14 @@ WIT-14 extends those pages with capture and model identifiers, version, committe
 counts, observation IDs, malicious probability, and optional network metadata.
 Each page contains at most 50 predictions. Missing and foreign analyses share
 `404`; non-completed or incomplete results return `409`.
+
+Personal history uses a zero-based `page` parameter and returns
+`{ page, hasNext, analyses }`, with up to 25 entries per page and no filters.
+Each entry contains `id`, `captureId`, `captureName`, `createdAt` (the request
+time in UTC), and `status` (`PENDING`, `RUNNING`, `COMPLETED`, or `FAILED`).
+The backend derives the owner from the session. An empty history returns
+`200` with an empty `analyses` array. The dashboard links completed entries
+to their saved results by analysis ID.
 
 For WIT-13, `totalFlows`, `benignFlows` and `maliciousFlows` come from the
 completed analysis record and cover every page. The results reader checks them
@@ -169,8 +177,6 @@ serializes records to camelCase JSON and deserializes the engine's response.
   production model is supplied by this repository. Until an evaluated model
   and deployment approval values are provided, the engine reports
   `model_ready: false` and classification returns `503 MODEL_NOT_READY`.
-* **WIT-20:** Personal analysis history is planned. The WIT-12 results page
-  can be linked using the analysis ID once history is available.
 
 The classification endpoint accepts prepared observations only. It cannot
 receive a raw PCAP/PCAPNG and it has no fallback predictions.

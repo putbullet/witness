@@ -4,6 +4,8 @@ import java.util.List;
 import java.util.UUID;
 import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.model.AnalysisStatus;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Slice;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Lock;
 import org.springframework.data.jpa.repository.Query;
@@ -14,6 +16,8 @@ import java.util.Optional;
 public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
 
     Optional<Analysis> findByIdAndRequestedBy(UUID id, UUID requestedBy);
+
+    Slice<Analysis> findAllByRequestedByOrderByCreatedAtDescIdDesc(UUID requestedBy, Pageable pageable);
 
     Optional<Analysis> findFirstByCaptureIdAndRequestedByAndStatusOrderByFinishedAtDescIdDesc(
             UUID captureId, UUID requestedBy, AnalysisStatus status);

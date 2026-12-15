@@ -6,6 +6,7 @@ const navigation = [
   { label: 'Overview', href: '#overview', icon: 'overview' },
   { label: 'Import capture', href: '#capture-import', icon: 'upload' },
   { label: 'My captures', href: '#capture-library', icon: 'files' },
+  { label: 'Analysis history', href: '/espace/analyses', icon: 'history' },
 ];
 
 export default function UserDashboard(props) {

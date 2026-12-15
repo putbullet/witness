@@ -28,6 +28,7 @@ const iconShapes = {
   ),
   upload: (<><path d="M12 16V4m-4 4 4-4 4 4" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></>),
   files: (<><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></>),
+  history: (<><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
   mail: (
     <>

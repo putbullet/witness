@@ -4,8 +4,11 @@ import com.witness.backend.capture.CaptureLookup;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
-import java.util.UUID;
+import java.util.List;
+import java.util.Map;
 import java.util.Optional;
+import java.util.UUID;
+import java.util.stream.Collectors;
 import org.springframework.context.annotation.Profile;
 import org.springframework.stereotype.Service;
 
@@ -31,5 +34,14 @@ public class CaptureLookupService implements CaptureLookup {
                 capture.getId(), capture.getStatus() == CaptureStatus.AVAILABLE,
                 capture.getDeletedAt() != null, capture.getStorageKey(),
                 capture.getSizeBytes(), capture.getSha256()));
+    }
+
+    @Override
+    public Map<UUID, String> findNamesForOwner(UUID ownerId, List<UUID> captureIds) {
+        if (captureIds.isEmpty()) {
+            return Map.of();
+        }
+        return repository.findAllByOwnerIdAndIdIn(ownerId, captureIds).stream()
+                .collect(Collectors.toMap(Capture::getId, Capture::getOriginalFilename));
     }
 }

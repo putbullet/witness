@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router';
+import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import { getAnalysisResults } from '../services/analysisResultsService.js';
 import './AnalysisResultsPage.css';
 
-function AnalysisSummary({ results, resultPath }) {
+function AnalysisSummary({ results, resultPath, returnState }) {
   const { totalFlows, benignFlows, maliciousFlows } = results;
   const normalPercent = totalFlows === 0 ? 0 : (benignFlows / totalFlows) * 100;
   const suspiciousPercent = totalFlows === 0 ? 0 : (maliciousFlows / totalFlows) * 100;
@@ -37,12 +37,12 @@ function AnalysisSummary({ results, resultPath }) {
       )}
       <p>Suspicious observations are model predictions, not confirmed attacks.</p>
       <a href="#analysis-details">View detailed results</a>
-      {results.page > 0 && <p><Link to={resultPath}>Go to the first page</Link></p>}
+      {results.page > 0 && <p><Link to={resultPath} state={returnState}>Go to the first page</Link></p>}
     </section>
   );
 }
 
-function Results({ analysisId, captureId, page }) {
+function Results({ analysisId, captureId, page, returnState }) {
   const navigate = useNavigate();
   const [results, setResults] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
@@ -75,7 +75,7 @@ function Results({ analysisId, captureId, page }) {
   const resultPath = `/espace/analyses/${encodeURIComponent(results.analysisId)}/results`;
   return (
     <>
-      <AnalysisSummary results={results} resultPath={resultPath} />
+      <AnalysisSummary results={results} resultPath={resultPath} returnState={returnState} />
       <section id="analysis-details" aria-labelledby="analysis-details-title">
         <h2 id="analysis-details-title">Detailed results</h2>
         {results.predictions.length === 0 ? (
@@ -113,9 +113,11 @@ function Results({ analysisId, captureId, page }) {
         )}
         {results.totalPages > 1 && (
           <nav className="analysis-results__pagination" aria-label="Result pages">
-            {page > 0 && <Link to={`${resultPath}?page=${page - 1}`}>Previous</Link>}
+            {page > 0 && <Link to={`${resultPath}?page=${page - 1}`} state={returnState}>Previous</Link>}
             <span>Page {page + 1} of {results.totalPages}</span>
-            {page + 1 < results.totalPages && <Link to={`${resultPath}?page=${page + 1}`}>Next</Link>}
+            {page + 1 < results.totalPages && (
+              <Link to={`${resultPath}?page=${page + 1}`} state={returnState}>Next</Link>
+            )}
           </nav>
         )}
       </section>
@@ -126,6 +128,9 @@ function Results({ analysisId, captureId, page }) {
 export default function AnalysisResultsPage() {
   const { analysisId, captureId } = useParams();
   const [search] = useSearchParams();
+  const { state } = useLocation();
+  const historyPage = state?.historyPage;
+  const fromHistory = analysisId && Number.isSafeInteger(historyPage) && historyPage >= 0;
   const pageParam = search.get('page') ?? '0';
   const page = /^\d+$/.test(pageParam) && Number.isSafeInteger(Number(pageParam))
     ? Number(pageParam)
@@ -133,13 +138,16 @@ export default function AnalysisResultsPage() {
 
   return (
     <main className="analysis-results" aria-labelledby="analysis-results-title">
-      <Link to="/espace#capture-library">Back to captures</Link>
+      {fromHistory
+        ? <Link to={`/espace/analyses?page=${historyPage}`}>Back to analysis history</Link>
+        : <Link to="/espace#capture-library">Back to captures</Link>}
       <h1 id="analysis-results-title">Analysis results</h1>
       <Results
         key={`${analysisId ? 'analysis' : 'capture'}:${analysisId ?? captureId}:${page}`}
         analysisId={analysisId}
         captureId={captureId}
         page={page}
+        returnState={fromHistory ? { historyPage } : undefined}
       />
     </main>
   );
