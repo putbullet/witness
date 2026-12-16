@@ -401,9 +401,10 @@ def prepare_capture_flows(
         expected_size_bytes,
         expected_sha256,
     )
+    contract_features = set(preprocessor.contract.feature_columns)
     feature_profile = (
         "cic_unsw_nb15"
-        if tuple(preprocessor.contract.feature_columns) == CIC_UNSW_NB15_FEATURE_COLUMNS
+        if contract_features and contract_features.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS))
         else "cicflowmeter_0_5_0"
     )
     extracted = extract_flows_from_capture(
