@@ -178,3 +178,62 @@ CIC_UNSW_NB15_FEATURE_COLUMNS: tuple[str, ...] = (
     "Idle Max",
     "Idle Min",
 )
+
+CIC_UNSW_NB15_CONSTANT_ZERO_COLUMNS: tuple[str, ...] = (
+    "Bwd PSH Flags",
+    "Fwd URG Flags",
+    "Bwd URG Flags",
+    "URG Flag Count",
+    "CWR Flag Count",
+    "ECE Flag Count",
+    "Fwd Bytes/Bulk Avg",
+    "Fwd Packet/Bulk Avg",
+    "Fwd Bulk Rate Avg",
+)
+
+# Columns excluded by the cross-domain debiasing audit:
+# - 5 TCP-stack / OS-fingerprint columns (Fwd Seg Size Min, Init Win Bytes, Header Lengths)
+# - 12 TCP flag count columns mismatched between CICFlowMeter-V3 (CIC-IDS2017) and V4 (UNSW/IDS2018)
+# - 6 Bulk average columns (always 0 or extractor-specific)
+CIC_UNSW_NB15_DEBIAS_EXCLUDED_COLUMNS: tuple[str, ...] = (
+    "Fwd PSH Flags",
+    "Bwd PSH Flags",
+    "Fwd URG Flags",
+    "Bwd URG Flags",
+    "Fwd Header Length",
+    "Bwd Header Length",
+    "FIN Flag Count",
+    "SYN Flag Count",
+    "RST Flag Count",
+    "PSH Flag Count",
+    "ACK Flag Count",
+    "URG Flag Count",
+    "CWR Flag Count",
+    "ECE Flag Count",
+    "Fwd Bytes/Bulk Avg",
+    "Fwd Packet/Bulk Avg",
+    "Fwd Bulk Rate Avg",
+    "Bwd Bytes/Bulk Avg",
+    "Bwd Packet/Bulk Avg",
+    "Bwd Bulk Rate Avg",
+    "FWD Init Win Bytes",
+    "Bwd Init Win Bytes",
+    "Fwd Seg Size Min",
+)
+
+CIC_UNSW_NB15_INVARIANT_53_FEATURE_COLUMNS: tuple[str, ...] = tuple(
+    col for col in CIC_UNSW_NB15_FEATURE_COLUMNS if col not in set(CIC_UNSW_NB15_DEBIAS_EXCLUDED_COLUMNS)
+)
+
+CIC_UNSW_NB15_CLASS_NAMES: tuple[str, ...] = (
+    "Benign",
+    "Analysis",
+    "Backdoor",
+    "DoS",
+    "Exploits",
+    "Fuzzers",
+    "Generic",
+    "Reconnaissance",
+    "Shellcode",
+    "Worms",
+)

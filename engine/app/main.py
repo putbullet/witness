@@ -34,6 +34,7 @@ from app.services.predictor import (
     ObservationInput,
 )
 from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, _installed_extractor_version
+from app.services.schemas import CIC_UNSW_NB15_FEATURE_COLUMNS
 from app.services.preprocessing import (
     FeatureSchemaContract, FlowPreprocessor, PreprocessingError, prepare_capture_flows,
 )
@@ -104,9 +105,16 @@ async def lifespan(_: FastAPI):
             )
             if (manifest.extractor_name == EXTRACTOR_NAME
                     and manifest.extractor_version == _installed_extractor_version()):
+                manifest_feature_set = set(manifest.feature_schema)
+                excluded_columns = (
+                    tuple(col for col in CIC_UNSW_NB15_FEATURE_COLUMNS if col not in manifest_feature_set)
+                    if manifest_feature_set.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS))
+                    else ()
+                )
                 contract = FeatureSchemaContract(
                     schema_version=manifest.model_version,
                     feature_columns=manifest.feature_schema,
+                    excluded_columns=excluded_columns,
                     non_finite_policy=("IMPUTE_WITH_ARTIFACT" if manifest.preprocessing_artifact_path else "REJECT"),
                     preprocessing_version=manifest.preprocessing_version or "schema-contract-v1",
                 )

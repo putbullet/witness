@@ -451,9 +451,20 @@ class CatBoostPredictor:
                     )
                     confidence = float(np.clip(1.0 - malicious_prob, 0.0, 1.0))
             else:
-                is_suspicious = (winning_raw not in benign_raw_classes) or (
-                    malicious_prob >= self._manifest.decision_threshold
-                )
+                is_suspicious = malicious_prob >= self._manifest.decision_threshold
+                if is_suspicious and winning_raw in benign_raw_classes:
+                    non_benign_indices = [
+                        idx for idx, cls in enumerate(self._classes) if cls not in benign_raw_classes
+                    ]
+                    if non_benign_indices:
+                        top_attack_idx = max(non_benign_indices, key=lambda idx: float(row_probs[idx]))
+                        top_attack_raw = self._classes[top_attack_idx]
+                        detailed_class = self._manifest.label_mapping.get(top_attack_raw, top_attack_raw)
+                        confidence = malicious_prob
+                elif not is_suspicious and winning_raw not in benign_raw_classes and benign_indices:
+                    benign_raw = self._classes[benign_indices[0]]
+                    detailed_class = self._manifest.label_mapping.get(benign_raw, benign_raw)
+                    confidence = float(np.clip(1.0 - malicious_prob, 0.0, 1.0))
 
             if is_suspicious:
                 classification = "suspicious"

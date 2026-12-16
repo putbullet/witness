@@ -27,6 +27,7 @@ from app.services.flow_extractor import (
     extract_flows_from_capture,
     resolve_validated_capture_path,
 )
+from app.services.schemas import CIC_UNSW_NB15_FEATURE_COLUMNS
 
 CICFLOWMETER_METADATA_COLUMNS: tuple[str, ...] = (
     "src_ip",
@@ -56,6 +57,7 @@ class FeatureSchemaContract:
     schema_version: str
     feature_columns: tuple[str, ...]
     metadata_columns: tuple[str, ...] = CICFLOWMETER_METADATA_COLUMNS
+    excluded_columns: tuple[str, ...] = ()
     observation_id_column: str | None = None
     strict_column_order: bool = False
     non_finite_policy: str = "REJECT"
@@ -71,6 +73,9 @@ class FeatureSchemaContract:
         overlap = set(self.feature_columns) & set(self.metadata_columns)
         if overlap:
             raise ValueError(f"feature_columns overlap metadata_columns: {sorted(overlap)}")
+        overlap_excluded = set(self.feature_columns) & set(self.excluded_columns)
+        if overlap_excluded:
+            raise ValueError(f"feature_columns overlap excluded_columns: {sorted(overlap_excluded)}")
         if self.observation_id_column is not None and self.observation_id_column in self.feature_columns:
             raise ValueError("observation_id_column cannot be listed as a model feature")
         if self.non_finite_policy not in SUPPORTED_NON_FINITE_POLICIES:
@@ -80,7 +85,7 @@ class FeatureSchemaContract:
             )
 
     def to_dict(self) -> dict[str, Any]:
-        return {
+        payload = {
             "schema_version": self.schema_version,
             "feature_columns": list(self.feature_columns),
             "metadata_columns": list(self.metadata_columns),
@@ -89,6 +94,9 @@ class FeatureSchemaContract:
             "non_finite_policy": self.non_finite_policy,
             "preprocessing_version": self.preprocessing_version,
         }
+        if self.excluded_columns:
+            payload["excluded_columns"] = list(self.excluded_columns)
+        return payload
 
     @classmethod
     def from_dict(cls, raw: dict[str, Any]) -> "FeatureSchemaContract":
@@ -98,6 +106,7 @@ class FeatureSchemaContract:
             metadata_columns=tuple(
                 str(c) for c in raw.get("metadata_columns", CICFLOWMETER_METADATA_COLUMNS)
             ),
+            excluded_columns=tuple(str(c) for c in raw.get("excluded_columns", ())),
             observation_id_column=(
                 str(raw["observation_id_column"])
                 if raw.get("observation_id_column") is not None
@@ -250,6 +259,7 @@ class FlowPreprocessor:
 
         expected_features = list(self.contract.feature_columns)
         allowed_metadata = set(self.contract.metadata_columns)
+        excluded_columns = set(self.contract.excluded_columns)
         if self.contract.observation_id_column is not None:
             allowed_metadata.add(self.contract.observation_id_column)
         expected_feature_set = set(expected_features)
@@ -261,7 +271,11 @@ class FlowPreprocessor:
                 f"Missing {len(missing)} required feature column(s): {missing[:10]}",
             )
 
-        unexpected = [col for col in columns if col not in expected_feature_set and col not in allowed_metadata]
+        unexpected = [
+            col
+            for col in columns
+            if col not in expected_feature_set and col not in allowed_metadata and col not in excluded_columns
+        ]
         if unexpected:
             raise PreprocessingError(
                 "SCHEMA_UNEXPECTED_COLUMNS",
@@ -387,10 +401,16 @@ def prepare_capture_flows(
         expected_size_bytes,
         expected_sha256,
     )
+    feature_profile = (
+        "cic_unsw_nb15"
+        if tuple(preprocessor.contract.feature_columns) == CIC_UNSW_NB15_FEATURE_COLUMNS
+        else "cicflowmeter_0_5_0"
+    )
     extracted = extract_flows_from_capture(
         resolved_path,
         timeout_seconds=timeout_seconds,
         require_non_empty=True,
+        feature_profile=feature_profile,
     )
     return preprocessor.prepare_dataframe(
         extracted.dataframe,

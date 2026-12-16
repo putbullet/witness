@@ -20,6 +20,7 @@ CAPTURE_KEY_PATTERN = re.compile(
 )
 EXTRACTOR_NAME = "cicflowmeter"
 DEFAULT_TIMEOUT_SECONDS = 120.0
+SUPPORTED_EXTRACTOR_PROFILES = frozenset({"cicflowmeter_0_5_0", "cic_unsw_nb15"})
 
 
 def _installed_extractor_version() -> str:
@@ -97,6 +98,7 @@ def extract_flows_from_capture(
     *,
     timeout_seconds: float = DEFAULT_TIMEOUT_SECONDS,
     require_non_empty: bool = False,
+    feature_profile: str = "cicflowmeter_0_5_0",
 ) -> FlowExtractionResult:
     """Execute CICFlowMeter in an isolated subprocess and return extracted flows.
 
@@ -106,6 +108,8 @@ def extract_flows_from_capture(
     """
     if timeout_seconds <= 0:
         raise ValueError("timeout_seconds must be positive")
+    if feature_profile not in SUPPORTED_EXTRACTOR_PROFILES:
+        raise ValueError(f"Unsupported feature_profile '{feature_profile}'.")
     if not capture_path.is_file() or capture_path.is_symlink():
         raise FlowExtractionError("CAPTURE_FILE_UNAVAILABLE", "Validated capture file is unavailable.")
 
@@ -121,6 +125,8 @@ def extract_flows_from_capture(
             str(capture_path),
             str(output_csv),
         ]
+        if feature_profile != "cicflowmeter_0_5_0":
+            command.extend(["--profile", feature_profile])
         try:
             completed = subprocess.run(
                 command,
