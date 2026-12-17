@@ -13,6 +13,8 @@ from dataclasses import dataclass
 from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 
+from typing import Any
+
 import pandas as pd
 
 CAPTURE_KEY_PATTERN = re.compile(
@@ -20,7 +22,7 @@ CAPTURE_KEY_PATTERN = re.compile(
 )
 EXTRACTOR_NAME = "cicflowmeter"
 DEFAULT_TIMEOUT_SECONDS = 120.0
-SUPPORTED_EXTRACTOR_PROFILES = frozenset({"cicflowmeter_0_5_0", "cic_unsw_nb15"})
+SUPPORTED_EXTRACTOR_PROFILES = frozenset({"cicflowmeter_0_5_0", "cic_unsw_nb15", "witness_v1_2"})
 
 
 def _installed_extractor_version() -> str:
@@ -49,6 +51,7 @@ class FlowExtractionResult:
     ip_transport_packet_count: int
     extractor_name: str
     extractor_version: str
+    coverage: dict[str, Any] | None = None
 
 
 def resolve_validated_capture_path(
@@ -160,6 +163,7 @@ def extract_flows_from_capture(
             packet_count = int(summary["packet_count"])
             ip_transport_packet_count = int(summary["ip_transport_packet_count"])
             reported_flows = int(summary["flow_count"])
+            coverage = summary.get("coverage") if isinstance(summary.get("coverage"), dict) else None
         except (IndexError, KeyError, TypeError, ValueError) as exc:
             raise FlowExtractionError(
                 "FLOW_EXTRACTION_INVALID_SUMMARY",
@@ -171,9 +175,12 @@ def extract_flows_from_capture(
 
         if output_csv.stat().st_size == 0 or reported_flows == 0:
             if require_non_empty:
+                skipped_detail = ""
+                if coverage and coverage.get("skipped_packets", 0) > 0:
+                    skipped_detail = f" Skipped unsupported packets: {coverage.get('skipped_by_protocol')}."
                 raise FlowExtractionError(
                     "NO_FLOWS_EXTRACTED",
-                    "No IPv4 TCP/UDP flows could be extracted from the capture.",
+                    f"No IPv4 TCP/UDP flows could be extracted from the capture.{skipped_detail}",
                 )
             return FlowExtractionResult(
                 dataframe=pd.DataFrame(),
@@ -182,6 +189,7 @@ def extract_flows_from_capture(
                 ip_transport_packet_count=ip_transport_packet_count,
                 extractor_name=EXTRACTOR_NAME,
                 extractor_version=extractor_ver,
+                coverage=coverage,
             )
 
         try:
@@ -205,4 +213,5 @@ def extract_flows_from_capture(
             ip_transport_packet_count=ip_transport_packet_count,
             extractor_name=EXTRACTOR_NAME,
             extractor_version=extractor_ver,
+            coverage=coverage,
         )

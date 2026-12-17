@@ -39,11 +39,13 @@ def build_registration_sql(version_dir: Path) -> tuple[str, dict[str, str]]:
     decision_threshold = float(manifest["decision_threshold"])
 
     extractor_config = {
-        "profile": "cic_unsw_nb15",
+        "profile": ("witness_v1_2" if manifest.get("feature_schema_version") else "cic_unsw_nb15"),
         "timing_units": "microseconds",
         "packet_length": "l4_payload_bytes",
         "header_length": "l4_transport_bytes",
         "target_mode": manifest.get("target_mode", "multiclass"),
+        "feature_schema_version": manifest.get("feature_schema_version"),
+        "calibration_method": manifest.get("calibration_method", "none"),
     }
     feature_schema = {
         "fields": list(manifest["feature_schema"]),

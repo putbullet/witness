@@ -5,6 +5,7 @@ from __future__ import annotations
 import argparse
 import asyncio
 import csv
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -36,7 +37,12 @@ if str(ENGINE_ROOT) not in sys.path:
 from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, extract_flows_from_capture
 from app.services.predictor import CatBoostPredictor, ObservationInput
 from app.services.preprocessing import FeatureSchemaContract, FlowPreprocessor
-from app.services.schemas import CIC_UNSW_NB15_FEATURE_COLUMNS
+from app.services.schemas import (
+    CIC_UNSW_NB15_FEATURE_COLUMNS,
+    WITNESS_CAUSAL_WINDOW_FEATURES,
+    WITNESS_STRUCTURAL_SCAN_FEATURES,
+    WITNESS_TCP_TRANSPORT_FEATURES,
+)
 from tests.external_validation.ground_truth import align_capture_ground_truth, validate_manifest
 
 try:
@@ -81,15 +87,23 @@ def _load_predictor_and_preprocessor(manifest_path: Path, expected_version: str,
         expected_manifest_sha256=expected_sha256,
     )
     feat_set = set(manifest.feature_schema)
-    excluded = (
-        tuple(c for c in CIC_UNSW_NB15_FEATURE_COLUMNS if c not in feat_set)
-        if feat_set.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS))
-        else ()
+    ordered_v1_2_known = (
+        CIC_UNSW_NB15_FEATURE_COLUMNS
+        + WITNESS_STRUCTURAL_SCAN_FEATURES
+        + WITNESS_TCP_TRANSPORT_FEATURES
+        + WITNESS_CAUSAL_WINDOW_FEATURES
     )
+    if feat_set.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS)):
+        excluded = tuple(c for c in CIC_UNSW_NB15_FEATURE_COLUMNS if c not in feat_set)
+    elif feat_set.issubset(set(ordered_v1_2_known)):
+        excluded = tuple(c for c in ordered_v1_2_known if c not in feat_set)
+    else:
+        excluded = ()
     contract = FeatureSchemaContract(
-        schema_version=manifest.model_version,
+        schema_version=manifest.feature_schema_version or manifest.model_version,
         feature_columns=manifest.feature_schema,
         excluded_columns=excluded,
+        strict_column_order=bool(manifest.feature_schema_version),
         non_finite_policy=("IMPUTE_WITH_ARTIFACT" if manifest.preprocessing_artifact_path else "REJECT"),
         preprocessing_version=manifest.preprocessing_version or "schema-contract-v1",
     )
@@ -189,6 +203,7 @@ def run_http_smoke_check_via_fastapi(
                             "benign_predictions": ben_cnt,
                             "malicious_predictions": mal_cnt,
                             "roundtrip_endpoint_ms": round(dt_ms, 2),
+                            "coverage": obs_resp.coverage.model_dump() if obs_resp.coverage else None,
                         })
             finally:
                 engine_app.CAPTURES_PATH = orig_root
@@ -229,6 +244,16 @@ def evaluate_model_on_external_corpus(
     )
     if extracted_cache is None:
         extracted_cache = {}
+    v1_2_derived = set(
+        WITNESS_STRUCTURAL_SCAN_FEATURES
+        + WITNESS_TCP_TRANSPORT_FEATURES
+        + WITNESS_CAUSAL_WINDOW_FEATURES
+    )
+    profile = (
+        "witness_v1_2"
+        if set(model_manifest.feature_schema) & v1_2_derived
+        else "cic_unsw_nb15"
+    )
 
     per_capture: list[dict[str, Any]] = []
     flow_level_y_true: list[np.ndarray] = []
@@ -238,10 +263,11 @@ def evaluate_model_on_external_corpus(
     for entry in manifest_json["captures"]:
         pcap_path = pcaps_root / entry["relative_path"]
         cid = entry["capture_id"]
-        print(f"  [{expected_version}] Processing {cid} ({entry['file_size_bytes'] / 1e6:.2f} MB)...", flush=True)
+        cache_key = f"{cid}::{profile}"
+        print(f"  [{expected_version} | {profile}] Processing {cid} ({entry['file_size_bytes'] / 1e6:.2f} MB)...", flush=True)
 
-        if cid in extracted_cache:
-            cached_obj, val_ms, ext_ms = extracted_cache[cid]
+        if cache_key in extracted_cache:
+            cached_obj, val_ms, ext_ms = extracted_cache[cache_key]
             if not hasattr(cached_obj, "flow_count"):
                 per_capture.append({
                     "capture_id": cid,
@@ -286,17 +312,17 @@ def evaluate_model_on_external_corpus(
                     "stage_timings_ms": {"validation": round(val_ms, 2), "extraction": 0.0, "preprocessing": 0.0, "inference": 0.0},
                     "model_version": model_manifest.model_version,
                 })
-                extracted_cache[cid] = (val_obj, val_ms, 0.0)
+                extracted_cache[cache_key] = (val_obj, val_ms, 0.0)
                 continue
 
-            # Stage 2: Flow extraction (cic_unsw_nb15; allow 600s for benchmark telemetry and flag >120s default timeout)
+            # Stage 2: Flow extraction (allow 600s for benchmark telemetry and flag >120s default timeout)
             t_ext0 = time.perf_counter()
             try:
                 ext_res = extract_flows_from_capture(
                     pcap_path,
                     timeout_seconds=600.0,
                     require_non_empty=False,
-                    feature_profile="cic_unsw_nb15",
+                    feature_profile=profile,
                 )
             except FlowExtractionError as exc:
                 ext_ms = (time.perf_counter() - t_ext0) * 1000.0
@@ -316,7 +342,7 @@ def evaluate_model_on_external_corpus(
                 })
                 continue
             ext_ms = (time.perf_counter() - t_ext0) * 1000.0
-            extracted_cache[cid] = (ext_res, val_ms, ext_ms)
+            extracted_cache[cache_key] = (ext_res, val_ms, ext_ms)
 
         raw_df = ext_res.dataframe if ext_res.dataframe is not None else pd.DataFrame()
         if ext_res.flow_count == 0 or raw_df.empty:
@@ -471,8 +497,18 @@ def benchmark_pipeline_repeated(
                 val_ms = (time.perf_counter() - t0) * 1000.0
 
                 t1 = time.perf_counter()
+                bench_profile = (
+                    "witness_v1_2"
+                    if set(model_manifest.feature_schema)
+                    & set(
+                        WITNESS_STRUCTURAL_SCAN_FEATURES
+                        + WITNESS_TCP_TRANSPORT_FEATURES
+                        + WITNESS_CAUSAL_WINDOW_FEATURES
+                    )
+                    else "cic_unsw_nb15"
+                )
                 ext_res = extract_flows_from_capture(
-                    pcap_path, timeout_seconds=600.0, require_non_empty=False, feature_profile="cic_unsw_nb15"
+                    pcap_path, timeout_seconds=600.0, require_non_empty=False, feature_profile=bench_profile
                 )
                 ext_ms = (time.perf_counter() - t1) * 1000.0
             pkt_count = ext_res.packet_count
@@ -550,7 +586,9 @@ def main() -> None:
     parser.add_argument("--pcaps-root", type=Path, default=REPO_ROOT / "tests" / "external-pcaps")
     parser.add_argument("--output-json", type=Path, required=True)
     parser.add_argument("--compare-baseline", action="store_true")
+    parser.add_argument("--reuse-baselines-json", type=Path, default=None)
     parser.add_argument("--skip-http-smoke", action="store_true")
+    parser.add_argument("--candidate-version", default="WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0")
     args = parser.parse_args()
     pcaps_root = args.pcaps_root.resolve()
 
@@ -560,19 +598,42 @@ def main() -> None:
     v1_1_manifest = models_dir / "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0" / "manifest.json"
     v1_1_sha = "05e743a532efca492d9c2724533d4af2dfb4d7656b74bef8b3831ca2af9b4ae1"
 
-    print("=== Evaluating v1.1.0 across all external captures ===", flush=True)
     extracted_cache: dict[str, tuple[Any, float, float]] = {}
-    v1_1_eval = evaluate_model_on_external_corpus(
-        manifest_json,
-        pcaps_root,
-        v1_1_manifest,
-        "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
-        v1_1_sha,
-        extracted_cache=extracted_cache,
-    )
+    cand_manifest_path = models_dir / args.candidate_version / "manifest.json"
+    v1_2_eval = None
+    cand_sha = None
+    if cand_manifest_path.is_file():
+        cand_sha = hashlib.sha256(cand_manifest_path.read_bytes()).hexdigest()
+        print(f"=== Evaluating {args.candidate_version} across all external captures ===", flush=True)
+        v1_2_eval = evaluate_model_on_external_corpus(
+            manifest_json,
+            pcaps_root,
+            cand_manifest_path,
+            args.candidate_version,
+            cand_sha,
+            extracted_cache=extracted_cache,
+        )
 
+    v1_1_eval = None
     v1_0_eval = None
-    if args.compare_baseline:
+    if args.reuse_baselines_json and args.reuse_baselines_json.is_file():
+        prev_report = json.loads(args.reuse_baselines_json.read_text(encoding="utf-8"))
+        v1_1_eval = prev_report.get("v1_1_0")
+        v1_0_eval = prev_report.get("v1_0_0_baseline")
+        print(f"=== Reusing frozen baseline evaluations from {args.reuse_baselines_json} ===", flush=True)
+
+    if v1_1_eval is None:
+        print("=== Evaluating v1.1.0 across all external captures ===", flush=True)
+        v1_1_eval = evaluate_model_on_external_corpus(
+            manifest_json,
+            pcaps_root,
+            v1_1_manifest,
+            "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
+            v1_1_sha,
+            extracted_cache=extracted_cache,
+        )
+
+    if args.compare_baseline and v1_0_eval is None:
         print("=== Evaluating v1.0.0 baseline across all external captures ===", flush=True)
         v1_0_manifest = models_dir / "WITNESS-CatBoost-CIC-UNSW-NB15-v1.0.0" / "manifest.json"
         v1_0_sha = "9beff0f761fc6bd009897c9164529ea2fb52dcac7f6d451ab3a007a3d53a40cc"
@@ -591,13 +652,17 @@ def main() -> None:
         "ustc-tfc2016/benign-skype",            # ~4.4 MB
         "ctu-idseval-6/benign-user-traffic-1",  # ~16.8 MB (~2.5k flows, 75k pkts)
     ]
-    print("=== Running repeated performance benchmarks (v1.1.0) ===", flush=True)
+    active_bench_manifest = cand_manifest_path if v1_2_eval is not None else v1_1_manifest
+    active_bench_version = args.candidate_version if v1_2_eval is not None else "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0"
+    active_bench_sha = cand_sha if v1_2_eval is not None else v1_1_sha
+    assert active_bench_sha is not None
+    print(f"=== Running repeated performance benchmarks ({active_bench_version}) ===", flush=True)
     perf_bench = benchmark_pipeline_repeated(
         manifest_json,
         pcaps_root,
-        v1_1_manifest,
-        "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
-        v1_1_sha,
+        active_bench_manifest,
+        active_bench_version,
+        active_bench_sha,
         bench_captures,
         repeats=3,
     )
@@ -613,16 +678,17 @@ def main() -> None:
             "ustc-tfc2016/benign-facetime",
             "ustc-tfc2016/malware-tinba",
         }]
-        print(f"=== Running FastAPI HTTP endpoint smoke verification on {len(smoke_specs)} captures ===", flush=True)
+        print(f"=== Running FastAPI HTTP endpoint smoke verification on {len(smoke_specs)} captures ({active_bench_version}) ===", flush=True)
         http_smoke = run_http_smoke_check_via_fastapi(
             pcaps_root,
-            v1_1_manifest,
-            "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
-            v1_1_sha,
+            active_bench_manifest,
+            active_bench_version,
+            active_bench_sha,
             smoke_specs,
         )
 
     report = {
+        "v1_2_0": v1_2_eval,
         "v1_1_0": v1_1_eval,
         "v1_0_0_baseline": v1_0_eval,
         "performance_benchmark": perf_bench,

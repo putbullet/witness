@@ -130,6 +130,74 @@ class ExternalValidationFrameworkTests(unittest.TestCase):
                 )
                 self.assertEqual(prepared_e2e.features.shape, (1, 53))
 
+    def test_v1_2_0_pipeline_and_single_packet_syn_probe_detection_when_present(self) -> None:
+        from app.services.schemas import (
+            WITNESS_CAUSAL_WINDOW_FEATURES,
+            WITNESS_STRUCTURAL_SCAN_FEATURES,
+            WITNESS_TCP_TRANSPORT_FEATURES,
+        )
+
+        v12_manifest = ENGINE_ROOT / "training" / "artifacts" / "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0" / "manifest.json"
+        if not v12_manifest.exists():
+            self.skipTest("v1.2.0 artifact not present in this checkout")
+
+        v12_sha = hashlib.sha256(v12_manifest.read_bytes()).hexdigest()
+        predictor = CatBoostPredictor()
+        manifest = predictor.load_from_manifest(
+            v12_manifest,
+            trusted_dir=v12_manifest.parent,
+            expected_model_version="WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+            expected_manifest_sha256=v12_sha,
+        )
+        self.assertEqual(len(manifest.feature_schema), 58)
+        all_known = (
+            CIC_UNSW_NB15_FEATURE_COLUMNS
+            + WITNESS_STRUCTURAL_SCAN_FEATURES
+            + WITNESS_TCP_TRANSPORT_FEATURES
+            + WITNESS_CAUSAL_WINDOW_FEATURES
+        )
+        excluded = tuple(c for c in all_known if c not in set(manifest.feature_schema))
+        contract = FeatureSchemaContract(
+            schema_version=manifest.feature_schema_version or manifest.model_version,
+            feature_columns=manifest.feature_schema,
+            excluded_columns=excluded,
+            strict_column_order=True,
+            non_finite_policy="IMPUTE_WITH_ARTIFACT",
+            preprocessing_version=manifest.preprocessing_version or "median-imputer-v1",
+        )
+        pre = FlowPreprocessor.from_artifact_file(
+            contract,
+            manifest.preprocessing_artifact_path,
+            expected_sha256=manifest.preprocessing_sha256,
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            tmp_dir = Path(tmp)
+            uuid_key = f"{uuid.uuid4()}.pcap"
+            scan_pcap = tmp_dir / uuid_key
+            pkts = []
+            for i in range(5):
+                pkt = Ether() / IP(src="147.32.80.37", dst="147.32.83.161") / TCP(sport=50000 + i, dport=80 + i, flags="S")
+                pkt.time = 1_700_000_000.0 + i * 0.01
+                pkts.append(pkt)
+            wrpcap(str(scan_pcap), pkts)
+            raw_bytes = scan_pcap.read_bytes()
+            prepared = prepare_capture_flows(
+                tmp_dir,
+                uuid_key,
+                len(raw_bytes),
+                hashlib.sha256(raw_bytes).hexdigest(),
+                pre,
+            )
+            self.assertEqual(prepared.features.shape, (5, 58))
+            obs = [
+                ObservationInput(observation_id=m.observation_id, flow_index=m.flow_index, features=row)
+                for m, row in zip(prepared.observations, prepared.features.to_dict("records"))
+            ]
+            batch = predictor.predict_observations(obs)
+            self.assertEqual(batch.suspicious_count, 5)
+            self.assertEqual(batch.normal_count, 0)
+
     def test_downloaded_external_manifest_matches_disk_when_present(self) -> None:
         pcaps_root = REPO_ROOT / "tests" / "external-pcaps"
         manifest_path = pcaps_root / "manifest.json"

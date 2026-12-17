@@ -23,6 +23,8 @@ from sklearn.metrics import (
     roc_auc_score,
 )
 
+from app.services.calibration import calibration_metrics as compute_calibration_metrics
+
 
 @dataclass(frozen=True)
 class EvaluationReport:
@@ -105,6 +107,7 @@ def evaluate_classifier(
     split_strategy: str,
     benign_labels: Sequence[str] = ("BENIGN",),
     decision_threshold: float = 0.5,
+    calibrator: Any | None = None,
     protocol: Mapping[str, Any] | None = None,
     limitations: Sequence[str] = (),
 ) -> EvaluationReport:
@@ -120,6 +123,8 @@ def evaluate_classifier(
 
     t_start = time.perf_counter()
     probs = np.asarray(model.predict_proba(X_test), dtype=np.float64)
+    if calibrator is not None and getattr(calibrator, "method", "none") != "none":
+        probs = calibrator.calibrate_proba_matrix(probs, classes)
     infer_seconds = max(time.perf_counter() - t_start, 1e-9)
     benign_prob = np.sum(probs[:, benign_indices], axis=1)
     malicious_prob = np.clip(1.0 - benign_prob, 0.0, 1.0)

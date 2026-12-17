@@ -34,7 +34,12 @@ from app.services.predictor import (
     ObservationInput,
 )
 from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, _installed_extractor_version
-from app.services.schemas import CIC_UNSW_NB15_FEATURE_COLUMNS
+from app.services.schemas import (
+    CIC_UNSW_NB15_FEATURE_COLUMNS,
+    WITNESS_CAUSAL_WINDOW_FEATURES,
+    WITNESS_STRUCTURAL_SCAN_FEATURES,
+    WITNESS_TCP_TRANSPORT_FEATURES,
+)
 from app.services.preprocessing import (
     FeatureSchemaContract, FlowPreprocessor, PreprocessingError, prepare_capture_flows,
 )
@@ -106,15 +111,27 @@ async def lifespan(_: FastAPI):
             if (manifest.extractor_name == EXTRACTOR_NAME
                     and manifest.extractor_version == _installed_extractor_version()):
                 manifest_feature_set = set(manifest.feature_schema)
-                excluded_columns = (
-                    tuple(col for col in CIC_UNSW_NB15_FEATURE_COLUMNS if col not in manifest_feature_set)
-                    if manifest_feature_set.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS))
-                    else ()
+                ordered_v1_2_known = (
+                    CIC_UNSW_NB15_FEATURE_COLUMNS
+                    + WITNESS_STRUCTURAL_SCAN_FEATURES
+                    + WITNESS_TCP_TRANSPORT_FEATURES
+                    + WITNESS_CAUSAL_WINDOW_FEATURES
                 )
+                if manifest_feature_set.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS)):
+                    excluded_columns = tuple(
+                        col for col in CIC_UNSW_NB15_FEATURE_COLUMNS if col not in manifest_feature_set
+                    )
+                elif manifest_feature_set.issubset(set(ordered_v1_2_known)):
+                    excluded_columns = tuple(
+                        col for col in ordered_v1_2_known if col not in manifest_feature_set
+                    )
+                else:
+                    excluded_columns = ()
                 contract = FeatureSchemaContract(
-                    schema_version=manifest.model_version,
+                    schema_version=manifest.feature_schema_version or manifest.model_version,
                     feature_columns=manifest.feature_schema,
                     excluded_columns=excluded_columns,
+                    strict_column_order=bool(manifest.feature_schema_version),
                     non_finite_policy=("IMPUTE_WITH_ARTIFACT" if manifest.preprocessing_artifact_path else "REJECT"),
                     preprocessing_version=manifest.preprocessing_version or "schema-contract-v1",
                 )
@@ -248,10 +265,20 @@ class PrepareCaptureRequest(ApiModel):
     expected_model_version: str = Field(min_length=1)
 
 
+class CaptureCoverage(ApiModel):
+    total_packets: int
+    supported_ipv4_transport_packets: int
+    skipped_packets: int
+    supported_ratio: float
+    unsupported_traffic_present: bool
+    skipped_by_protocol: dict[str, int]
+
+
 class PreparedObservationsResponse(ApiModel):
     model_version: str
     total_observations: int
     observations: list[ObservationPayload]
+    coverage: CaptureCoverage | None = None
 
 
 class AnalysisReadinessResponse(ApiModel):
@@ -651,9 +678,16 @@ def prepare_capture_observations(
         )
         for meta, (_, row) in zip(prepared.observations, prepared.features.iterrows(), strict=True)
     ]
+    coverage_payload = (
+        CaptureCoverage(**prepared.coverage)
+        if prepared.coverage is not None
+        else None
+    )
     return PreparedObservationsResponse(
         model_version=manifest.model_version,
-        total_observations=len(observations), observations=observations,
+        total_observations=len(observations),
+        observations=observations,
+        coverage=coverage_payload,
     )
 
 

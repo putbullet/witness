@@ -73,10 +73,10 @@ def main(argv: list[str] | None = None) -> int:
         sys.stderr.write(f"Capture file not found: {capture_path}\n")
         return 3
 
-    if profile == "cic_unsw_nb15":
+    if profile in ("cic_unsw_nb15", "witness_v1_2"):
         from app.services.cic_unsw_extractor import extract_cic_unsw_to_csv
 
-        summary = extract_cic_unsw_to_csv(capture_path, output_csv_path)
+        summary = extract_cic_unsw_to_csv(capture_path, output_csv_path, feature_profile=profile)
     elif profile == "cicflowmeter_0_5_0":
         summary = extract_to_csv(capture_path, output_csv_path)
     else:

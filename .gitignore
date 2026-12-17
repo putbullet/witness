@@ -128,6 +128,7 @@ dataset/CIC-UNSW-NB15/*.zip
 *.onnx
 engine/training/artifacts/
 engine/training/outputs/
+artifacts/*.zip
 
 # Downloaded external validation captures and raw ground-truth dumps (keep manifest.json tracked)
 tests/external-pcaps/**/*.pcap

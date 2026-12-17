@@ -16,11 +16,12 @@ Semantic alignment with CIC-UNSW-NB15/Data.csv:
 
 from __future__ import annotations
 
+from collections import Counter, defaultdict, deque
 import csv
 from datetime import datetime, timezone
 import math
 from pathlib import Path
-from typing import Iterable
+from typing import Any, Iterable
 
 from cicflowmeter.features.context import PacketDirection, get_packet_flow_key
 from scapy.layers.inet import IP, TCP, UDP
@@ -30,8 +31,12 @@ from scapy.packet import Packet
 from scapy.utils import PcapReader
 
 from app.services.schemas import (
+    CAUSAL_HOST_WINDOW_US,
     CICFLOWMETER_0_5_0_METADATA_COLUMNS,
     CIC_UNSW_NB15_FEATURE_COLUMNS,
+    WITNESS_CAUSAL_WINDOW_FEATURES,
+    WITNESS_STRUCTURAL_SCAN_FEATURES,
+    WITNESS_TCP_TRANSPORT_FEATURES,
 )
 
 FLOW_TIMEOUT_US = 120_000_000.0
@@ -394,19 +399,152 @@ class CicUnswFlow:
         }
 
 
-def extract_cic_unsw_to_csv(capture_path: Path, output_csv_path: Path) -> dict[str, int]:
-    """Extract Java-CICFlowMeter-V4-compatible flows from ``capture_path`` to CSV."""
+def _attach_v1_2_features(
+    records: list[dict[str, object]],
+    flow_times_us: list[tuple[float, float]],
+) -> None:
+    """Enrich flow records with structural, TCP transport, and causal 10s host-window scan features.
+
+    Causal ordering uses ``(latest_us, start_us, original_index)`` so a flow's host-window
+    aggregates only ever observe flows completed/emitted up to and including its own ``latest_us``.
+    """
+    n = len(records)
+    if n == 0:
+        return
+
+    per_flow_state: list[tuple[str, str, int, int, int]] = []
+    for rec in records:
+        tot_fwd = int(rec["Total Fwd Packet"])
+        tot_bwd = int(rec["Total Bwd packets"])
+        tot_pkts = tot_fwd + tot_bwd
+        tot_len = float(rec["Total Length of Fwd Packet"]) + float(rec["Total Length of Bwd Packet"])
+        proto = int(rec["protocol"])
+        syn_cnt = int(rec["SYN Flag Count"])
+        ack_cnt = int(rec["ACK Flag Count"])
+        rst_cnt = int(rec["RST Flag Count"])
+        fin_cnt = int(rec["FIN Flag Count"])
+
+        is_single_packet = 1.0 if tot_pkts == 1 else 0.0
+        has_bwd_response = 1.0 if tot_bwd > 0 else 0.0
+        bwd_fwd_pkt_ratio = float(tot_bwd / tot_fwd) if tot_fwd > 0 else 0.0
+        zero_payload_flow = 1.0 if tot_len == 0.0 else 0.0
+
+        is_tcp = 1.0 if proto == 6 else 0.0
+        tcp_syn_only = (
+            1.0
+            if (is_tcp == 1.0 and syn_cnt > 0 and ack_cnt == 0 and rst_cnt == 0 and fin_cnt == 0 and tot_bwd == 0)
+            else 0.0
+        )
+        tcp_has_rst = 1.0 if (is_tcp == 1.0 and rst_cnt > 0) else 0.0
+        tcp_has_fin = 1.0 if (is_tcp == 1.0 and fin_cnt > 0) else 0.0
+        tcp_syn_ack_ratio = float(syn_cnt / max(ack_cnt, 1)) if is_tcp == 1.0 else 0.0
+
+        rec["is_single_packet"] = is_single_packet
+        rec["has_bwd_response"] = has_bwd_response
+        rec["bwd_fwd_pkt_ratio"] = bwd_fwd_pkt_ratio
+        rec["zero_payload_flow"] = zero_payload_flow
+        rec["is_tcp"] = is_tcp
+        rec["tcp_syn_only"] = tcp_syn_only
+        rec["tcp_has_rst"] = tcp_has_rst
+        rec["tcp_has_fin"] = tcp_has_fin
+        rec["tcp_syn_ack_ratio"] = tcp_syn_ack_ratio
+
+        is_failed = 1 if (tot_bwd == 0 or (is_tcp == 1.0 and rst_cnt > 0 and tot_len == 0.0)) else 0
+        per_flow_state.append(
+            (
+                str(rec["src_ip"]),
+                str(rec["dst_ip"]),
+                int(rec["dst_port"]),
+                is_failed,
+                1 if tcp_syn_only == 1.0 else 0,
+            )
+        )
+
+    chronological_indices = sorted(
+        range(n),
+        key=lambda idx: (flow_times_us[idx][1], flow_times_us[idx][0], idx),
+    )
+
+    deques: dict[str, deque[tuple[float, int, str, int, int]]] = defaultdict(deque)
+    dport_counters: dict[str, Counter[int]] = defaultdict(Counter)
+    dip_counters: dict[str, Counter[str]] = defaultdict(Counter)
+    failed_sums: dict[str, int] = defaultdict(int)
+    syn_only_sums: dict[str, int] = defaultdict(int)
+
+    for orig_idx in chronological_indices:
+        _, cur_latest_us = flow_times_us[orig_idx]
+        src_ip, dst_ip, dst_port, is_failed, is_syn_only = per_flow_state[orig_idx]
+        dq = deques[src_ip]
+        dports = dport_counters[src_ip]
+        dips = dip_counters[src_ip]
+        cutoff_us = cur_latest_us - CAUSAL_HOST_WINDOW_US
+
+        while dq and dq[0][0] < cutoff_us:
+            _, old_dport, old_dip, old_fail, old_syn = dq.popleft()
+            dports[old_dport] -= 1
+            if dports[old_dport] <= 0:
+                del dports[old_dport]
+            dips[old_dip] -= 1
+            if dips[old_dip] <= 0:
+                del dips[old_dip]
+            failed_sums[src_ip] -= old_fail
+            syn_only_sums[src_ip] -= old_syn
+
+        dq.append((cur_latest_us, dst_port, dst_ip, is_failed, is_syn_only))
+        dports[dst_port] += 1
+        dips[dst_ip] += 1
+        failed_sums[src_ip] += is_failed
+        syn_only_sums[src_ip] += is_syn_only
+
+        win_flows = len(dq)
+        rec = records[orig_idx]
+        rec["src_win_flow_count_10s"] = float(win_flows)
+        rec["src_win_uniq_dst_ports_10s"] = float(len(dports))
+        rec["src_win_uniq_dst_ips_10s"] = float(len(dips))
+        rec["src_win_failed_ratio_10s"] = float(failed_sums[src_ip] / win_flows)
+        rec["src_win_syn_only_count_10s"] = float(syn_only_sums[src_ip])
+
+
+def extract_cic_unsw_to_csv(
+    capture_path: Path,
+    output_csv_path: Path,
+    *,
+    feature_profile: str = "cic_unsw_nb15",
+) -> dict[str, Any]:
+    """Extract Java-CICFlowMeter-V4-compatible flows (plus optional v1.2 scan features) to CSV."""
+    include_v1_2 = feature_profile == "witness_v1_2"
+    if feature_profile not in ("cic_unsw_nb15", "witness_v1_2"):
+        raise ValueError(f"Unsupported feature_profile '{feature_profile}' for CIC-UNSW extractor.")
+
     active_flows: dict[tuple, CicUnswFlow] = {}
     finished_records: list[dict[str, object]] = []
+    finished_times_us: list[tuple[float, float]] = []
     total_packets = 0
     ip_transport_packets = 0
+    ipv6_packets = 0
+    arp_packets = 0
+    icmp_packets = 0
+    igmp_packets = 0
+    other_unsupported_packets = 0
 
     with PcapReader(str(capture_path)) as reader:
         for packet in reader:
             total_packets += 1
             if not (packet.haslayer(IP) and (packet.haslayer(TCP) or packet.haslayer(UDP))):
-                if packet.haslayer(IPv6) or packet.haslayer(ARP):
-                    continue
+                if packet.haslayer(IPv6):
+                    ipv6_packets += 1
+                elif packet.haslayer(ARP):
+                    arp_packets += 1
+                elif packet.haslayer(IP):
+                    proto_num = int(packet[IP].proto)
+                    if proto_num == 1:
+                        icmp_packets += 1
+                    elif proto_num == 2:
+                        igmp_packets += 1
+                    else:
+                        other_unsupported_packets += 1
+                else:
+                    other_unsupported_packets += 1
                 continue
 
             ip_transport_packets += 1
@@ -428,6 +566,7 @@ def extract_cic_unsw_to_csv(capture_path: Path, output_csv_path: Path) -> dict[s
             # Java CICFlowMeter expires active flows by elapsed time since flow creation (120s).
             if (ts_us - flow.start_us) > FLOW_TIMEOUT_US:
                 finished_records.append(flow.to_record())
+                finished_times_us.append((flow.start_us, flow.latest_us))
                 del active_flows[key]
                 active_flows[fwd_key] = CicUnswFlow(packet, PacketDirection.FORWARD)
                 continue
@@ -439,13 +578,22 @@ def extract_cic_unsw_to_csv(capture_path: Path, output_csv_path: Path) -> dict[s
                 or (was_both_fin and (int(packet[TCP].flags) & TCP_ACK))
             ):
                 finished_records.append(flow.to_record())
+                finished_times_us.append((flow.start_us, flow.latest_us))
                 del active_flows[key]
 
     for flow in active_flows.values():
         finished_records.append(flow.to_record())
+        finished_times_us.append((flow.start_us, flow.latest_us))
+
+    if include_v1_2 and finished_records:
+        _attach_v1_2_features(finished_records, finished_times_us)
 
     if finished_records:
         columns = list(CICFLOWMETER_0_5_0_METADATA_COLUMNS) + list(CIC_UNSW_NB15_FEATURE_COLUMNS)
+        if include_v1_2:
+            columns.extend(WITNESS_STRUCTURAL_SCAN_FEATURES)
+            columns.extend(WITNESS_TCP_TRANSPORT_FEATURES)
+            columns.extend(WITNESS_CAUSAL_WINDOW_FEATURES)
         with output_csv_path.open("w", encoding="utf-8", newline="") as handle:
             writer = csv.DictWriter(handle, fieldnames=columns)
             writer.writeheader()
@@ -453,8 +601,25 @@ def extract_cic_unsw_to_csv(capture_path: Path, output_csv_path: Path) -> dict[s
     else:
         output_csv_path.write_text("", encoding="utf-8")
 
+    skipped_packets = (
+        ipv6_packets + arp_packets + icmp_packets + igmp_packets + other_unsupported_packets
+    )
     return {
         "packet_count": total_packets,
         "ip_transport_packet_count": ip_transport_packets,
         "flow_count": len(finished_records),
+        "coverage": {
+            "total_packets": total_packets,
+            "supported_ipv4_transport_packets": ip_transport_packets,
+            "skipped_packets": skipped_packets,
+            "supported_ratio": round(ip_transport_packets / total_packets, 6) if total_packets > 0 else 0.0,
+            "unsupported_traffic_present": skipped_packets > 0,
+            "skipped_by_protocol": {
+                "IPv6": ipv6_packets,
+                "ARP": arp_packets,
+                "ICMP": icmp_packets,
+                "IGMP": igmp_packets,
+                "OTHER": other_unsupported_packets,
+            },
+        },
     }

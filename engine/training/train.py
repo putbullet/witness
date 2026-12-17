@@ -27,6 +27,11 @@ import pandas as pd
 from sklearn.impute import SimpleImputer
 from sklearn.model_selection import GroupShuffleSplit, StratifiedShuffleSplit
 
+from app.services.calibration import (
+    SUPPORTED_CALIBRATION_METHODS,
+    ProbabilityCalibrator,
+    calibration_metrics,
+)
 from app.services.preprocessing import FeatureSchemaContract, FlowPreprocessor
 from training.evaluate import (
     EvaluationReport,
@@ -79,6 +84,8 @@ class TrainingConfig:
     thread_count: int = -1
     exclude_conflicting_feature_hash_groups: bool = False
     model_name: str | None = None
+    feature_schema_version: str | None = None
+    calibration_method: str = "none"
     label_mapping_overrides: Mapping[str, str] = field(default_factory=dict)
     limitations: tuple[str, ...] = field(default_factory=tuple)
 
@@ -87,6 +94,8 @@ class TrainingConfig:
             raise ValueError(f"Unsupported target_mode '{self.target_mode}'.")
         if self.split_strategy not in SUPPORTED_SPLIT_STRATEGIES:
             raise ValueError(f"Unsupported split_strategy '{self.split_strategy}'.")
+        if self.calibration_method not in SUPPORTED_CALIBRATION_METHODS:
+            raise ValueError(f"Unsupported calibration_method '{self.calibration_method}'.")
 
     @classmethod
     def from_json_file(cls, config_path: Path) -> "TrainingConfig":
@@ -142,6 +151,10 @@ class TrainingConfig:
                 raw.get("exclude_conflicting_feature_hash_groups", False)
             ),
             model_name=str(raw["model_name"]) if raw.get("model_name") is not None else None,
+            feature_schema_version=(
+                str(raw["feature_schema_version"]) if raw.get("feature_schema_version") is not None else None
+            ),
+            calibration_method=str(raw.get("calibration_method", "none")),
             label_mapping_overrides={
                 str(k): str(v) for k, v in dict(raw.get("label_mapping_overrides", {})).items()
             },
@@ -361,9 +374,10 @@ def run_training_pipeline(
     imputer.fit(X_train_raw)
 
     contract = FeatureSchemaContract(
-        schema_version=config.model_version,
+        schema_version=config.feature_schema_version or config.model_version,
         feature_columns=tuple(feature_list),
         excluded_columns=config.excluded_columns,
+        strict_column_order=bool(config.feature_schema_version),
         non_finite_policy="IMPUTE_WITH_ARTIFACT",
         preprocessing_version=config.preprocessing_version,
     )
@@ -396,13 +410,20 @@ def run_training_pipeline(
     )
     model = CatBoostClassifier(**catboost_kwargs)
     t_train_start = time.perf_counter()
-    model.fit(
-        X_train,
-        y_train,
-        sample_weight=sample_weight_train,
-        eval_set=(X_val, y_val),
-        early_stopping_rounds=config.early_stopping_rounds,
-    )
+    if config.early_stopping_rounds and config.early_stopping_rounds > 0:
+        model.fit(
+            X_train,
+            y_train,
+            sample_weight=sample_weight_train,
+            eval_set=(X_val, y_val),
+            early_stopping_rounds=config.early_stopping_rounds,
+        )
+    else:
+        model.fit(
+            X_train,
+            y_train,
+            sample_weight=sample_weight_train,
+        )
     training_duration_seconds = round(time.perf_counter() - t_train_start, 3)
 
     version_dir = config.output_dir / config.model_version
@@ -410,6 +431,7 @@ def run_training_pipeline(
 
     model_path = version_dir / f"{config.model_version}.cbm"
     imputer_path = version_dir / f"{config.model_version}-preprocessor.joblib"
+    calibrator_path = version_dir / f"{config.model_version}-calibrator.joblib"
     manifest_path = version_dir / "manifest.json"
     eval_path = version_dir / "evaluation_report.json"
     val_eval_path = version_dir / "validation_report.json"
@@ -427,6 +449,51 @@ def run_training_pipeline(
     classes = [str(c) for c in model.classes_]
     class_to_index = {cls_name: idx for idx, cls_name in enumerate(classes)}
 
+    benign_idx_list = [idx for idx, c in enumerate(classes) if c in effective_benign_labels]
+    val_raw_probs = np.asarray(model.predict_proba(X_val), dtype=np.float64)
+    val_raw_mal = np.clip(1.0 - np.sum(val_raw_probs[:, benign_idx_list], axis=1), 0.0, 1.0)
+    y_val_bin = np.asarray([0 if lbl in effective_benign_labels else 1 for lbl in y_val], dtype=np.int32)
+
+    calibrator: ProbabilityCalibrator | None = None
+    calibration_sha256: str | None = None
+    if config.calibration_method != "none":
+        cal_sw = (
+            val_df[config.sample_weight_column].to_numpy(dtype=np.float64)
+            if config.sample_weight_column
+            else None
+        )
+        calibrator = ProbabilityCalibrator.fit(
+            val_raw_mal,
+            y_val_bin,
+            method=config.calibration_method,
+            sample_weight=cal_sw,
+            benign_labels=effective_benign_labels,
+        )
+        joblib.dump(calibrator, calibrator_path)
+        calibration_sha256 = _sha256(calibrator_path)
+
+    test_raw_probs = np.asarray(model.predict_proba(X_test), dtype=np.float64)
+    test_raw_mal = np.clip(1.0 - np.sum(test_raw_probs[:, benign_idx_list], axis=1), 0.0, 1.0)
+    y_test_bin = np.asarray([0 if lbl in effective_benign_labels else 1 for lbl in y_test], dtype=np.int32)
+    test_cal_mal = (
+        calibrator.calibrate_malicious_probabilities(test_raw_mal)
+        if calibrator is not None
+        else test_raw_mal
+    )
+    calibration_summary = {
+        "method": config.calibration_method,
+        "validation_uncalibrated": calibration_metrics(y_val_bin, val_raw_mal),
+        "validation_calibrated": calibration_metrics(
+            y_val_bin,
+            calibrator.calibrate_malicious_probabilities(val_raw_mal) if calibrator else val_raw_mal,
+        ),
+        "test_uncalibrated": calibration_metrics(y_test_bin, test_raw_mal),
+        "test_calibrated": calibration_metrics(y_test_bin, test_cal_mal),
+    }
+
+    best_iter = model.get_best_iteration()
+    resolved_best_iteration = int(best_iter) if best_iter is not None else int(config.iterations)
+
     protocol_info = {
         "random_seed": config.random_seed,
         "train_rows": len(X_train),
@@ -436,8 +503,11 @@ def run_training_pipeline(
         "excluded_conflicting_rows": excluded_conflicting_rows,
         "group_column": config.group_column,
         "preprocessing_sha256": preprocessing_sha256,
+        "calibration_method": config.calibration_method,
+        "calibration_sha256": calibration_sha256,
+        "calibration_metrics": calibration_summary,
         "training_duration_seconds": training_duration_seconds,
-        "best_iteration": int(model.get_best_iteration()),
+        "best_iteration": resolved_best_iteration,
         "artifact_size_bytes": artifact_size_bytes,
     }
 
@@ -451,6 +521,7 @@ def run_training_pipeline(
         split_strategy=split_strategy,
         benign_labels=effective_benign_labels,
         decision_threshold=config.decision_threshold,
+        calibrator=calibrator,
         protocol={**protocol_info, "partition": "validation"},
         limitations=config.limitations,
     )
@@ -466,6 +537,7 @@ def run_training_pipeline(
         split_strategy=split_strategy,
         benign_labels=effective_benign_labels,
         decision_threshold=config.decision_threshold,
+        calibrator=calibrator,
         protocol={**protocol_info, "partition": "test"},
         limitations=config.limitations,
     )
@@ -497,7 +569,7 @@ def run_training_pipeline(
             "l2_leaf_reg": config.l2_leaf_reg,
             "early_stopping_rounds": config.early_stopping_rounds,
             "auto_class_weights": config.auto_class_weights,
-            "best_iteration": int(model.get_best_iteration()),
+            "best_iteration": resolved_best_iteration,
         },
         "training_duration_seconds": training_duration_seconds,
         "software_versions": software_versions,
@@ -529,6 +601,7 @@ def run_training_pipeline(
         "decision_threshold": config.decision_threshold,
         "random_seed": config.random_seed,
         "software_versions": software_versions,
+        "calibration_metrics": calibration_summary,
         "evaluation_summary": {
             "accuracy": report.accuracy,
             "precision": report.precision,
@@ -542,6 +615,12 @@ def run_training_pipeline(
             "false_positive_rate_per_1000": report.false_positive_rate_per_1000,
         },
     }
+    if config.feature_schema_version:
+        manifest["feature_schema_version"] = config.feature_schema_version
+    if calibrator is not None and calibration_sha256 is not None:
+        manifest["calibration_method"] = config.calibration_method
+        manifest["calibration_artifact_path"] = calibrator_path.name
+        manifest["calibration_sha256"] = calibration_sha256
     manifest_path.write_text(json.dumps(manifest, indent=2), encoding="utf-8")
     return manifest, report
 

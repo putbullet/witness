@@ -27,7 +27,13 @@ from app.services.flow_extractor import (
     extract_flows_from_capture,
     resolve_validated_capture_path,
 )
-from app.services.schemas import CIC_UNSW_NB15_FEATURE_COLUMNS
+from app.services.schemas import (
+    CIC_UNSW_NB15_FEATURE_COLUMNS,
+    WITNESS_CAUSAL_WINDOW_FEATURES,
+    WITNESS_STRUCTURAL_SCAN_FEATURES,
+    WITNESS_TCP_TRANSPORT_FEATURES,
+    WITNESS_V1_2_SCAN_AWARE_FEATURE_COLUMNS,
+)
 
 CICFLOWMETER_METADATA_COLUMNS: tuple[str, ...] = (
     "src_ip",
@@ -158,6 +164,7 @@ class PreparedDataset:
     preprocessing_version: str
     preprocessing_sha256: str
     applied_operations: tuple[str, ...] = field(default_factory=tuple)
+    coverage: dict[str, Any] | None = None
 
 
 class FlowPreprocessor:
@@ -239,6 +246,7 @@ class FlowPreprocessor:
         dataframe: pd.DataFrame,
         *,
         expected_flow_count: int | None = None,
+        coverage: dict[str, Any] | None = None,
     ) -> PreparedDataset:
         """Validate schema, types, non-finite policy, and observation reconciliation."""
         input_count = len(dataframe)
@@ -382,6 +390,7 @@ class FlowPreprocessor:
             preprocessing_version=self.contract.preprocessing_version,
             preprocessing_sha256=self._preprocessing_sha256,
             applied_operations=tuple(operations),
+            coverage=coverage,
         )
 
 
@@ -402,11 +411,20 @@ def prepare_capture_flows(
         expected_sha256,
     )
     contract_features = set(preprocessor.contract.feature_columns)
-    feature_profile = (
-        "cic_unsw_nb15"
-        if contract_features and contract_features.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS))
-        else "cicflowmeter_0_5_0"
+    v1_2_derived = set(
+        WITNESS_STRUCTURAL_SCAN_FEATURES
+        + WITNESS_TCP_TRANSPORT_FEATURES
+        + WITNESS_CAUSAL_WINDOW_FEATURES
     )
+    all_cic_unsw_supported = set(CIC_UNSW_NB15_FEATURE_COLUMNS) | set(
+        WITNESS_V1_2_SCAN_AWARE_FEATURE_COLUMNS
+    )
+    if contract_features and contract_features & v1_2_derived and contract_features.issubset(all_cic_unsw_supported):
+        feature_profile = "witness_v1_2"
+    elif contract_features and contract_features.issubset(set(CIC_UNSW_NB15_FEATURE_COLUMNS)):
+        feature_profile = "cic_unsw_nb15"
+    else:
+        feature_profile = "cicflowmeter_0_5_0"
     extracted = extract_flows_from_capture(
         resolved_path,
         timeout_seconds=timeout_seconds,
@@ -416,6 +434,7 @@ def prepare_capture_flows(
     return preprocessor.prepare_dataframe(
         extracted.dataframe,
         expected_flow_count=extracted.flow_count,
+        coverage=extracted.coverage,
     )
 
 
