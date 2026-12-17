@@ -113,6 +113,7 @@ def extract_flows_from_capture(
     if not capture_path.is_file() or capture_path.is_symlink():
         raise FlowExtractionError("CAPTURE_FILE_UNAVAILABLE", "Validated capture file is unavailable.")
 
+    resolved_capture_path = capture_path.resolve()
     engine_root = Path(__file__).resolve().parents[2]
     extractor_ver = _installed_extractor_version()
 
@@ -122,7 +123,7 @@ def extract_flows_from_capture(
             sys.executable,
             "-m",
             "app.services.flow_extractor_worker",
-            str(capture_path),
+            str(resolved_capture_path),
             str(output_csv),
         ]
         if feature_profile != "cicflowmeter_0_5_0":

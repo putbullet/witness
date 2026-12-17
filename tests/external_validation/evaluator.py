@@ -552,8 +552,9 @@ def main() -> None:
     parser.add_argument("--compare-baseline", action="store_true")
     parser.add_argument("--skip-http-smoke", action="store_true")
     args = parser.parse_args()
+    pcaps_root = args.pcaps_root.resolve()
 
-    manifest_json = validate_manifest(args.pcaps_root / "manifest.json", args.pcaps_root)
+    manifest_json = validate_manifest(pcaps_root / "manifest.json", pcaps_root)
 
     models_dir = Path(os.environ.get("WITNESS_MODELS_DIR", str(ENGINE_ROOT / "training" / "artifacts")))
     v1_1_manifest = models_dir / "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0" / "manifest.json"
@@ -563,7 +564,7 @@ def main() -> None:
     extracted_cache: dict[str, tuple[Any, float, float]] = {}
     v1_1_eval = evaluate_model_on_external_corpus(
         manifest_json,
-        args.pcaps_root,
+        pcaps_root,
         v1_1_manifest,
         "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
         v1_1_sha,
@@ -577,7 +578,7 @@ def main() -> None:
         v1_0_sha = "9beff0f761fc6bd009897c9164529ea2fb52dcac7f6d451ab3a007a3d53a40cc"
         v1_0_eval = evaluate_model_on_external_corpus(
             manifest_json,
-            args.pcaps_root,
+            pcaps_root,
             v1_0_manifest,
             "WITNESS-CatBoost-CIC-UNSW-NB15-v1.0.0",
             v1_0_sha,
@@ -593,7 +594,7 @@ def main() -> None:
     print("=== Running repeated performance benchmarks (v1.1.0) ===", flush=True)
     perf_bench = benchmark_pipeline_repeated(
         manifest_json,
-        args.pcaps_root,
+        pcaps_root,
         v1_1_manifest,
         "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
         v1_1_sha,
@@ -614,7 +615,7 @@ def main() -> None:
         }]
         print(f"=== Running FastAPI HTTP endpoint smoke verification on {len(smoke_specs)} captures ===", flush=True)
         http_smoke = run_http_smoke_check_via_fastapi(
-            args.pcaps_root,
+            pcaps_root,
             v1_1_manifest,
             "WITNESS-CatBoost-CIC-UNSW-NB15-v1.1.0",
             v1_1_sha,

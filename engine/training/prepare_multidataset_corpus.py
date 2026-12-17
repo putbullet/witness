@@ -186,6 +186,50 @@ MAP_IDS2018_TO_UNSW = {
 }
 
 
+SUBFLOW_COLUMNS: tuple[str, ...] = (
+    "Subflow Fwd Packets",
+    "Subflow Fwd Bytes",
+    "Subflow Bwd Packets",
+    "Subflow Bwd Bytes",
+)
+
+ZERO_DURATION_RATE_COLUMNS: tuple[str, ...] = (
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Fwd Packets/s",
+    "Bwd Packets/s",
+)
+
+
+def normalize_zero_duration_rates(df: pd.DataFrame) -> pd.DataFrame:
+    """Align zero-duration infinite/NaN rates to 0.0 (matching cic_unsw_extractor.py)."""
+    out = df.copy()
+    if "Flow Duration" not in out.columns:
+        return out
+    zero_dur = pd.to_numeric(out["Flow Duration"], errors="coerce") == 0
+    for col in ZERO_DURATION_RATE_COLUMNS:
+        if col in out.columns:
+            vals = pd.to_numeric(out[col], errors="coerce")
+            mask = zero_dur & ~np.isfinite(vals)
+            if mask.any():
+                out.loc[mask, col] = 0.0
+    return out
+
+
+def harmonize_subflow_to_v4(df: pd.DataFrame) -> pd.DataFrame:
+    """Normalize Java-V3 sub-second Subflow counts/bytes (Total -> 0.0) to match Java-V4/Data.csv."""
+    out = df.copy()
+    if "Flow Duration" not in out.columns:
+        return out
+    dur = pd.to_numeric(out["Flow Duration"], errors="coerce")
+    sub_1s = dur < 1_000_000
+    if sub_1s.any():
+        for col in SUBFLOW_COLUMNS:
+            if col in out.columns:
+                out.loc[sub_1s, col] = 0.0
+    return out
+
+
 def sha256_file(path: Path) -> str:
     digest = hashlib.sha256()
     with path.open("rb") as handle:
@@ -223,7 +267,7 @@ def load_unsw(unsw_dir: Path) -> tuple[pd.DataFrame, dict]:
     return df, meta
 
 
-def load_ids2017(zpath: Path, seed: int = 42) -> tuple[pd.DataFrame, dict]:
+def load_ids2017(zpath: Path, seed: int = 42, *, harmonize: bool = False) -> tuple[pd.DataFrame, dict]:
     rng = np.random.default_rng(seed)
     parts: list[pd.DataFrame] = []
     per_file_stats: dict[str, int] = {}
@@ -240,6 +284,8 @@ def load_ids2017(zpath: Path, seed: int = 42) -> tuple[pd.DataFrame, dict]:
             for col in ALL_76:
                 renamed[col] = pd.to_numeric(renamed[col], errors="coerce")
             renamed["label_raw"] = raw["label_raw"].values
+            if harmonize:
+                renamed = harmonize_subflow_to_v4(normalize_zero_duration_rates(renamed))
             valid = (
                 np.isfinite(renamed[ALL_76].to_numpy()).all(axis=1)
                 & (renamed["Flow Duration"].to_numpy() >= 0)
@@ -271,7 +317,7 @@ def load_ids2017(zpath: Path, seed: int = 42) -> tuple[pd.DataFrame, dict]:
     return out, meta
 
 
-def load_ids2018(ids18_dir: Path, seed: int = 42) -> tuple[pd.DataFrame, dict]:
+def load_ids2018(ids18_dir: Path, seed: int = 42, *, harmonize: bool = False) -> tuple[pd.DataFrame, dict]:
     rng = np.random.default_rng(seed)
     parts: list[pd.DataFrame] = []
     file_hashes: dict[str, str] = {}
@@ -285,6 +331,8 @@ def load_ids2018(ids18_dir: Path, seed: int = 42) -> tuple[pd.DataFrame, dict]:
         for col in ALL_76:
             renamed[col] = pd.to_numeric(renamed[col], errors="coerce")
         renamed["label_raw"] = raw["label_raw"].values
+        if harmonize:
+            renamed = harmonize_subflow_to_v4(normalize_zero_duration_rates(renamed))
         valid = (
             np.isfinite(renamed[ALL_76].to_numpy()).all(axis=1)
             & (renamed["Flow Duration"].to_numpy() >= 0)
@@ -324,11 +372,16 @@ def main() -> None:
     parser.add_argument("--output-csv", type=Path, required=True)
     parser.add_argument("--provenance-json", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument(
+        "--harmonize",
+        action="store_true",
+        help="Normalize Flow Duration==0 rates to 0.0 and sub-1s Subflow* columns to Java-V4 parity.",
+    )
     args = parser.parse_args()
 
     unsw, unsw_meta = load_unsw(args.unsw_dir)
-    ids17, ids17_meta = load_ids2017(args.ids2017_zip, seed=args.seed)
-    ids18, ids18_meta = load_ids2018(args.ids2018_dir, seed=args.seed)
+    ids17, ids17_meta = load_ids2017(args.ids2017_zip, seed=args.seed, harmonize=args.harmonize)
+    ids18, ids18_meta = load_ids2018(args.ids2018_dir, seed=args.seed, harmonize=args.harmonize)
 
     combined = pd.concat([unsw, ids17, ids18], ignore_index=True)
     combined["Label"] = np.where(combined["is_attack"] == 1, "Attack", "Benign")

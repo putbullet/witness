@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 import tempfile
 import unittest
+import uuid
 
 import numpy as np
 import pandas as pd
@@ -116,10 +117,13 @@ class ExternalValidationFrameworkTests(unittest.TestCase):
                 self.assertIn(out.predictions[0].canonical_label, {"BENIGN", "MALICIOUS"})
 
                 # Regression check: prepare_capture_flows must select cic_unsw_nb15 for 53-feature subsets
-                pcap_bytes = valid_pcap.read_bytes()
+                uuid_key = f"{uuid.uuid4()}.pcap"
+                uuid_pcap = tmp_dir / uuid_key
+                uuid_pcap.write_bytes(valid_pcap.read_bytes())
+                pcap_bytes = uuid_pcap.read_bytes()
                 prepared_e2e = prepare_capture_flows(
                     tmp_dir,
-                    valid_pcap.name,
+                    uuid_key,
                     len(pcap_bytes),
                     hashlib.sha256(pcap_bytes).hexdigest(),
                     pre,
