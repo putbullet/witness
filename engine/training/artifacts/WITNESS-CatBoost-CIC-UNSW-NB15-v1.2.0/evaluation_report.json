@@ -1,0 +1,113 @@
+{
+  "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+  "dataset_name": "WITNESS Multi-Source Disjoint PCAP Corpus (IoT-23, CTU-13, CTU-Normal, USTC-TFC2016, Wireshark Discovery, NMap Captures)",
+  "dataset_version": "1.2.0",
+  "split_strategy": "group_shuffle_split(group_id)",
+  "decision_threshold": 0.54,
+  "true_positive": 21314,
+  "true_negative": 3096,
+  "false_positive": 15,
+  "false_negative": 4398,
+  "accuracy": 0.8468931061999098,
+  "precision": 0.9992967321487177,
+  "recall": 0.8289514623522091,
+  "f1_score": 0.9061882187878659,
+  "false_positive_rate": 0.0048216007714561235,
+  "false_negative_rate": 0.1710485376477909,
+  "false_positive_rate_per_1000": 4.821600771456123,
+  "roc_auc": 0.9232242212379663,
+  "pr_auc": 0.9905989444512383,
+  "multiclass_accuracy": 0.8468931061999098,
+  "macro_f1": 0.745031874599025,
+  "weighted_f1": 0.8713995162397977,
+  "balanced_accuracy": 0.9120649307903765,
+  "multiclass_roc_auc_ovr": null,
+  "confusion_matrix_labels": [
+    "ATTACK",
+    "BENIGN"
+  ],
+  "confusion_matrix": [
+    [
+      21314,
+      4398
+    ],
+    [
+      15,
+      3096
+    ]
+  ],
+  "inference_benchmark": {
+    "rows": 28823,
+    "total_seconds": 0.011719,
+    "avg_ms_per_flow": 0.000407,
+    "flows_per_second": 2459468.22
+  },
+  "per_class_metrics": {
+    "ATTACK": {
+      "precision": 0.9992967321487177,
+      "recall": 0.8289514623522091,
+      "f1-score": 0.9061882187878659,
+      "support": 25712.0
+    },
+    "BENIGN": {
+      "precision": 0.41313050440352284,
+      "recall": 0.9951783992285439,
+      "f1-score": 0.5838755304101839,
+      "support": 3111.0
+    },
+    "accuracy": 0.8468931061999098,
+    "macro avg": {
+      "precision": 0.7062136182761203,
+      "recall": 0.9120649307903765,
+      "f1-score": 0.745031874599025,
+      "support": 28823.0
+    },
+    "weighted avg": {
+      "precision": 0.936029093994629,
+      "recall": 0.8468931061999098,
+      "f1-score": 0.8713995162397977,
+      "support": 28823.0
+    }
+  },
+  "protocol": {
+    "random_seed": 30,
+    "train_rows": 87042,
+    "validation_rows": 40338,
+    "test_rows": 28823,
+    "excluded_conflicting_groups": 0,
+    "excluded_conflicting_rows": 0,
+    "group_column": "group_id",
+    "preprocessing_sha256": "29b9604b79a26192483ae2cae5ef654f2109c4e1b4aa2c431141d161dbab863a",
+    "calibration_method": "none",
+    "calibration_sha256": null,
+    "calibration_metrics": {
+      "method": "none",
+      "validation_uncalibrated": {
+        "brier_score": 0.161394,
+        "ece": 0.205081
+      },
+      "validation_calibrated": {
+        "brier_score": 0.161394,
+        "ece": 0.205081
+      },
+      "test_uncalibrated": {
+        "brier_score": 0.149246,
+        "ece": 0.199209
+      },
+      "test_calibrated": {
+        "brier_score": 0.149246,
+        "ece": 0.199209
+      }
+    },
+    "training_duration_seconds": 7.84,
+    "best_iteration": 400,
+    "artifact_size_bytes": 457104,
+    "partition": "test"
+  },
+  "limitations": [
+    "IPv4 TCP/UDP flows only; IPv6, ARP, ICMP, IGMP, and non-IP frames are skipped with coverage telemetry rather than silently treated as classified.",
+    "Post-hoc Platt and Isotonic probability calibration worsened out-of-distribution Brier score and ECE in 5-fold StratifiedGroupKFold cross-validation, so raw CatBoost Logloss scores remain uncalibrated.",
+    "Trained natively on PCAP-extracted flows (25 disjoint captures across 7 sources); flows from CIC-UNSW-NB15 Data.csv lack accurate RST Flag Count semantics and are therefore not mixed into the 58-feature TCP-flag schema."
+  ],
+  "evaluated_at": "2026-12-17T04:07:00.072506+00:00"
+}

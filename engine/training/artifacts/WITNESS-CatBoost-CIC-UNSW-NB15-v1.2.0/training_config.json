@@ -1,0 +1,43 @@
+{
+  "model_name": "witness-catboost",
+  "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+  "algorithm": "CATBOOST",
+  "dataset_name": "WITNESS Multi-Source Disjoint PCAP Corpus (IoT-23, CTU-13, CTU-Normal, USTC-TFC2016, Wireshark Discovery, NMap Captures)",
+  "dataset_version": "1.2.0",
+  "dataset_file_checksums": {
+    "corpus_v1_2_scan58_clean.csv": "32731cbf8747aa4f96d298af4a31d00a9f26d7f36bd0511de96bfa8305e88561"
+  },
+  "split_strategy": "group_shuffle_split(group_id)",
+  "test_size": 0.18,
+  "validation_size": 0.12,
+  "random_seed": 30,
+  "exclude_conflicting_feature_hash_groups": false,
+  "excluded_conflicting_groups": 0,
+  "excluded_conflicting_rows": 0,
+  "target_mode": "binary",
+  "benign_labels": [
+    "BENIGN"
+  ],
+  "decision_threshold": 0.54,
+  "catboost_params": {
+    "iterations": 400,
+    "learning_rate": 0.05,
+    "depth": 6,
+    "l2_leaf_reg": 8.0,
+    "early_stopping_rounds": 0,
+    "auto_class_weights": null,
+    "best_iteration": 400
+  },
+  "training_duration_seconds": 7.84,
+  "software_versions": {
+    "python": "3.12.10",
+    "catboost": "1.2.10",
+    "pandas": "2.2.3",
+    "numpy": "2.3.4",
+    "scikit-learn": "1.9.1",
+    "joblib": "1.6.0",
+    "shap": "0.54.1",
+    "cicflowmeter": "0.5.0",
+    "scapy": "2.6.1"
+  }
+}
