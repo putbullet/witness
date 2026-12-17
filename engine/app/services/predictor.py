@@ -20,9 +20,14 @@ from importlib.metadata import PackageNotFoundError, version
 from pathlib import Path
 from typing import Any, Mapping, Sequence
 
+import joblib
 import numpy as np
 import pandas as pd
 from catboost import CatBoostClassifier
+
+from app.services.calibration import SUPPORTED_CALIBRATION_METHODS
+
+SUPPORTED_PREPROCESSING_VERSIONS = frozenset({"median-imputer-v1", "median-imputer-calibrated-v2"})
 
 
 class ModelNotReadyError(Exception):
@@ -61,6 +66,10 @@ class ModelManifest:
     preprocessing_version: str | None = None
     preprocessing_artifact_path: Path | None = None
     preprocessing_sha256: str | None = None
+    feature_schema_version: str | None = None
+    calibration_method: str | None = None
+    calibration_artifact_path: Path | None = None
+    calibration_sha256: str | None = None
 
     def __post_init__(self) -> None:
         if not isinstance(self.model_version, str) or not self.model_version.strip():
@@ -89,7 +98,7 @@ class ModelManifest:
             raise ValueError("unsupported extractor")
         if self.extractor_version is not None and self.extractor_version != "0.5.0":
             raise ValueError("incompatible extractor version")
-        if self.preprocessing_version is not None and self.preprocessing_version != "median-imputer-v1":
+        if self.preprocessing_version is not None and self.preprocessing_version not in SUPPORTED_PREPROCESSING_VERSIONS:
             raise ValueError("unsupported preprocessing version")
         if (self.preprocessing_artifact_path is None) != (self.preprocessing_sha256 is None):
             raise ValueError("incomplete preprocessing metadata")
@@ -99,6 +108,12 @@ class ModelManifest:
             raise ValueError("incomplete extractor metadata")
         if self.preprocessing_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", self.preprocessing_sha256):
             raise ValueError("invalid preprocessing SHA-256")
+        if self.calibration_method is not None and self.calibration_method not in SUPPORTED_CALIBRATION_METHODS:
+            raise ValueError("unsupported calibration method")
+        if (self.calibration_artifact_path is None) != (self.calibration_sha256 is None):
+            raise ValueError("incomplete calibration metadata")
+        if self.calibration_sha256 is not None and not re.fullmatch(r"[0-9a-fA-F]{64}", self.calibration_sha256):
+            raise ValueError("invalid calibration SHA-256")
 
     @classmethod
     def from_file(cls, manifest_path: Path, *, trusted_dir: Path, expected_sha256: str) -> "ModelManifest":
@@ -123,13 +138,27 @@ class ModelManifest:
                     raise ValueError("invalid string field")
             if not isinstance(raw["feature_schema"], list) or not isinstance(raw["benign_labels"], list) or not isinstance(raw["label_mapping"], dict):
                 raise ValueError("invalid collection field")
-            for key in ("target_mode", "extractor_name", "extractor_version", "preprocessing_version", "preprocessing_artifact_path", "preprocessing_sha256"):
+            for key in (
+                "target_mode",
+                "extractor_name",
+                "extractor_version",
+                "preprocessing_version",
+                "preprocessing_artifact_path",
+                "preprocessing_sha256",
+                "feature_schema_version",
+                "calibration_method",
+                "calibration_artifact_path",
+                "calibration_sha256",
+            ):
                 if key in raw and not isinstance(raw[key], str):
                     raise ValueError("invalid optional field")
             artifact = _sibling_path(manifest_path, raw["artifact_path"], ".cbm")
             preprocessor = None
             if "preprocessing_artifact_path" in raw:
                 preprocessor = _sibling_path(manifest_path, raw["preprocessing_artifact_path"], ".joblib")
+            calibrator = None
+            if "calibration_artifact_path" in raw:
+                calibrator = _sibling_path(manifest_path, raw["calibration_artifact_path"], ".joblib")
             return cls(
                 model_version=raw["model_version"], algorithm=raw["algorithm"],
                 artifact_path=artifact, artifact_sha256=raw["artifact_sha256"].lower(),
@@ -138,6 +167,10 @@ class ModelManifest:
                 target_mode=raw.get("target_mode"), extractor_name=raw.get("extractor_name"),
                 extractor_version=raw.get("extractor_version"), preprocessing_version=raw.get("preprocessing_version"),
                 preprocessing_artifact_path=preprocessor, preprocessing_sha256=raw.get("preprocessing_sha256"),
+                feature_schema_version=raw.get("feature_schema_version"),
+                calibration_method=raw.get("calibration_method"),
+                calibration_artifact_path=calibrator,
+                calibration_sha256=raw.get("calibration_sha256"),
             )
         except (UnicodeError, json.JSONDecodeError, ValueError, TypeError, KeyError, RecursionError) as exc:
             raise ClassificationError("MODEL_MANIFEST_INVALID", "Model manifest is invalid or incompatible.") from exc
@@ -229,6 +262,7 @@ class CatBoostPredictor:
         self._model: CatBoostClassifier | None = None
         self._manifest: ModelManifest | None = None
         self._classes: list[str] = []
+        self._calibrator: Any | None = None
 
     @property
     def is_ready(self) -> bool:
@@ -246,6 +280,7 @@ class CatBoostPredictor:
         self._model = None
         self._manifest = None
         self._classes = []
+        self._calibrator = None
 
     def load_from_manifest(
         self, manifest_path: Path, *, trusted_dir: Path,
@@ -276,6 +311,25 @@ class CatBoostPredictor:
             assert manifest.preprocessing_sha256 is not None
             if not hmac.compare_digest(hashlib.sha256(preprocessor_bytes).hexdigest(), manifest.preprocessing_sha256.lower()):
                 raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", "Preprocessing artifact SHA-256 verification failed.")
+        loaded_calibrator: Any | None = None
+        if manifest.calibration_artifact_path is not None:
+            _checked_file(manifest.calibration_artifact_path, trusted_dir, "MODEL_ARTIFACT_MISSING", "Calibration artifact")
+            try:
+                calibrator_bytes = manifest.calibration_artifact_path.read_bytes()
+            except OSError as exc:
+                raise ClassificationError("MODEL_ARTIFACT_MISSING", "Calibration artifact is unreadable.") from exc
+            assert manifest.calibration_sha256 is not None
+            if not hmac.compare_digest(hashlib.sha256(calibrator_bytes).hexdigest(), manifest.calibration_sha256.lower()):
+                raise ClassificationError("ARTIFACT_INTEGRITY_ERROR", "Calibration artifact SHA-256 verification failed.")
+            try:
+                with tempfile.TemporaryDirectory(prefix="witness-calibrator-") as cal_dir:
+                    verified_cal = Path(cal_dir) / "verified_calibrator.joblib"
+                    verified_cal.write_bytes(calibrator_bytes)
+                    loaded_calibrator = joblib.load(verified_cal)
+            except Exception as exc:
+                raise ClassificationError("MODEL_LOAD_FAILED", "Verified calibration artifact could not be loaded.") from exc
+            if not hasattr(loaded_calibrator, "calibrate_proba_matrix"):
+                raise ClassificationError("MODEL_COMPATIBILITY_ERROR", "Calibration artifact lacks calibrate_proba_matrix().")
         if manifest.extractor_name is not None:
             try:
                 installed_extractor = version(manifest.extractor_name)
@@ -321,6 +375,7 @@ class CatBoostPredictor:
         self._model = classifier
         self._manifest = manifest
         self._classes = classes
+        self._calibrator = loaded_calibrator
         return manifest
 
     def predict_observations(
@@ -410,6 +465,14 @@ class CatBoostPredictor:
             )
         if not np.isfinite(probabilities).all():
             raise ClassificationError("INFERENCE_FAILED", "Model emitted non-finite probabilities.")
+        if self._calibrator is not None:
+            probabilities = self._calibrator.calibrate_proba_matrix(
+                probabilities,
+                self._classes,
+                label_mapping=dict(self._manifest.label_mapping),
+            )
+            if not np.isfinite(probabilities).all():
+                raise ClassificationError("INFERENCE_FAILED", "Calibrator emitted non-finite probabilities.")
 
         benign_raw_classes = {
             raw_cls
@@ -451,9 +514,20 @@ class CatBoostPredictor:
                     )
                     confidence = float(np.clip(1.0 - malicious_prob, 0.0, 1.0))
             else:
-                is_suspicious = (winning_raw not in benign_raw_classes) or (
-                    malicious_prob >= self._manifest.decision_threshold
-                )
+                is_suspicious = malicious_prob >= self._manifest.decision_threshold
+                if is_suspicious and winning_raw in benign_raw_classes:
+                    non_benign_indices = [
+                        idx for idx, cls in enumerate(self._classes) if cls not in benign_raw_classes
+                    ]
+                    if non_benign_indices:
+                        top_attack_idx = max(non_benign_indices, key=lambda idx: float(row_probs[idx]))
+                        top_attack_raw = self._classes[top_attack_idx]
+                        detailed_class = self._manifest.label_mapping.get(top_attack_raw, top_attack_raw)
+                        confidence = malicious_prob
+                elif not is_suspicious and winning_raw not in benign_raw_classes and benign_indices:
+                    benign_raw = self._classes[benign_indices[0]]
+                    detailed_class = self._manifest.label_mapping.get(benign_raw, benign_raw)
+                    confidence = float(np.clip(1.0 - malicious_prob, 0.0, 1.0))
 
             if is_suspicious:
                 classification = "suspicious"

@@ -228,6 +228,64 @@ class TrainingScaffoldTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 load_training_dataframe(bad_cfg)
 
+    def test_excludes_conflicting_feature_hash_groups_and_writes_structured_reports(self) -> None:
+        rows = []
+        for idx in range(44):
+            bucket = idx % 11
+            # Bucket 0 intentionally receives conflicting labels (Benign and DoS).
+            if bucket == 0:
+                lbl = "DoS" if (idx // 11) % 2 == 1 else "Benign"
+            elif bucket <= 5:
+                lbl = "Benign"
+            elif bucket <= 8:
+                lbl = "Exploits"
+            else:
+                lbl = "DoS"
+            rows.append(
+                {
+                    "Flow Duration": float(1000 * (bucket + 1)),
+                    "Total Fwd Packet": float(2 + bucket * 5),
+                    "Flow Bytes/s": float(100 + bucket * 500),
+                    "Label": lbl,
+                }
+            )
+        df = pd.DataFrame(rows)
+        with tempfile.TemporaryDirectory() as tmp:
+            out_dir = Path(tmp) / "artifacts"
+            cfg = TrainingConfig(
+                status="READY_FOR_TRAINING",
+                model_name="WITNESS-CatBoost-Test",
+                model_version="conflict-filter-v1",
+                dataset_name="synthetic-conflict",
+                dataset_version="1.0",
+                source_path=Path(tmp) / "unused.csv",
+                output_dir=out_dir,
+                feature_columns=("Flow Duration", "Total Fwd Packet", "Flow Bytes/s"),
+                label_column="Label",
+                split_strategy="feature_hash_group",
+                target_mode="multiclass",
+                benign_labels=("Benign", "BENIGN"),
+                exclude_conflicting_feature_hash_groups=True,
+                label_mapping_overrides={"Benign": "BENIGN"},
+                iterations=15,
+                early_stopping_rounds=5,
+            )
+            manifest, report = run_training_pipeline(cfg, dataframe=df)
+            self.assertEqual(manifest["model_name"], "WITNESS-CatBoost-Test")
+            self.assertEqual(report.protocol["excluded_conflicting_groups"], 1)
+            self.assertEqual(report.protocol["excluded_conflicting_rows"], 4)
+            version_dir = out_dir / "conflict-filter-v1"
+            for name in (
+                "metrics.json",
+                "classification_report.json",
+                "confusion_matrix.csv",
+                "validation_report.json",
+                "training_config.json",
+                "evaluation_report.json",
+                "manifest.json",
+            ):
+                self.assertTrue((version_dir / name).is_file(), f"Missing {name}")
+
 
 if __name__ == "__main__":
     unittest.main()
