@@ -69,6 +69,7 @@ storage/
 
 # Network capture & runtime log files
 *.pcap
+!engine/tests/fixtures/witness_v1_2_reference.pcap
 *.pcapng
 *.cap
 *.log

@@ -1,57 +1,76 @@
-# WIT-47 — Vérification du pipeline de détection
+# WIT-47 (T13) — Validation du pipeline de détection
 
-## Ce qui est vérifiable maintenant
+## Validation avec le modèle enregistré — 18 décembre 2026
 
-`engine/tests/test_pipeline_integration.py` fait passer le CSV de référence
-`engine/tests/fixtures/synthetic_flows_valid.csv` par la préparation des flux
-et la classification réelle du moteur. Le test crée un modèle CatBoost jetable
-dans un répertoire temporaire, vérifie son manifeste et sa version, puis le
-supprime. Ce modèle ne représente pas le futur détecteur approuvé.
+Le modèle `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0` est présent dans le dépôt,
+enregistré dans PostgreSQL et chargé par le moteur Compose. L'endpoint interne
+`/health` a répondu `model_ready: true` et `analysis_pipeline_ready: true`.
 
-Les assertions vérifient que les trois observations conservent leur identité et
-leur ordre, que le total des classes correspond au nombre de lignes, que les
-scores sont valides et que deux passages donnent exactement le même résultat.
-Les deux autres CSV de référence vérifient le refus des valeurs manquantes et
-des colonnes incompatibles. Sans modèle chargé, le moteur signale une
-indisponibilité (503) au lieu de renvoyer des résultats partiels.
+Le test `engine/tests/test_registered_model_pipeline.py` utilise le PCAP
+entièrement synthétique `engine/tests/fixtures/witness_v1_2_reference.pcap`
+(12 paquets, 1 006 octets). Il extrait deux flux, les prépare et les classe
+avec le modèle enregistré. Il répète la classification à partir du CSV
+`engine/tests/fixtures/witness_v1_2_reference.csv` (1 892 octets, SHA-256
+`d98f0444b3dce5735f413c3e0af1a5d03a5ea7328a6bee1b0a3164887ed5f92e`).
+Les réponses PCAP et CSV sont identiques : deux prédictions, une normale et une
+suspecte, dans le même ordre, avec la même version de modèle.
 
-Depuis la racine du dépôt, dans Git Bash :
+Un essai supplémentaire a traversé Nginx, Spring Boot, PostgreSQL et le moteur
+IA avec deux comptes locaux temporaires. Le compte propriétaire a importé ce
+PCAP, attendu l'état `AVAILABLE`, lancé l'analyse, puis obtenu `COMPLETED` en
+3,106 s et 3,203 s lors de deux essais. La réponse enregistrée contenait deux prédictions,
+une normale et une suspecte, et la version v1.2.0. Les totaux correspondaient
+aux prédictions. Le second compte a reçu `404` pour ces résultats. Après
+déconnexion et reconnexion du propriétaire, la réponse était identique. Après
+redémarrage du backend, le propriétaire a retrouvé exactement la même réponse
+par l'API. Les quatre comptes utilisés pour ces deux essais ont ensuite été
+désactivés ; les analyses restent dans la base locale.
 
-```bash
-MSYS_NO_PATHCONV=1 docker run --rm \
-  -v "$(pwd -W)/engine:/workspace/engine:ro" \
-  -w /workspace/engine -e PYTHONPATH=/workspace/engine \
-  witness-engine python -m unittest discover -s tests \
-  -p test_pipeline_integration.py -v
+Les tests de l'interface des résultats et de l'historique ont passé 16 tests
+sur 2 fichiers. Les 25 tests d'intégration Spring Boot ciblés ont passé. Les
+tests du moteur pour les formats CSV invalides, l'indisponibilité sans modèle,
+l'intégrité du PCAP et la classification ont passé (6 tests), ainsi que le test
+avec le modèle enregistré (1 test). Les erreurs de format et l'indisponibilité
+du moteur sont couvertes par ces tests automatisés ; elles n'ont pas été
+rejouées dans l'essai manuel entre tous les conteneurs.
+La suite complète du moteur a ensuite passé **98 tests** en montant le dépôt
+entier dans le conteneur, afin que les tests des outils de données trouvent
+également `scripts/setup_dataset.py`.
+
+## Reproduire les contrôles
+
+Depuis la racine du dépôt, dans PowerShell avec Docker Desktop démarré :
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec -T engine python -c "import json,urllib.request; d=json.load(urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=5)); print(d['model_ready'], d['model_version'], d['analysis_pipeline_ready'])"
+$repo = (Resolve-Path .).Path
+docker run --rm --mount "type=bind,source=$repo\engine,target=/app/engine,readonly" -w /tmp -e PYTHONPATH=/app/engine witness-engine python -m unittest discover -s /app/engine/tests -p test_registered_model_pipeline.py -v
+docker run --rm --mount "type=bind,source=$repo\engine,target=/app/engine,readonly" -w /tmp -e PYTHONPATH=/app/engine witness-engine python -m unittest discover -s /app/engine/tests -p test_pipeline_integration.py -v
+docker run --rm --mount "type=bind,source=$repo\engine,target=/app/engine,readonly" -w /tmp -e PYTHONPATH=/app/engine witness-engine python -m unittest discover -s /app/engine/tests -p test_capture_observations_api.py -v
+docker run --rm --mount "type=bind,source=$repo,target=/app,readonly" -w /tmp -e PYTHONPATH=/app/engine witness-engine python -m unittest discover -s /app/engine/tests -v
 ```
 
-Ces trois tests passent avec l'image `witness-engine` construite depuis `main`.
-Les tests existants `test_capture_observations_api.py`,
-`AnalysisResultsIntegrationTests.java` et `AnalysisWorkflowIntegrationTests.java`
-couvrent séparément l'extraction PCAP, la persistance, les droits et le cycle
-de vie de l'analyse.
+Le modèle doit être enregistré selon `scripts/register_model.py` et les variables
+`WITNESS_MODEL_*` doivent être renseignées dans `.env` avant de démarrer Compose.
+Depuis `backend`, exécuter `./mvnw.cmd -B -ntp
+"-Dtest=AnalysisResultsIntegrationTests,AnalysisWorkflowIntegrationTests,AnalysisControllerIntegrationTests"
+test`. Depuis `frontend`, exécuter `npm test -- --run
+src/pages/AnalysisResultsPage.test.jsx src/pages/AnalysisHistoryPage.test.jsx`.
 
-## Vérification restante
+## Portée
 
-Le ticket parle d'un CSV de référence, tandis que l'interface utilisateur
-accepte un PCAP. Le CSV vérifie les étapes de préparation et de classification ;
-le parcours complet utilisateur devra être essayé avec une capture autorisée.
-Quand le modèle approuvé et son manifeste seront disponibles :
+Le PCAP et le CSV sont synthétiques : ils prouvent le raccordement et la
+reproductibilité, pas la qualité de détection sur du trafic réel. Le CSV vérifie
+le modèle au niveau moteur ; l'import utilisateur accepte un PCAP. L'essai
+complet avec une interface ouverte dans le navigateur, une capture réelle
+autorisée et des erreurs réseau provoquées reste utile pour une validation
+terrain. La revue de code et le résultat CI de la PR qui ajoute ces preuves
+restent à obtenir avant de confirmer la Definition of Done commune.
 
-1. Charger le modèle validé dans le moteur et enregistrer la même version active
-   dans le backend. Vérifier `analysis_pipeline_ready: true`.
-2. Importer une capture PCAP de référence avec un compte utilisateur, lancer
-   l'analyse et attendre son état final. Comparer les observations, les totaux
-   et la version du modèle entre le moteur, les résultats enregistrés et
-   l'interface, puis revérifier après reconnexion ou redémarrage.
-3. Essayer une capture de format invalide et une indisponibilité du moteur.
-   Vérifier l'erreur affichée, l'état de l'analyse et l'absence de résultats
-   partiels présentés comme définitifs.
-4. Refaire le parcours avec un deuxième compte pour confirmer l'isolation des
-   résultats. Conserver les entrées, les versions et les résultats attendus pour
-   rendre l'essai reproductible.
+## Historique
 
-Le modèle approuvé n'est pas chargé dans l'environnement Compose actuel :
-`model_ready` et `analysis_pipeline_ready` valent `false`. Ce document ne vaut
-donc pas validation de bout en bout entre React, Spring Boot, PostgreSQL et le
-moteur IA. T13 reste ouverte jusqu'à cet essai et à sa revue par l'équipe.
+Le 13 décembre, seul `test_pipeline_integration.py` fonctionnait avec un modèle
+CatBoost jetable et un CSV de trois lignes. Cette vérification provisoire ne
+prouvait pas le fonctionnement avec le modèle enregistré. Elle reste conservée
+pour tester les erreurs de format et la réponse sans modèle.

@@ -1,0 +1,187 @@
+{
+  "scope": "engine_csv_preparation_and_classification_in_process",
+  "model_kind": "provided_manifest",
+  "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+  "input": {
+    "file": "witness_v1_2_reference.csv",
+    "bytes": 1892,
+    "sha256": "d98f0444b3dce5735f413c3e0af1a5d03a5ea7328a6bee1b0a3164887ed5f92e",
+    "observations": 2
+  },
+  "results": {
+    "normal": 1,
+    "suspicious": 1
+  },
+  "environment": {
+    "python": "3.12.16",
+    "architecture": "x86_64",
+    "catboost": "1.2.10",
+    "pandas": "2.2.3"
+  },
+  "timings_ms": {
+    "warmups": 3,
+    "runs": 30,
+    "samples": [
+      {
+        "preparation": 37.358,
+        "classification": 4.759,
+        "total": 42.116
+      },
+      {
+        "preparation": 37.842,
+        "classification": 5.529,
+        "total": 43.371
+      },
+      {
+        "preparation": 40.877,
+        "classification": 3.958,
+        "total": 44.836
+      },
+      {
+        "preparation": 80.288,
+        "classification": 7.693,
+        "total": 87.981
+      },
+      {
+        "preparation": 275.736,
+        "classification": 8.039,
+        "total": 283.774
+      },
+      {
+        "preparation": 230.087,
+        "classification": 28.305,
+        "total": 258.391
+      },
+      {
+        "preparation": 71.451,
+        "classification": 7.351,
+        "total": 78.803
+      },
+      {
+        "preparation": 90.57,
+        "classification": 12.84,
+        "total": 103.41
+      },
+      {
+        "preparation": 66.883,
+        "classification": 4.713,
+        "total": 71.596
+      },
+      {
+        "preparation": 35.368,
+        "classification": 10.396,
+        "total": 45.763
+      },
+      {
+        "preparation": 53.16,
+        "classification": 4.205,
+        "total": 57.365
+      },
+      {
+        "preparation": 52.199,
+        "classification": 6.81,
+        "total": 59.01
+      },
+      {
+        "preparation": 34.593,
+        "classification": 4.071,
+        "total": 38.664
+      },
+      {
+        "preparation": 39.515,
+        "classification": 5.395,
+        "total": 44.91
+      },
+      {
+        "preparation": 41.627,
+        "classification": 12.625,
+        "total": 54.252
+      },
+      {
+        "preparation": 85.818,
+        "classification": 13.676,
+        "total": 99.495
+      },
+      {
+        "preparation": 89.766,
+        "classification": 18.189,
+        "total": 107.955
+      },
+      {
+        "preparation": 206.02,
+        "classification": 30.287,
+        "total": 236.308
+      },
+      {
+        "preparation": 566.492,
+        "classification": 22.957,
+        "total": 589.449
+      },
+      {
+        "preparation": 214.584,
+        "classification": 4.313,
+        "total": 218.897
+      },
+      {
+        "preparation": 83.279,
+        "classification": 10.985,
+        "total": 94.264
+      },
+      {
+        "preparation": 64.971,
+        "classification": 5.27,
+        "total": 70.241
+      },
+      {
+        "preparation": 123.712,
+        "classification": 19.107,
+        "total": 142.819
+      },
+      {
+        "preparation": 95.827,
+        "classification": 29.796,
+        "total": 125.623
+      },
+      {
+        "preparation": 284.187,
+        "classification": 7.564,
+        "total": 291.751
+      },
+      {
+        "preparation": 40.406,
+        "classification": 7.958,
+        "total": 48.364
+      },
+      {
+        "preparation": 43.166,
+        "classification": 7.738,
+        "total": 50.903
+      },
+      {
+        "preparation": 35.983,
+        "classification": 4.155,
+        "total": 40.138
+      },
+      {
+        "preparation": 32.947,
+        "classification": 6.676,
+        "total": 39.623
+      },
+      {
+        "preparation": 44.709,
+        "classification": 4.872,
+        "total": 49.581
+      }
+    ],
+    "median_total": 70.918,
+    "p95_total": 291.751,
+    "median_preparation": 65.927,
+    "median_classification": 7.628
+  },
+  "excluded": [
+    "model training and loading",
+    "PCAP extraction",
+    "HTTP and container networking",
+    "Spring Boot processing and PostgreSQL persistence"
+  ]
+}
