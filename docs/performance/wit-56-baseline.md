@@ -3,8 +3,13 @@
 ## Mesure avec le modèle enregistré — 18 décembre 2026
 
 Le banc `engine/benchmarks/benchmark_detection.py` a analysé le CSV de référence
-avec `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0`, dont le manifeste a été vérifié
-par SHA-256 (`84890e2b9843fb191c9a9f3101008babea4a1953bc32e420c13499183cc5b677`).
+avec `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0`. Le SHA-256 brut du manifeste
+dans cette exécution Windows était
+`84890e2b9843fb191c9a9f3101008babea4a1953bc32e420c13499183cc5b677`.
+Dans le checkout Linux de CI, les fins de ligne LF donnent
+`a50548bc7b19cafe2ceba539eec1be243bd2e89ea1bfd026ab3cde219eefff4b`.
+Le test vérifie le contenu canonique du manifeste et fournit au chargeur le
+SHA-256 des octets réellement présents sur la plateforme.
 
 | Élément | Valeur |
 | --- | --- |

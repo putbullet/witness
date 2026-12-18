@@ -16,7 +16,7 @@ from app import main as engine
 ENGINE_ROOT = Path(__file__).resolve().parents[1]
 VERSION = "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0"
 MANIFEST = ENGINE_ROOT / "training" / "artifacts" / VERSION / "manifest.json"
-MANIFEST_SHA256 = "84890e2b9843fb191c9a9f3101008babea4a1953bc32e420c13499183cc5b677"
+CANONICAL_MANIFEST_SHA256 = "a50548bc7b19cafe2ceba539eec1be243bd2e89ea1bfd026ab3cde219eefff4b"
 CAPTURE = ENGINE_ROOT / "tests" / "fixtures" / "witness_v1_2_reference.pcap"
 CSV = ENGINE_ROOT / "tests" / "fixtures" / "witness_v1_2_reference.csv"
 CAPTURE_SHA256 = "bfabb89db36b35066a78738d2e50e39974b5d7c22ab60cd55b3afa7b8b508d41"
@@ -26,7 +26,12 @@ TOKEN = "registered-model-pipeline-test"
 
 class RegisteredModelPipelineTests(unittest.TestCase):
     def test_capture_and_reference_csv_produce_the_same_predictions(self) -> None:
-        self.assertEqual(hashlib.sha256(MANIFEST.read_bytes()).hexdigest(), MANIFEST_SHA256)
+        manifest_bytes = MANIFEST.read_bytes()
+        self.assertEqual(
+            hashlib.sha256(manifest_bytes.replace(b"\r\n", b"\n")).hexdigest(),
+            CANONICAL_MANIFEST_SHA256,
+        )
+        manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
         self.assertEqual(hashlib.sha256(CAPTURE.read_bytes()).hexdigest(), CAPTURE_SHA256)
         self.assertEqual(hashlib.sha256(CSV.read_bytes()).hexdigest(), CSV_SHA256)
         with tempfile.TemporaryDirectory(prefix="witness_registered_model_") as directory:
@@ -41,7 +46,7 @@ class RegisteredModelPipelineTests(unittest.TestCase):
                 "WITNESS_MODEL_MANIFEST_PATH": str(MANIFEST),
                 "WITNESS_TRUSTED_MODEL_DIR": str(MANIFEST.parent),
                 "WITNESS_EXPECTED_MODEL_VERSION": VERSION,
-                "WITNESS_EXPECTED_MANIFEST_SHA256": MANIFEST_SHA256,
+                "WITNESS_EXPECTED_MANIFEST_SHA256": manifest_sha256,
                 "WITNESS_ENGINE_INTERNAL_TOKEN": TOKEN,
             }
             with (patch.dict(os.environ, environment),
