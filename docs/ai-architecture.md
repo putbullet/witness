@@ -1,6 +1,6 @@
 # WITNESS — AI & Machine Learning Architecture
 
-> **Status Notice:** WITNESS's capture-to-results path is implemented, but live classification still needs an approved model artifact and a matching evaluated database version.
+> **Status Notice:** WITNESS's capture-to-results path and **`WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0`** (`witness-scan-no-win-58-v1`) are implemented, packaged in `engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/`, and validated across 20 external PCAP captures (`tests/external_validation/`). Live classification activates once `.env` sets the three `WITNESS_MODEL_*` verification variables and [scripts/register_model.py](../scripts/register_model.py) registers the version in PostgreSQL.
 
 ---
 
@@ -9,12 +9,12 @@
 ```mermaid
 flowchart TD
     A["1. PCAP / PCAPNG Upload<br/>React + Spring Boot (WIT-6)<br/>[IMPLEMENTED]"] --> B["2. Capture Structural & Integrity Validation<br/>FastAPI + Scapy (WIT-7)<br/>[IMPLEMENTED]"]
-    B --> C["3. Flow Extraction<br/>cicflowmeter==0.5.0 via PcapReader + FlowSession (WIT-9)<br/>[IMPLEMENTED IN ENGINE]"]
-    C --> D["4. Feature Validation & Preprocessing<br/>FeatureSchemaContract + FlowPreprocessor (WIT-9)<br/>[INFRASTRUCTURE IMPLEMENTED; FINAL SCHEMA BLOCKED]"]
-    D --> E["5. Model Inference<br/>CatBoostClassifier via /internal/predictions/classify (WIT-11)<br/>[ENGINE ENDPOINT IMPLEMENTED; NO APPROVED MODEL LOADED]"]
-    E --> F["6. Normal / Suspicious & Attack Category Output<br/>normal/suspicious + BENIGN/MALICIOUS + predictedClass (WIT-11)<br/>[ENGINE CONTRACT IMPLEMENTED]"]
-    F --> G["7. Local & Global Explainability<br/>shap.TreeExplainer RAW space (explainer.py)<br/>[HELPER IMPLEMENTED; ORCHESTRATION PLANNED]"]
-    G --> H["8. Persistence & UI Presentation<br/>AnalysisResultService (WIT-14) + PostgreSQL + React (WIT-12)<br/>[RESULT STORAGE & RESULTS UI IMPLEMENTED]"]
+    B --> C["3. PCAP Flow Extraction & CaptureCoverage<br/>cic_unsw_extractor + cicflowmeter==0.5.0 via PcapReader + FlowSession<br/>[IMPLEMENTED IN ENGINE]"]
+    C --> D["4. Feature Validation & Preprocessing<br/>witness-scan-no-win-58-v1 + median-imputer-v1 (WIT-9)<br/>[IMPLEMENTED & ENFORCED]"]
+    D --> E["5. Model Inference<br/>CatBoostClassifier v1.2.0 via /internal/predictions/classify (WIT-11, WIT-46)<br/>[ACTIVE ARTIFACT TRACKED IN REPO]"]
+    E --> F["6. Binary Classification & Uncalibrated Score<br/>normal/suspicious + BENIGN/MALICIOUS (threshold=0.54)<br/>[IMPLEMENTED]"]
+    F --> G["7. Local & Global Explainability<br/>shap.TreeExplainer RAW space (explainer.py)<br/>[HELPER IMPLEMENTED; API EXPOSURE PLANNED]"]
+    G --> H["8. Persistence, Results & External Validation<br/>AnalysisResultService (WIT-14) + React UI + 20-Capture Suite<br/>[IMPLEMENTED]"]
 ```
 
 ---
@@ -23,8 +23,9 @@ flowchart TD
 
 | Workflow | Input Data | Purpose | Where It Runs | Current Status |
 |---|---|---|---|---|
-| **Training** | Labelled tabular flow CSVs (`CIC-UNSW-NB15` candidate: `Data.csv` + `Label.csv`) | Fit preprocessing (on training fold only), train `CatBoostClassifier`, calibrate threshold, compute confusion matrix & metrics, export `.cbm` + `.joblib` + SHA-256 `manifest.json` | Offline under `engine/training/` (`train.py`, `evaluate.py`) | **Scaffolded / Blocked** (`status: BLOCKED_PENDING_WIT_44_AND_WIT_45`; no official model trained yet) |
-| **Inference** | Validated user `.pcap` / `.pcapng` capture stored in `/data/captures` | Extract bidirectional network flows, enforce identical feature contract, classify each observation as `normal`/`suspicious` (`BENIGN`/`MALICIOUS`) + `predictedClass` | Online inside `engine` FastAPI service (`flow_extractor.py`, `preprocessing.py`, `predictor.py`) | **WIT-14 orchestration implemented**; worker waits for an approved loaded model and matching evaluated database version. |
+| **Training** | Multi-source PCAP-native corpus (`156,203` flows from `25` disjoint captures; `CIC-UNSW-NB15` kept for legacy `v1.0`/`v1.1` reference) | Fit `median-imputer-v1` on training fold only, train `CatBoostClassifier` (`Logloss`), evaluate on scenario-grouped splits, export `.cbm` + `.joblib` + `feature_catalog.json` + SHA-256 `manifest.json` | Offline under `engine/training/` (`prepare_v1_2_corpus.py`, `train.py`, `evaluate.py`, `witness_v1_2_config.json`) | **Implemented (`v1.2.0` Trained & Tracked)** |
+| **External Validation** | `20` untouched external captures (`353,824` flow-labelled rows across `CTU-IDSEVAL-6`, `IoT-23`, `CTU-13`, `USTC-TFC2016`) | Measure out-of-distribution generalization and stage-by-stage runtime latency inside `witness-engine` | `tests/external_validation/evaluator.py` | **Implemented & Verified (`v1.2.0` Macro F1 `0.74066`, Recall `0.97188`)** |
+| **Inference** | Validated user `.pcap` / `.pcapng` capture stored in `/data/captures` | Extract IPv4 TCP/UDP flows (`CaptureCoverage` reports skipped non-IPv4/ICMP/ARP), enforce `witness-scan-no-win-58-v1`, classify each observation (`threshold=0.54`) | Online inside `engine` FastAPI service (`cic_unsw_extractor.py`, `preprocessing.py`, `predictor.py`) | **Implemented (`WIT-14` + `v1.2.0` active when registered)** |
 | **Explainability** | Loaded `CatBoostClassifier` + prepared feature rows | Compute additive TreeSHAP feature attributions in `RAW` log-odds space explaining which flow features pushed a prediction toward attack or benign | `engine/app/services/explainer.py` (`ShapTreeExplainerService`) | **Helper implemented & unit-tested**; not yet wired into live analysis persistence (`shap_explanations`, `analysis_feature_importance`) |
 
 **How the dataset relates to training vs. PCAP files to inference:**
@@ -115,4 +116,4 @@ the worker waits until the engine and PostgreSQL select the same approved model.
 - **Pinned runtime:** `engine/requirements.txt` and `engine/requirements-lock.txt` lock Python `3.12.16` dependencies (`catboost==1.2.10`, `shap==0.54.1`, `cicflowmeter==0.5.0`, `pandas==2.2.3`, `numpy==2.3.4`, `scikit-learn==1.9.1`, `scapy==2.6.1`).
 - **Dataset reproducibility:** `python scripts/setup_dataset.py` + `dataset/CIC-UNSW-NB15/manifests/raw-manifest.json` guarantee identical byte-for-byte inputs across all 4 developers.
 - **Model & experiment traceability:** `model_versions` stores `artifact_sha256`, `preprocessing_sha256`, `feature_schema`, `extractor_config`, and `training_dataset_version`; `model_evaluations` stores `protocol` (`JSONB`), `split_strategy`, raw confusion counts, `roc_auc`, and `pr_auc`.
-- **Approval boundary:** The engine's manifest digest approves the manifest and its referenced artifact hashes, but does not itself approve model quality. Review `evaluation_report.json`, dataset/extractor parity, and the PostgreSQL registry record separately before activating a version. The WIT-46 training scaffold remains blocked pending team and dataset approval; no production artifact is committed or automatically registered.
+- **Approval boundary:** The engine's manifest digest approves the manifest and its referenced artifact hashes, but does not itself approve model quality. Review `evaluation_report.json`, [WITNESS-V1.2.0-MODEL-IMPROVEMENT-REPORT.md](model-training/WITNESS-V1.2.0-MODEL-IMPROVEMENT-REPORT.md), and the PostgreSQL registry record before activating a version; only `engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/` is tracked in Git for team Compose convenience (`register_model.py` registers it explicitly in PostgreSQL).

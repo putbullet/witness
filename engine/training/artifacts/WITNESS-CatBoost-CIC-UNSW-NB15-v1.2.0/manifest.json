@@ -1,0 +1,137 @@
+{
+  "model_name": "witness-catboost",
+  "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+  "algorithm": "CATBOOST",
+  "artifact_path": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0.cbm",
+  "artifact_sha256": "12babb773155e4dad88b9779cda8772afdd36786a3ee665bca306cde50ed8221",
+  "artifact_size_bytes": 457104,
+  "extractor_name": "cicflowmeter",
+  "extractor_version": "0.5.0",
+  "preprocessing_version": "median-imputer-v1",
+  "preprocessing_artifact_path": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0-preprocessor.joblib",
+  "preprocessing_sha256": "29b9604b79a26192483ae2cae5ef654f2109c4e1b4aa2c431141d161dbab863a",
+  "training_dataset": "WITNESS Multi-Source Disjoint PCAP Corpus (IoT-23, CTU-13, CTU-Normal, USTC-TFC2016, Wireshark Discovery, NMap Captures)",
+  "training_dataset_version": "1.2.0",
+  "dataset_file_checksums": {
+    "corpus_v1_2_scan58_clean.csv": "32731cbf8747aa4f96d298af4a31d00a9f26d7f36bd0511de96bfa8305e88561"
+  },
+  "trained_at": "2026-12-17T04:07:00.087538+00:00",
+  "training_duration_seconds": 7.84,
+  "feature_schema": [
+    "Flow Duration",
+    "Total Fwd Packet",
+    "Total Bwd packets",
+    "Total Length of Fwd Packet",
+    "Total Length of Bwd Packet",
+    "Fwd Packet Length Max",
+    "Fwd Packet Length Min",
+    "Fwd Packet Length Mean",
+    "Fwd Packet Length Std",
+    "Bwd Packet Length Max",
+    "Bwd Packet Length Min",
+    "Bwd Packet Length Mean",
+    "Bwd Packet Length Std",
+    "Flow Bytes/s",
+    "Flow Packets/s",
+    "Flow IAT Mean",
+    "Flow IAT Std",
+    "Flow IAT Max",
+    "Flow IAT Min",
+    "Fwd IAT Total",
+    "Fwd IAT Mean",
+    "Fwd IAT Std",
+    "Fwd IAT Max",
+    "Fwd IAT Min",
+    "Bwd IAT Total",
+    "Bwd IAT Mean",
+    "Bwd IAT Std",
+    "Bwd IAT Max",
+    "Bwd IAT Min",
+    "Fwd Packets/s",
+    "Bwd Packets/s",
+    "Packet Length Min",
+    "Packet Length Max",
+    "Packet Length Mean",
+    "Packet Length Std",
+    "Packet Length Variance",
+    "Down/Up Ratio",
+    "Average Packet Size",
+    "Fwd Segment Size Avg",
+    "Bwd Segment Size Avg",
+    "Fwd Act Data Pkts",
+    "Active Mean",
+    "Active Std",
+    "Active Max",
+    "Active Min",
+    "Idle Mean",
+    "Idle Std",
+    "Idle Max",
+    "Idle Min",
+    "is_single_packet",
+    "has_bwd_response",
+    "bwd_fwd_pkt_ratio",
+    "zero_payload_flow",
+    "is_tcp",
+    "tcp_syn_only",
+    "tcp_has_rst",
+    "tcp_has_fin",
+    "tcp_syn_ack_ratio"
+  ],
+  "target_mode": "binary",
+  "benign_labels": [
+    "BENIGN"
+  ],
+  "label_mapping": {
+    "BENIGN": "BENIGN",
+    "ATTACK": "MALICIOUS"
+  },
+  "class_to_index": {
+    "ATTACK": 0,
+    "BENIGN": 1
+  },
+  "decision_threshold": 0.54,
+  "random_seed": 30,
+  "software_versions": {
+    "python": "3.12.10",
+    "catboost": "1.2.10",
+    "pandas": "2.2.3",
+    "numpy": "2.3.4",
+    "scikit-learn": "1.9.1",
+    "joblib": "1.6.0",
+    "shap": "0.54.1",
+    "cicflowmeter": "0.5.0",
+    "scapy": "2.6.1"
+  },
+  "calibration_metrics": {
+    "method": "none",
+    "validation_uncalibrated": {
+      "brier_score": 0.161394,
+      "ece": 0.205081
+    },
+    "validation_calibrated": {
+      "brier_score": 0.161394,
+      "ece": 0.205081
+    },
+    "test_uncalibrated": {
+      "brier_score": 0.149246,
+      "ece": 0.199209
+    },
+    "test_calibrated": {
+      "brier_score": 0.149246,
+      "ece": 0.199209
+    }
+  },
+  "evaluation_summary": {
+    "accuracy": 0.8468931061999098,
+    "precision": 0.9992967321487177,
+    "recall": 0.8289514623522091,
+    "f1_score": 0.9061882187878659,
+    "macro_f1": 0.745031874599025,
+    "weighted_f1": 0.8713995162397977,
+    "balanced_accuracy": 0.9120649307903765,
+    "roc_auc": 0.9232242212379663,
+    "pr_auc": 0.9905989444512383,
+    "false_positive_rate_per_1000": 4.821600771456123
+  },
+  "feature_schema_version": "witness-scan-no-win-58-v1"
+}

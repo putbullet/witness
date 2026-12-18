@@ -121,12 +121,15 @@ dataset/CIC-UNSW-NB15/*.zip
 *.part
 *.download
 
-# Trained model binaries and large evaluation artifacts
+# Trained model binaries and large evaluation artifacts (keep active v1.2.0 tracked for team Compose startup)
 *.cbm
 *.joblib
 *.pkl
 *.onnx
-engine/training/artifacts/
+engine/training/artifacts/*
+!engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/
+!engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/*.cbm
+!engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/*.joblib
 engine/training/outputs/
 artifacts/*.zip
 
