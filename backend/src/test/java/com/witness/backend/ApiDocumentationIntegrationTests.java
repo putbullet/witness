@@ -78,6 +78,7 @@ class ApiDocumentationIntegrationTests {
                 "/api/admin/users", "/api/admin/users/{id}",
                 "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
+                "/api/analyses/{analysisId}/explanations",
                 "/api/analyses/{analysisId}/results",
                 "/api/analyses/{analysisId}/results/export.csv",
                 "/api/analyses/captures/{captureId}/latest-results"};

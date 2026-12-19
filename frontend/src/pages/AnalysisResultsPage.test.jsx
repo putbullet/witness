@@ -155,7 +155,7 @@ it('shows unavailable state without a final summary', async () => {
   expect(screen.queryByText('Analysis summary')).not.toBeInTheDocument();
 });
 
-it('displays model version, network flow metadata, malicious probability, and honest SHAP status', async () => {
+it('displays model version, network flow metadata, malicious probability, and the explanation interaction', async () => {
   getAnalysisResults.mockResolvedValue(result({
     modelVersion: 'cic-unsw-catboost-v1',
     predictions: [
@@ -183,7 +183,7 @@ it('displays model version, network flow metadata, malicious probability, and ho
   expect(await screen.findByText('cic-unsw-catboost-v1')).toBeInTheDocument();
   expect(screen.getByText('192.0.2.10:51422 → 198.51.100.20:80 (TCP)')).toBeInTheDocument();
   expect(screen.getByText('91.4%')).toBeInTheDocument();
-  expect(screen.getByRole('heading', { name: 'Explainability (SHAP)' })).toBeInTheDocument();
-  expect(screen.getByText('Not yet available from backend API')).toBeInTheDocument();
-  expect(screen.getByText(/not proof of causation/i)).toBeInTheDocument();
+  expect(screen.getByRole('heading', { name: 'Prediction explanation' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeInTheDocument();
+  expect(screen.getByText(/do not establish causality/i)).toBeInTheDocument();
 });

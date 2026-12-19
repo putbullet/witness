@@ -1,0 +1,79 @@
+import { render, screen, fireEvent, waitFor, act } from '@testing-library/react';
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
+import { MemoryRouter, Routes, Route } from 'react-router';
+import ExplanationPanel from './ExplanationPanel.jsx';
+import { requestExplanation } from '../services/explanationService.js';
+import shap from '../../../docs/api/xai/v1/fixtures/shap-success.json';
+import lime from '../../../docs/api/xai/v1/fixtures/lime-success.json';
+vi.mock('../services/explanationService.js', () => ({ requestExplanation: vi.fn() }));
+const results = { analysisId: shap.identity.analysisId, modelVersion: shap.identity.modelVersion,
+  modelVersionId: shap.identity.modelVersionId,
+  predictions: [{ observationId: 'flow-000000', flowIndex: 0, predictedClass: 'ATTACK', confidence: 0.6224593312018546 },
+    { observationId: 'other-flow', flowIndex: 1, predictedClass: 'BENIGN', confidence: 0.8 }] };
+const show = () => render(<MemoryRouter><Routes><Route path="/" element={<ExplanationPanel results={results} />} />
+  <Route path="/login" element={<p>Sign in again</p>} /></Routes></MemoryRouter>);
+beforeEach(() => vi.resetAllMocks());
+afterEach(() => vi.useRealTimers());
+
+describe('minimal explanation interaction', () => {
+  it('renders explicit loading then SHAP RAW values and provenance', async () => {
+    requestExplanation.mockResolvedValue(shap); show();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Calculating explanation');
+    expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeDisabled();
+    await screen.findByText(/Actual model output:/);
+    expect(screen.getByText(/RAW margin, not a probability/)).toBeVisible();
+    expect(screen.getByText(/do not establish causality/)).toBeVisible();
+    expect(requestExplanation).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders LIME conditions as text and unavailable fidelity', async () => {
+    const response = structuredClone(lime); response.lime.localFidelityR2 = null;
+    response.lime.conditions[0].condition = '<img src=x onerror=alert(1)>';
+    requestExplanation.mockResolvedValue(response); show();
+    fireEvent.change(screen.getByLabelText('Explanation method'), { target: { value: 'LIME' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    await screen.findByText(/Local fidelity R²: Unavailable/);
+    expect(screen.getByText(/<img src=x onerror=alert\(1\)>/)).toBeVisible();
+    expect(document.querySelector('img')).toBeNull();
+    expect(screen.queryByText(/Baseline:/)).toBeNull();
+  });
+
+  it('discards a stale response after selection changes and aborts on unmount', async () => {
+    let complete; requestExplanation.mockImplementation(() => new Promise((resolve) => { complete = resolve; }));
+    const view = show(); fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    const signal = requestExplanation.mock.calls[0][1].signal;
+    fireEvent.change(screen.getByLabelText('Observation'), { target: { value: 'other-flow' } });
+    expect(signal.aborted).toBe(true);
+    complete(shap);
+    await waitFor(() => expect(screen.queryByText(/Actual model output:/)).toBeNull());
+    fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    const nextSignal = requestExplanation.mock.calls[1][1].signal;
+    view.unmount(); expect(nextSignal.aborted).toBe(true);
+  });
+
+  it('offers explicit retry for unavailable explanations without polling', async () => {
+    requestExplanation.mockRejectedValue(new Error('This explanation is not available yet. Try again later.')); show();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    await screen.findByRole('alert');
+    expect(requestExplanation).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeEnabled();
+  });
+
+  it('ends loading after the UI deadline even when a transport ignores cancellation', async () => {
+    vi.useFakeTimers(); requestExplanation.mockImplementation(() => new Promise(() => {})); show();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    const signal = requestExplanation.mock.calls[0][1].signal;
+    await act(async () => vi.advanceTimersByTime(16000));
+    expect(signal.aborted).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('took too long');
+    expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeEnabled();
+    expect(screen.queryByRole('status')).toBeNull();
+  });
+
+  it('uses the existing expired-session navigation', async () => {
+    requestExplanation.mockRejectedValue(Object.assign(new Error('Expired'), { status: 401 })); show();
+    fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
+    await screen.findByText('Sign in again');
+  });
+});

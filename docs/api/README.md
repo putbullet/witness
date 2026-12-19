@@ -2,7 +2,9 @@
 
 The proposed [WIT-58 XAI v1 contract](xai/v1/README.md) defines the separate
 public/internal explanation APIs, scientific conventions and shared synthetic
-fixtures. It is a draft pending team review; these routes are not implemented.
+fixtures. Contract review remains pending. WIT-67 implements the public Spring
+gateway and minimal React interaction; the internal explanation engine route is
+still a dependency. See the [gateway implementation and limits](../testing/wit-67-secure-explanation-gateway.md).
 
 The **generated** Spring Boot `/v3/api-docs` and FastAPI `/openapi.json`
 documents are the source of truth for implemented endpoints. The
@@ -21,6 +23,7 @@ the loaded manifest, with finite numbers.
 
 | Boundary | Operation | State | Responsibility |
 | --- | --- | --- | --- |
+| React → Spring Boot | `POST /api/analyses/{analysisId}/explanations` | Implemented gateway (WIT-67); engine/input delivery pending | Verify owner/completion, pinned historical inputs/provenance, bounded Bearer call and complete response integrity; no persistence. |
 | React → Spring Boot | `POST /api/analyses` | Implemented (WIT-10) | Admit an owned `AVAILABLE` capture, select the active evaluated model, persist `PENDING`, return `202`. |
 | Spring Boot → FastAPI | `POST /internal/predictions/classify` | Implemented (WIT-11) | Classify already prepared observations using the loaded manifest. |
 | Spring Boot → FastAPI | `GET /internal/analysis-readiness` | Implemented (WIT-14) | Authenticate the worker and confirm the loaded pipeline matches the active evaluated model. |

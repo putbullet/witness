@@ -1,5 +1,9 @@
 # WITNESS security review — 17 December 2026
 
+WIT-67 source changes have a separate [gateway security/validation report](testing/wit-67-secure-explanation-gateway.md).
+That implementation has not replaced the running application described below.
+It adds no explanation persistence or real algorithm implementation.
+
 ## Verified integrated deployment — 19 December 2026
 
 **This update supersedes historical deployment, credential, model and test blockers below.**

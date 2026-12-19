@@ -3,6 +3,7 @@ FROM maven:3.9.16-eclipse-temurin-21@sha256:99e61abcff91a9b1333463bd8451fb18495d
 WORKDIR /workspace/backend
 COPY backend/pom.xml ./
 COPY backend/src/ src/
+COPY docs/api/xai/v1/schemas.json /workspace/docs/api/xai/v1/schemas.json
 COPY database/migrations/ /workspace/database/migrations/
 RUN mvn -B -ntp -DskipTests package
 

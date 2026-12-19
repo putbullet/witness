@@ -6,6 +6,7 @@ COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
 
 COPY frontend/ ./
+COPY docs/api/xai/v1/schemas.json /docs/api/xai/v1/schemas.json
 
 ARG VITE_API_BASE_URL=/api
 ARG VITE_CAPTURE_MAX_FILE_SIZE=50MB

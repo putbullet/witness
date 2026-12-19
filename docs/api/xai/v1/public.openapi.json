@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "WIT-58 Public XAI \u2014 PROPOSED, NOT IMPLEMENTED",
+    "title": "WIT-58 Public XAI \u2014 WIT-67 gateway",
     "version": "1.0.0",
-    "description": "Draft for review. See README.md for normative semantics. GlobalImportance is a data contract only."
+    "description": "Draft contract for review. WIT-67 implements the Spring gateway; verified historical input delivery and an implemented engine operation are required for live results. See README.md. GlobalImportance is a data contract only."
   },
   "paths": {
     "/api/analyses/{analysisId}/explanations": {

@@ -43,8 +43,9 @@ async function readJson(response) {
 
 export async function getCsrfHeaders(
   failureMessage = 'Unable to prepare the request.',
+  options = {},
 ) {
-  const response = await apiRequest('/auth/csrf');
+  const response = await apiRequest('/auth/csrf', options);
 
   if (!response.ok) {
     const error = new Error(failureMessage);

@@ -1,9 +1,13 @@
 # WIT-58 (T24) — XAI exchange contract, version 1.0.0
 
-**Draft for team review, 19 December 2026. Not implemented or approved.**
+**Contract remains a draft for team review.** WIT-67 now implements the public
+Spring gateway and minimal React interaction against this contract. The internal
+engine operation, algorithms and live explanation acceptance remain pending.
+See [implementation, provisioning and validation](../../../testing/wit-67-secure-explanation-gateway.md).
+The implementation does not constitute human approval of WIT-58.
 This extends [WIT-43](../../README.md); generated runtime specifications remain
 truth for implemented endpoints. These separately versioned OpenAPI 3.1 JSON
-files describe proposed operations, not working routes:
+files describe the exchange contract; runtime availability is qualified above:
 
 - [Public Spring Boot OpenAPI](public.openapi.json)
 - [Internal FastAPI OpenAPI](internal.openapi.json)

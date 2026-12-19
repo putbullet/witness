@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import UserPageShell from '../components/layout/UserPageShell.jsx';
 import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
 import { getAnalysisResults, getAnalysisResultsCsv } from '../services/analysisResultsService.js';
+import ExplanationPanel from '../components/ExplanationPanel.jsx';
 import './AnalysisResultsPage.css';
 
 const PROTOCOL_NAMES = {
@@ -83,23 +84,6 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
   );
 }
 
-function ExplainabilityStatus() {
-  return (
-    <section className="analysis-results__explainability" aria-labelledby="explainability-title">
-      <h2 id="explainability-title">Explainability (SHAP)</h2>
-      <p className="analysis-results__explainability-badge">Not yet available from backend API</p>
-      <p>
-        Per-flow and global SHAP feature attributions are not yet exposed by the Spring Boot analysis
-        endpoints (the engine <code>TreeExplainer</code> helper and database schema exist, while backend
-        orchestration and API delivery remain pending).
-      </p>
-      <p>
-        When enabled, SHAP values show how individual network-flow features positively or negatively
-        influence a model prediction—they provide model interpretability, not proof of causation.
-      </p>
-    </section>
-  );
-}
 
 function Results({ analysisId, captureId, page, filter, onFilterChange, returnState }) {
   const navigate = useNavigate();
@@ -171,7 +155,7 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
   return (
     <>
       <AnalysisSummary results={results} firstPagePath={pagePath(0)} returnState={returnState} />
-      <ExplainabilityStatus />
+      <ExplanationPanel key={`${results.analysisId}:${page}:${filter}`} results={results} />
       <section id="analysis-details" aria-labelledby="analysis-details-title">
         <h2 id="analysis-details-title">Detailed results</h2>
         <div className="analysis-results__controls">

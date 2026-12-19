@@ -38,6 +38,9 @@ management:
       show-details: never
 
 witness:
+  explanation:
+    profiles-path: ${WITNESS_EXPLANATION_PROFILES_PATH:}
+    profiles-sha256: ${WITNESS_EXPLANATION_PROFILES_SHA256:}
   analysis:
     max-pending: ${WITNESS_ANALYSIS_MAX_PENDING:32}
     max-running: ${WITNESS_ANALYSIS_MAX_RUNNING:1}

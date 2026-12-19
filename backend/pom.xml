@@ -143,6 +143,11 @@
 	<build>
 		<finalName>witness-backend</finalName>
 		<resources>
+            <resource>
+                <directory>${project.basedir}/../docs/api/xai/v1</directory>
+                <targetPath>contracts/xai/v1</targetPath>
+                <includes><include>schemas.json</include></includes>
+            </resource>
 			<resource>
 				<directory>src/main/resources</directory>
 			</resource>

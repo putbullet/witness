@@ -190,5 +190,5 @@ assert.equal(profile.strictColumnOrder, true);
 assert.equal(new Set(profile.featureOrder).size, 58);
 assert(profile.featureOrder.length <= schemas.definitions.InternalRequest.properties.features.maxItems);
 assert(profile.modelVersion.length <= schemas.definitions.Identity.properties.modelVersion.maxLength);
-console.log(`Validated ${Object.keys(validators).length} schemas, ${operations} proposed operations, ${checked} fixtures, ${examples} OpenAPI example links and 14 negative controls.`);
+console.log(`Validated ${Object.keys(validators).length} schemas, ${operations} contract operations, ${checked} fixtures, ${examples} OpenAPI example links and 14 negative controls.`);
 console.log('Verified integrated v1.2.0 artifact/preprocessor/catalog hashes, 58-feature ordering, reference fixtures and class mapping; no explanation outputs generated.');
