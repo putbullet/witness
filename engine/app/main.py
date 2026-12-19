@@ -16,7 +16,7 @@ from pathlib import Path
 from struct import error as StructError
 from typing import Any
 
-from fastapi import Depends, FastAPI, Header, HTTPException, Query
+from fastapi import Depends, FastAPI, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from fastapi.security import HTTPBearer
 from pydantic import BaseModel, ConfigDict, Field
@@ -33,6 +33,8 @@ from app.services.predictor import (
     ModelNotReadyError,
     ObservationInput,
 )
+from app.services.explanation_api import explain_request
+from app.services.explanation_contract import openapi_schema
 from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, _installed_extractor_version
 from app.services.schemas import (
     CIC_UNSW_NB15_FEATURE_COLUMNS,
@@ -79,6 +81,8 @@ EXPECTED_DEPENDENCIES = {
     "cicflowmeter": "0.5.0",
     "catboost": "1.2.10",
     "shap": "0.54.1",
+    "lime": "0.2.0.1",
+    "jsonschema": "4.26.0",
     "pandas": "2.2.3",
     "numpy": "2.3.4",
     "scikit-learn": "1.9.1",
@@ -791,6 +795,54 @@ def classify_observations(
             for pred in batch.predictions
         ],
     )
+
+
+@app.post(
+    "/internal/explanations",
+    tags=["Explanations"],
+    summary="Explain a verified observation using LIME",
+    dependencies=[Depends(internal_bearer)],
+    response_class=JSONResponse,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": openapi_schema("InternalRequest")}},
+        },
+        "responses": {
+            "200": {"description": "Complete LIME explanation", "content": {
+                "application/json": {"schema": openapi_schema("LimeResponse")}
+            }},
+            "422": {"description": "Invalid or incompatible request", "content": {
+                "application/json": {"schema": {"oneOf": [
+                    openapi_schema("InternalValidationError"), openapi_schema("InternalError")
+                ]}}
+            }},
+            **{
+                str(status): {"description": message, "content": {
+                    "application/json": {"schema": openapi_schema("InternalError")}
+                }}
+                for status, message in [
+                    (409, "Unavailable features"), (413, "Limit exceeded"), (429, "Busy"),
+                    (500, "Invalid result"), (504, "Calculation timeout")
+                ]
+            },
+            "401": {"description": "Internal authentication required", "content": {
+                "application/json": {"schema": openapi_schema("InternalAuthenticationError")}
+            }},
+            "503": {"description": "Explanation unavailable", "content": {
+                "application/json": {"schema": {"oneOf": [
+                    openapi_schema("InternalError"), openapi_schema("InternalAuthenticationError")
+                ]}}
+            }},
+        },
+    },
+)
+async def explain_observation(
+    request: Request,
+    authorization: str | None = Header(default=None, include_in_schema=False),
+) -> JSONResponse:
+    _require_internal_access(authorization)
+    return await explain_request(request, predictor)
 
 
 def _require_internal_access(authorization: str | None) -> None:

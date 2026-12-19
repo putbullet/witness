@@ -1,8 +1,11 @@
 # WIT-58 (T24) — XAI exchange contract, version 1.0.0
 
 **Contract remains a draft for team review.** WIT-67 now implements the public
-Spring gateway and minimal React interaction against this contract. The internal
-engine operation, algorithms and live explanation acceptance remain pending.
+Spring gateway and minimal React interaction against this contract. WIT-18
+implements the internal engine operation for LIME, including independent model
+and prediction verification, shared schema checks, and bounded worker execution.
+SHAP and live explanation acceptance remain pending. See the
+[engine provisioning and test instructions](../../../../engine/README.md).
 See [implementation, provisioning and validation](../../../testing/wit-67-secure-explanation-gateway.md).
 The implementation does not constitute human approval of WIT-58.
 This extends [WIT-43](../../README.md); generated runtime specifications remain
@@ -42,8 +45,8 @@ not represented there. LIME has no existing persistence table or service.
 This wire contract does not assert that these fields already exist in PostgreSQL.
 WIT-68 must review storage changes, including method/target/version cardinality;
 never put LIME in SHAP columns or coerce a detailed class into a canonical label.
-The engine's `ShapTreeExplainerService` is a helper, not an explanation endpoint.
-No LIME implementation is present in this checkout.
+The engine's `ShapTreeExplainerService` remains a helper. The LIME engine
+adapter implements the internal route with a versioned, approved reference.
 
 The current source is local `main` at `6a1a2e8` plus the preserved uncommitted
 frontend/security changes and resolved extraction limits. The initial review at

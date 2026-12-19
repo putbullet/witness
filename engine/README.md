@@ -10,11 +10,12 @@ POST /internal/captures/{server-generated-key}/validate?expected_size_bytes={sto
 GET /internal/analysis-readiness
 POST /internal/captures/{server-generated-key}/observations
 POST /internal/predictions/classify
+POST /internal/explanations
 ```
 
 The engine port is not published outside the Compose network, and internal routes
-require the shared `WITNESS_ENGINE_INTERNAL_TOKEN` bearer credential. They
-accept only server-generated UUID capture keys and read the captures volume
+require the shared `WITNESS_ENGINE_INTERNAL_TOKEN` bearer credential.
+Capture routes accept only server-generated UUID capture keys and read the captures volume
 read-only. Validation verifies the stored size and SHA-256, parses the full
 capture through EOF with Scapy, and returns a packet count or a structured,
 safe error code. It rejects malformed, truncated, empty, unsupported, or
@@ -32,3 +33,58 @@ Runtime dependencies are pinned in `requirements.txt` and resolved in
 `requirements-lock.txt`. The engine has no database credentials. Its API docs
 are available internally at `http://engine:8000/docs` while the Compose stack is
 running.
+
+## LIME (WIT-18)
+
+`app.services.lime_explainer.LimeExplanationService` computes an individual
+explanation from a verified `CatBoostPredictor`, its prepared observation,
+and an explicitly supplied, authorized reference dataset in the same model's
+prepared feature schema. The service requires a reference identifier and
+model version, and records the reference fingerprint, row count, seed and
+sampling parameters. The reference dataset must be selected and authorized
+by the team for the approved model (WIT-57).
+
+LIME uses quartile discretization, a local weighted linear regression and the
+same class probabilities (including calibration) as classification. The
+returned signed weights describe the local surrogate's feature conditions.
+Its intercept, predicted value and weighted R² fidelity describe that
+surrogate. These weights are approximations and may vary with the reference
+dataset and sampling parameters.
+
+The endpoint uses seed 42 and 2,000 samples. One isolated subprocess per engine
+instance verifies the same approved model bundle and performs the calculation.
+The parent enforces the requested budget (at most 10 seconds, including body
+receipt and worker startup), kills and reaps a worker that exceeds it, and
+rejects concurrent requests with 429. Request and response bodies are capped
+at 256 KiB. The engine validates the original WIT-58 shared JSON Schema,
+reproduces the persisted class and probability scores, verifies target index,
+feature order and units, and returns the approved reference metadata and
+actual LIME output. SHAP remains unavailable until WIT-15 supplies its method.
+
+### Operator provisioning
+
+Use the same independently reviewed profile file and SHA-256 as Spring Boot
+(`WITNESS_EXPLANATION_PROFILES_PATH` and `WITNESS_EXPLANATION_PROFILES_SHA256`).
+Each profile identifies the model registry UUID, model version, feature schema
+version, native class order, decision threshold, ordered feature names and
+normalized units, provenance and approved references. The engine additionally
+requires these settings:
+
+| Setting | Required value |
+| --- | --- |
+| `WITNESS_EXPLANATION_CATALOG_PATH` | Absolute path under `/models` to the reviewed JSON array of feature names/units in model order. Its exact-byte SHA-256 must match the profile. |
+| `WITNESS_EXPLANATION_PIPELINE_REVISION` | Approved immutable extraction/preprocessing source revision from the deployed build, matching the profile. |
+| `WITNESS_LIME_REFERENCE_PATH` | Absolute path under `/models` to the approved CSV containing only model-ready numeric features in exact schema order. |
+| `WITNESS_LIME_REFERENCE_ID` | The reference identity among the profile's approved references, with matching exact-byte SHA-256 and row count (2–10,000). |
+
+All settings default empty. Use an authorized representative reference dataset
+approved for the model. WIT-57's eight-row reference CSV is synthetic test data.
+The engine never selects these test fixtures automatically or derives a reference
+from another user's capture. Missing or mismatched approval inputs fail closed.
+
+The tests in `tests/test_lime_api.py` exercise the authenticated FastAPI route,
+registered v1.2.0 CatBoost artifact and WIT-57 synthetic test observations and
+reference data in an isolated temporary profile. Live public gateway acceptance
+requires the operator-approved production profile/reference and verified retained
+FEATURES artifacts in Spring Boot. See the
+[WIT-67 integration report](../docs/testing/wit-67-secure-explanation-gateway.md).
