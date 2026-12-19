@@ -1,0 +1,85 @@
+{
+  "scope": "Actual localhost:3000 application; private credentials entered directly in browser; synthetic PCAP input, real approved-model predictions",
+  "results": {
+    "upload": true,
+    "uploadedBytes": 58944,
+    "captureAvailable": true,
+    "analysisSubmitted": true,
+    "completed": true,
+    "modelVersion": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+    "totalFlows": 120,
+    "benignFlows": 60,
+    "maliciousFlows": 60,
+    "allPageSizes": [
+      50,
+      50,
+      20
+    ],
+    "paginationUnique": true,
+    "allExport": true,
+    "filters": {
+      "normal": {
+        "pageSizes": [
+          50,
+          10
+        ],
+        "total": 60,
+        "csvDownloaded": true
+      },
+      "suspicious": {
+        "pageSizes": [
+          50,
+          10
+        ],
+        "total": 60,
+        "csvDownloaded": true
+      }
+    },
+    "csp": true,
+    "userSecurity": {
+      "adminDenied": 403,
+      "missingCsrf": 403,
+      "invalidCsrf": 403,
+      "accountActivationDenied": 403,
+      "unknownAnalysis": 404
+    },
+    "admin": {
+      "create": true,
+      "refresh": true,
+      "edit": true,
+      "activeIconsVisible": true,
+      "deactivate": true,
+      "inactivePersisted": true,
+      "disabledFreshLogin": 401,
+      "disabledSession": 401,
+      "activate": true,
+      "activationIconVisible": true,
+      "activePersisted": true,
+      "staleSessionAfterReactivation": 401,
+      "freshReactivatedLogin": 204,
+      "styledButtons": true,
+      "menuKeyboard": true,
+      "logout": true,
+      "logoutOldSession": 401,
+      "finalSyntheticAccountStatus": "Inactive"
+    },
+    "security": {
+      "adminDenied": 403,
+      "missingCsrf": 403,
+      "invalidCsrf": 403,
+      "accountActivationDenied": 403,
+      "unknownAnalysis": 404,
+      "foreignCapture": 404,
+      "foreignResults": 404,
+      "foreignCsv": 404,
+      "adminResults": 403,
+      "adminMissingCsrf": 403,
+      "adminTarget": 404,
+      "idempotentActivation": true,
+      "sessionHttpOnly": true,
+      "sessionSameSite": "Lax"
+    },
+    "userLogout": true,
+    "userMenuKeyboard": true
+  }
+}

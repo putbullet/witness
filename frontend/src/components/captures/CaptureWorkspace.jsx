@@ -4,6 +4,8 @@ import CaptureImportForm from './CaptureImportForm.jsx';
 import CaptureList from './CaptureList.jsx';
 import WorkspaceIcon from '../layout/WorkspaceIcon.jsx';
 import './CaptureWorkspace.css';
+import ModalDialog from '../ModalDialog.jsx';
+import '../../pages/WorkspacePages.css';
 import { listCaptures } from '../../services/captureService.js';
 
 const VALIDATION_POLL_INTERVAL_MS = 1500;
@@ -14,6 +16,12 @@ export default function CaptureWorkspace() {
   const [captures, setCaptures] = useState([]);
   const [isLoading, setIsLoading] = useState(true);
   const [listError, setListError] = useState('');
+  const [importOpen, setImportOpen] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [notice, setNotice] = useState('');
+  const [search, setSearch] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const visibleCaptures = captures.filter((capture) => capture.originalFilename.toLowerCase().includes(search.toLowerCase().trim()) && (statusFilter === 'all' || capture.status === statusFilter));
 
   const handleSessionExpired = useCallback((error) => {
     if (error?.status !== 401) return false;
@@ -114,17 +122,18 @@ export default function CaptureWorkspace() {
           <p>Import, validate, preview, and submit PCAP/PCAPNG captures for analysis.</p>
         </div>
         <div className="capture-workspace__header-actions">
+          <button type="button" className="capture-button capture-button--primary action-with-icon" onClick={() => setImportOpen(true)}><WorkspaceIcon name="upload" className="action-icon" />Import capture</button>
           <Link className="capture-button capture-button--secondary capture-button--link" to="/espace/analyses">
             View analysis history
           </Link>
           <button
             type="button"
-            className="capture-button capture-button--secondary"
+            className="capture-button capture-button--secondary action-with-icon"
             onClick={() => refreshCaptures()}
             disabled={isLoading}
             aria-busy={isLoading}
           >
-            {isLoading ? 'Refreshing…' : 'Refresh list'}
+            <WorkspaceIcon name="refresh" className="action-icon" />{isLoading ? 'Refreshing…' : 'Refresh list'}
           </button>
         </div>
       </div>
@@ -150,12 +159,9 @@ export default function CaptureWorkspace() {
         </dl>
       )}
 
-      <div className="capture-workspace__grid">
-        <CaptureImportForm
-          onSessionExpired={handleSessionExpired}
-          onImported={() => refreshCaptures()}
-        />
-
+      {notice && <p className="workspace-notice" role="status">{notice}</p>}
+      <div className="workspace-toolbar"><label>Search captures<input type="search" value={search} onChange={(event) => setSearch(event.target.value)} placeholder="Filename" /></label><label>Status<select value={statusFilter} onChange={(event) => setStatusFilter(event.target.value)}><option value="all">All statuses</option><option value="AVAILABLE">Ready</option><option value="PENDING_VALIDATION">Pending</option><option value="VALIDATING">Validating</option><option value="REJECTED">Rejected captures</option><option value="VALIDATION_FAILED">Failed validation</option></select></label></div>
+      <div>
         <div className="capture-library" id="capture-library">
           {captures.length === 0 && <h3>Imported captures</h3>}
           {listError && (
@@ -178,14 +184,16 @@ export default function CaptureWorkspace() {
             </p>
           )}
 
-          {captures.length > 0 && (
+          {captures.length > 0 && visibleCaptures.length === 0 && <p>No captures match your filters.</p>}
+          {visibleCaptures.length > 0 && (
             <CaptureList
-              captures={captures}
+              captures={visibleCaptures}
               onSessionExpired={handleSessionExpired}
             />
           )}
         </div>
       </div>
+      {importOpen && <ModalDialog title="Import capture" busy={uploading} onClose={() => setImportOpen(false)}><CaptureImportForm onSessionExpired={handleSessionExpired} onBusyChange={setUploading} onImported={() => { setImportOpen(false); setNotice('Capture imported. Validation is pending.'); refreshCaptures(); }} /></ModalDialog>}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 package com.witness.backend.identity;
 
 import java.util.Collection;
+import java.time.Instant;
 import java.util.UUID;
 import org.springframework.security.core.GrantedAuthority;
 import org.springframework.security.core.userdetails.User;
@@ -17,6 +18,7 @@ public class AuthenticatedUser extends User {
     private static final long serialVersionUID = 1L;
 
     private final UUID id;
+    private final Instant accountUpdatedAt;
 
     public AuthenticatedUser(
             UUID id,
@@ -24,12 +26,28 @@ public class AuthenticatedUser extends User {
             String passwordHash,
             boolean enabled,
             Collection<? extends GrantedAuthority> authorities) {
+        this(id, email, passwordHash, enabled, authorities, null);
+    }
+
+    public AuthenticatedUser(
+            UUID id,
+            String email,
+            String passwordHash,
+            boolean enabled,
+            Collection<? extends GrantedAuthority> authorities,
+            Instant accountUpdatedAt) {
         super(email, passwordHash, enabled, true, true, true, authorities);
         this.id = id;
+        this.accountUpdatedAt = accountUpdatedAt;
     }
 
     /** @return the account UUID */
     public UUID getId() {
         return id;
+    }
+
+    /** The account revision present when this session authenticated. */
+    public Instant getAccountUpdatedAt() {
+        return accountUpdatedAt;
     }
 }

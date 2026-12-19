@@ -510,8 +510,14 @@ def extract_cic_unsw_to_csv(
     output_csv_path: Path,
     *,
     feature_profile: str = "cic_unsw_nb15",
+    max_packets: int | None = None,
 ) -> dict[str, Any]:
-    """Extract Java-CICFlowMeter-V4-compatible flows (plus optional v1.2 scan features) to CSV."""
+    """Extract Java-CICFlowMeter-V4-compatible flows (plus optional v1.2 scan features) to CSV.
+
+    The worker supplies its runtime packet cap; existing direct callers can omit it.
+    """
+    if max_packets is not None and max_packets < 1:
+        raise ValueError("max_packets must be positive")
     include_v1_2 = feature_profile == "witness_v1_2"
     if feature_profile not in ("cic_unsw_nb15", "witness_v1_2"):
         raise ValueError(f"Unsupported feature_profile '{feature_profile}' for CIC-UNSW extractor.")
@@ -530,6 +536,8 @@ def extract_cic_unsw_to_csv(
     with PcapReader(str(capture_path)) as reader:
         for packet in reader:
             total_packets += 1
+            if max_packets is not None and total_packets > max_packets:
+                raise ValueError("Capture exceeds the packet processing limit")
             if not (packet.haslayer(IP) and (packet.haslayer(TCP) or packet.haslayer(UDP))):
                 if packet.haslayer(IPv6):
                     ipv6_packets += 1

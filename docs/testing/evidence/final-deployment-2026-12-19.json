@@ -1,0 +1,79 @@
+{
+  "services": {
+    "db": {
+      "containerId": "f3966949eea6caa316a53d46fc73ec45684df0d28e0c6e075a210f14532e1165",
+      "health": "healthy",
+      "imageId": "sha256:cd0e9518bda5f2ea667ff84d22795d089720c883f288e215d97ce57437e8ef37",
+      "mounts": [
+        "witness-postgres-data"
+      ]
+    },
+    "engine": {
+      "containerId": "94d6115dde3f0a6c549e759e760996692b72359fcb958eebd69ab5992f0f848b",
+      "health": "healthy",
+      "imageId": "sha256:5e61520fbf09097ee92aec6d7612fd5650051a3f41b3b93584418636fa6f3dc5",
+      "mounts": [
+        "/models",
+        "witness-captures",
+        "witness-results"
+      ],
+      "matchesBuiltImage": true
+    },
+    "backend": {
+      "containerId": "3575e7fa396b064ee7612e6b08b2ad9e0af4ec8d2cf9aabf00b90bfff5d25f00",
+      "health": "healthy",
+      "imageId": "sha256:61479ccf57923da1b76feb3eedfb226fc2833b0aa459d97cee2027ed201d07a1",
+      "mounts": [
+        "witness-captures",
+        "witness-results"
+      ],
+      "matchesBuiltImage": true
+    },
+    "frontend": {
+      "containerId": "f4f0c6b0a83235ced67471b76fa56a7522619e9630d8eafbfd9453a6ddaafb77",
+      "health": "healthy",
+      "imageId": "sha256:6077a9df6d17ba7020f0ea686d9bbe39fae4d4703b26c5e9bc31d3c2baf932e7",
+      "mounts": [],
+      "matchesBuiltImage": true
+    }
+  },
+  "engine": {
+    "health": {
+      "model_ready": true,
+      "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+      "analysis_pipeline_ready": true
+    },
+    "hashes": {
+      "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0-preprocessor.joblib": "29b9604b79a26192483ae2cae5ef654f2109c4e1b4aa2c431141d161dbab863a",
+      "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0.cbm": "12babb773155e4dad88b9779cda8772afdd36786a3ee665bca306cde50ed8221",
+      "manifest.json": "a50548bc7b19cafe2ceba539eec1be243bd2e89ea1bfd026ab3cde219eefff4b"
+    }
+  },
+  "postgresql": [
+    {
+      "users": 4,
+      "captures": 1,
+      "analyses": 1,
+      "predictions": 120,
+      "modelVersions": 1,
+      "modelEvaluations": 1
+    },
+    {
+      "modelVersion": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+      "active": true,
+      "artifactSha256": "12babb773155e4dad88b9779cda8772afdd36786a3ee665bca306cde50ed8221",
+      "preprocessingSha256": "29b9604b79a26192483ae2cae5ef654f2109c4e1b4aa2c431141d161dbab863a",
+      "featureCount": 58
+    },
+    {
+      "status": "COMPLETED",
+      "totalFlows": 120,
+      "benignFlows": 60,
+      "maliciousFlows": 60,
+      "persistedPredictions": 120
+    },
+    {
+      "dedicatedSyntheticUserActive": false
+    }
+  ]
+}

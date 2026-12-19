@@ -109,6 +109,7 @@ describe('CaptureWorkspace', () => {
     renderWorkspace();
 
     expect(await screen.findByText('No captures imported yet.')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Import capture' }));
     expect(screen.getByLabelText('Capture file')).toBeInTheDocument();
   });
 
@@ -334,14 +335,15 @@ describe('CaptureWorkspace', () => {
     renderWorkspace();
 
     await screen.findByText('No captures imported yet.');
+    fireEvent.click(screen.getByRole('button', { name: 'Import capture' }));
     fireEvent.change(screen.getByLabelText('Capture file'), {
       target: { files: [new File(['synthetic packet'], 'sample.pcap')] },
     });
-    fireEvent.click(screen.getByRole('button', { name: 'Import capture' }));
+    fireEvent.click(screen.getAllByRole('button', { name: 'Import capture' }).at(-1));
 
     expect(await screen.findByText('Pending validation')).toBeInTheDocument();
     expect(screen.getByText(
-      'Capture imported successfully. Detailed validation is pending.',
+      'Capture imported. Validation is pending.',
     )).toBeInTheDocument();
     expect(listCaptures).toHaveBeenCalledTimes(2);
   });

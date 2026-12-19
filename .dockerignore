@@ -51,4 +51,9 @@
 # The capture module's Java package contains production source, not stored data.
 !backend/src/main/java/com/witness/backend/capture/storage/
 !backend/src/main/java/com/witness/backend/capture/storage/**
+!backend/src/test/java/com/witness/backend/capture/storage/
+!backend/src/test/java/com/witness/backend/capture/storage/**
+.playwright
+.playwright-cli
+output
 **/datasets/

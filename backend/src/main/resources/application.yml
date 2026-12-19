@@ -25,6 +25,7 @@ server:
       cookie:
         http-only: true
         same-site: lax
+        secure: ${WITNESS_SESSION_COOKIE_SECURE:false}
 
 management:
   endpoints:
@@ -37,6 +38,12 @@ management:
       show-details: never
 
 witness:
+  analysis:
+    max-pending: ${WITNESS_ANALYSIS_MAX_PENDING:32}
+    max-running: ${WITNESS_ANALYSIS_MAX_RUNNING:1}
+    deadline-seconds: ${WITNESS_ANALYSIS_DEADLINE_SECONDS:1200}
+    preparation-timeout-seconds: ${WITNESS_ANALYSIS_PREPARATION_TIMEOUT_SECONDS:300}
+    classification-timeout-seconds: ${WITNESS_ANALYSIS_CLASSIFICATION_TIMEOUT_SECONDS:600}
   engine:
     base-url: ${ENGINE_BASE_URL:http://localhost:8000}
     internal-token: ${WITNESS_ENGINE_INTERNAL_TOKEN:}
@@ -48,6 +55,8 @@ witness:
     results-path: /data/results
   upload:
     max-file-size: ${WITNESS_UPLOAD_MAX_FILE_SIZE:50MB}
+  export:
+    max-rows: ${WITNESS_EXPORT_MAX_ROWS:10000}
 
 springdoc:
   paths-to-match: /api/**

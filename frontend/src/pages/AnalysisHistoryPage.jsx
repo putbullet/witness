@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import UserPageShell from '../components/layout/UserPageShell.jsx';
+import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
 import { getAnalysisHistory } from '../services/analysisHistoryService.js';
 import './AnalysisHistoryPage.css';
 
@@ -22,42 +23,15 @@ function History({ page }) {
 
   useEffect(() => {
     const controller = new AbortController();
-    getAnalysisHistory({ page, signal: controller.signal })
-      .then((response) => {
-        if (!controller.signal.aborted) {
-          setError('');
-          setHistory(response);
-        }
-      })
-      .catch((failure) => {
-        if (controller.signal.aborted) return;
-        if (failure.status === 401) {
-          navigate('/login', { replace: true });
-        } else {
-          setError(failure instanceof SyntaxError
-            ? 'The server returned unexpected analysis history.'
-            : failure.message);
-        }
-      });
-    return () => controller.abort();
-  }, [page, navigate, attempt]);
-
-  const hasActiveAnalysis = Boolean(
-    history?.analyses?.some(({ status }) => status === 'PENDING' || status === 'RUNNING'),
-  );
-
-  useEffect(() => {
-    if (!hasActiveAnalysis) return undefined;
-
-    const controller = new AbortController();
     let timeoutId;
-    const poll = () => {
+    const load = () => {
       getAnalysisHistory({ page, signal: controller.signal })
         .then((response) => {
           if (!controller.signal.aborted) {
+            setError('');
             setHistory(response);
             if (response.analyses.some(({ status }) => status === 'PENDING' || status === 'RUNNING')) {
-              timeoutId = window.setTimeout(poll, HISTORY_POLL_INTERVAL_MS);
+              timeoutId = window.setTimeout(load, HISTORY_POLL_INTERVAL_MS);
             }
           }
         })
@@ -65,16 +39,22 @@ function History({ page }) {
           if (controller.signal.aborted) return;
           if (failure.status === 401) {
             navigate('/login', { replace: true });
+          } else {
+            setError(failure instanceof SyntaxError ? 'The server returned unexpected analysis history.' : failure.message);
           }
         });
     };
 
-    timeoutId = window.setTimeout(poll, HISTORY_POLL_INTERVAL_MS);
+    load();
     return () => {
       controller.abort();
       window.clearTimeout(timeoutId);
     };
-  }, [hasActiveAnalysis, page, navigate]);
+  }, [page, navigate, attempt]);
+
+  const hasActiveAnalysis = Boolean(
+    history?.analyses?.some(({ status }) => status === 'PENDING' || status === 'RUNNING'),
+  );
 
   if (error) {
     return (
@@ -106,10 +86,10 @@ function History({ page }) {
         )}
         <button
           type="button"
-          className="analysis-history__refresh"
+          className="analysis-history__refresh action-with-icon"
           onClick={() => setAttempt((current) => current + 1)}
         >
-          Refresh history
+          <WorkspaceIcon name="refresh" className="action-icon" />Refresh history
         </button>
       </div>
       <div className="analysis-history__table" role="region" aria-label="Analysis history table" tabIndex={0}>
@@ -176,7 +156,7 @@ export default function AnalysisHistoryPage() {
       title="Analysis history"
       titleId="analysis-history-title"
       description="Track queued, running, completed, and failed analyses for your captures."
-      action={{ href: '/espace#capture-library', label: 'My captures', icon: 'files' }}
+      action={{ href: '/espace/captures', label: 'My captures', icon: 'files' }}
       fallbackClassName="analysis-history"
       backLink={<Link to="/espace">Back to workspace</Link>}
     >

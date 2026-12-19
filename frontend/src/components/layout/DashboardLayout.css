@@ -760,3 +760,42 @@ body:has(.dashboard-shell) #root {
 .dashboard-sidebar :focus-visible {
   outline-color: #b9d9c2;
 }
+
+/* Shared navy shell and responsive navigation. */
+.dashboard-shell { --dashboard-ink: #182b42; --dashboard-muted: #526275; --dashboard-line: #dfe6ee; --dashboard-canvas: #f2f5f9; --dashboard-accent: #17647c; }
+.dashboard-sidebar { background: #102139; overflow: visible; }
+.dashboard-topbar { backdrop-filter: none; }
+.navigation-toggle { border: 1px solid #d3dde7; background: #fff; color: #263e59; border-radius: .4rem; min-width: 2.4rem; min-height: 2.4rem; }
+.navigation-toggle--mobile { display: none; }
+.account-menu { position: relative; }
+.account-menu summary { cursor: pointer; list-style: none; }
+.account-menu summary::-webkit-details-marker { display: none; }
+.account-menu__panel { position: absolute; z-index: 5; right: 0; top: calc(100% + .75rem); display: grid; gap: .35rem; min-width: 15rem; padding: 1rem; background: #fff; color: #172a42; border: 1px solid #d9e1e9; border-radius: .5rem; box-shadow: 0 10px 30px #10213922; }
+.account-menu__panel small { overflow-wrap: anywhere; color: #526275; }
+.account-menu__signout { border: 0; border-top: 1px solid #e2e8ef; margin-top: .5rem; padding: .65rem 0 0; text-align: left; color: #175b76; background: none; }
+.sidebar-account-menu { position: relative; min-width: 0; }
+.dashboard-sidebar__profile { width: 100%; border: 1px solid transparent; border-radius: .5rem; background: transparent; color: inherit; text-align: left; }
+.dashboard-sidebar__profile:hover { background: rgb(255 255 255 / 8%); }
+.dashboard-sidebar__profile-copy { flex: 1; }
+.sidebar-account-menu__chevron { margin-left: auto; }
+.sidebar-account-menu__panel { position: absolute; z-index: 10; left: 0; bottom: calc(100% + .5rem); width: max(100%, 15rem); padding: .5rem; border: 1px solid #d9e1e9; border-radius: .5rem; background: #fff; color: #172a42; box-shadow: 0 10px 30px #10213933; }
+.sidebar-account-menu__identity { display: grid; gap: .15rem; padding: .5rem .6rem; }
+.sidebar-account-menu__identity small { color: #526275; overflow-wrap: anywhere; }
+.sidebar-account-menu__item { display: flex; align-items: center; gap: .5rem; width: 100%; min-height: 2.5rem; padding: .5rem .6rem; border: 0; border-radius: .35rem; background: transparent; color: #175b76; text-align: left; text-decoration: none; font: inherit; }
+.sidebar-account-menu__item:hover { background: #eef4f7; }
+.sidebar-account-menu__logout { color: #9a322e; }
+.sidebar-account-menu__item:disabled { opacity: .6; }
+@media (min-width: 681px) {
+  .dashboard-shell.is-collapsed { --dashboard-sidebar-width: 74px; }
+  .is-collapsed .dashboard-sidebar__workspace, .is-collapsed .dashboard-navigation__label, .is-collapsed .dashboard-navigation__item span, .is-collapsed .dashboard-sidebar__profile-copy, .is-collapsed .dashboard-signout span, .is-collapsed .dashboard-brand-link { display: none; }
+  .is-collapsed .dashboard-sidebar { padding-inline: .65rem; }
+  .is-collapsed .sidebar-account-menu__chevron { display: none; }
+}
+@media (max-width: 680px) {
+  .navigation-toggle--desktop { display: none; }
+  .navigation-toggle--mobile { display: inline-block; }
+  .dashboard-shell:not(.is-mobile-open) .dashboard-navigation { display: none; }
+  .dashboard-sidebar__profile { display: flex; }
+  .dashboard-sidebar__profile-copy, .sidebar-account-menu__chevron { display: none; }
+  .sidebar-account-menu__panel { left: auto; right: 0; bottom: auto; top: calc(100% + .5rem); }
+}

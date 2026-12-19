@@ -67,6 +67,11 @@
   overflow-wrap: anywhere;
 }
 
+.analysis-results__summary a {
+  color: var(--color-brand);
+  font-weight: 500;
+}
+
 .analysis-results__cards {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

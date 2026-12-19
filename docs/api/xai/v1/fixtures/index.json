@@ -1,0 +1,98 @@
+{
+  "provenance": "SYNTHETIC_FIXTURE_ONLY",
+  "isProductionModelData": false,
+  "description": "All numbers, classes, features, digests, IDs and outputs are invented. Two-feature schema is not the 58-feature production schema. Negative payload is intentionally inconsistent.",
+  "fixtures": {
+    "shap-success.json": {
+      "schema": "ShapResponse",
+      "httpStatus": 200,
+      "valid": true
+    },
+    "lime-success.json": {
+      "schema": "LimeResponse",
+      "httpStatus": 200,
+      "valid": true
+    },
+    "public-request.json": {
+      "schema": "PublicRequest",
+      "httpStatus": 200,
+      "valid": true
+    },
+    "internal-request.json": {
+      "schema": "InternalRequest",
+      "httpStatus": 200,
+      "valid": true
+    },
+    "global-importance.json": {
+      "schema": "GlobalImportance",
+      "httpStatus": 200,
+      "valid": true
+    },
+    "model-mismatch.json": {
+      "schema": "Error",
+      "httpStatus": 409,
+      "valid": true
+    },
+    "internal-model-mismatch.json": {
+      "schema": "InternalError",
+      "httpStatus": 422,
+      "valid": true
+    },
+    "engine-unavailable.json": {
+      "schema": "Error",
+      "httpStatus": 503,
+      "valid": true
+    },
+    "internal-engine-unavailable.json": {
+      "schema": "InternalError",
+      "httpStatus": 503,
+      "valid": true
+    },
+    "calculation-timeout.json": {
+      "schema": "Error",
+      "httpStatus": 504,
+      "valid": true
+    },
+    "internal-calculation-timeout.json": {
+      "schema": "InternalError",
+      "httpStatus": 504,
+      "valid": true
+    },
+    "invalid-request.json": {
+      "schema": "Error",
+      "httpStatus": 400,
+      "valid": true
+    },
+    "internal-invalid-request.json": {
+      "schema": "InternalValidationError",
+      "httpStatus": 422,
+      "valid": true
+    },
+    "invalid-engine-response.json": {
+      "schema": "Error",
+      "httpStatus": 502,
+      "valid": true
+    },
+    "internal-invalid-engine-response.json": {
+      "schema": "InternalError",
+      "httpStatus": 500,
+      "valid": true
+    },
+    "inconsistent-engine-payload.json": {
+      "schema": "ShapResponse",
+      "httpStatus": 200,
+      "valid": true,
+      "semanticValid": false
+    },
+    "internal-authentication-required.json": {
+      "schema": "InternalAuthenticationError",
+      "httpStatus": 401,
+      "valid": true
+    },
+    "internal-engine-unconfigured.json": {
+      "schema": "InternalAuthenticationError",
+      "httpStatus": 503,
+      "valid": true
+    }
+  }
+}

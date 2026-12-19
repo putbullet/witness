@@ -115,6 +115,10 @@ export async function login({ email, password }) {
     throw new Error('Incorrect email address or password.');
   }
 
+  if (response.status === 429) {
+    throw new Error('Too many sign-in attempts. Please wait and try again.');
+  }
+
   if (response.status === 403) {
     throw new Error('Your sign-in request expired. Please try again.');
   }
@@ -178,7 +182,9 @@ export async function createUser({ email, firstName, lastName, password }) {
   }
 
   if (response.status === 401) {
-    throw new Error('Your session has expired. Please sign in again.');
+    const error = new Error('Your session has expired. Please sign in again.');
+    error.status = 401;
+    throw error;
   }
 
   if (response.status === 403) {

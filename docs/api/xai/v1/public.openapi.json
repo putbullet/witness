@@ -1,0 +1,346 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WIT-58 Public XAI \u2014 PROPOSED, NOT IMPLEMENTED",
+    "version": "1.0.0",
+    "description": "Draft for review. See README.md for normative semantics. GlobalImportance is a data contract only."
+  },
+  "paths": {
+    "/api/analyses/{analysisId}/explanations": {
+      "post": {
+        "operationId": "requestObservationExplanation",
+        "description": "Active USER owning a COMPLETED analysis. Resolve observationId to persisted prediction server-side. No browser features or model selection. Synchronous response; no persistence guarantee.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysisId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            },
+            "description": "Use the header name/token returned by GET /api/auth/csrf for this session."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas.json#/definitions/PublicRequest"
+              },
+              "examples": {
+                "syntheticRequest": {
+                  "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                  "externalValue": "./fixtures/public-request.json"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Complete validated explanation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/ExplanationResponse"
+                },
+                "examples": {
+                  "shap-success": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/shap-success.json"
+                  },
+                  "lime-success": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/lime-success.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "invalid-request": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/invalid-request.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER role, active account and CSRF required; security filter may return an empty body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or foreign analysis/observation, same safe response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Analysis incomplete, model/schema conflict or features unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "model-mismatch": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/model-mismatch.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request or supported feature count exceeds limits; oversized upstream responses return 502",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Capacity exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Invalid engine response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "invalid-engine-response": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/invalid-engine-response.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Engine or historical model unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "engine-unavailable": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/engine-unavailable.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Calculation deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "calculation-timeout": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/calculation-timeout.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "session": {
+        "type": "apiKey",
+        "in": "cookie",
+        "name": "JSESSIONID"
+      }
+    },
+    "schemas": {
+      "GlobalImportance": {
+        "$ref": "./schemas.json#/definitions/GlobalImportance"
+      }
+    }
+  }
+}

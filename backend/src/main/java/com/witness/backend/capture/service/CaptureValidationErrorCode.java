@@ -4,6 +4,7 @@ package com.witness.backend.capture.service;
 public enum CaptureValidationErrorCode {
     EMPTY_CAPTURE(true, false),
     MALFORMED_CAPTURE(true, false),
+    PACKET_LIMIT_EXCEEDED(true, false),
     FILE_SIZE_MISMATCH(true, false),
     SHA256_MISMATCH(true, false),
     CAPTURE_FILE_UNAVAILABLE(false, true),

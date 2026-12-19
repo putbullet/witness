@@ -7,6 +7,7 @@ import {
   validationMessageForCapture,
 } from '../../services/captureService.js';
 import { submitAnalysis } from '../../services/analysisService.js';
+import WorkspaceIcon from '../layout/WorkspaceIcon.jsx';
 
 const STATUS_LABELS = {
   PENDING_VALIDATION: 'Pending validation',
@@ -28,6 +29,7 @@ function formatImportDate(value) {
 
 export default function CaptureList({ captures, onSessionExpired }) {
   const detailRequest = useRef(0);
+  const submissions = useRef(new Set());
   const [openCaptureId, setOpenCaptureId] = useState('');
   const [detailsById, setDetailsById] = useState({});
   const [loadingCaptureId, setLoadingCaptureId] = useState('');
@@ -41,7 +43,8 @@ export default function CaptureList({ captures, onSessionExpired }) {
   const [analysisErrorsByCapture, setAnalysisErrorsByCapture] = useState({});
 
   async function startAnalysis(capture) {
-    if (submittingAnalysisId === capture.id) return;
+    if (submissions.current.size || queuedAnalysesByCapture[capture.id]) return;
+    submissions.current.add(capture.id);
     setSubmittingAnalysisId(capture.id);
     setAnalysisErrorsByCapture((current) => {
       const next = { ...current };
@@ -66,6 +69,7 @@ export default function CaptureList({ captures, onSessionExpired }) {
         }));
       }
     } finally {
+      submissions.current.delete(capture.id);
       setSubmittingAnalysisId((current) => (current === capture.id ? '' : current));
     }
   }
@@ -176,25 +180,25 @@ export default function CaptureList({ captures, onSessionExpired }) {
                   {capture.status === 'AVAILABLE' && (
                     <button
                       type="button"
-                      className="capture-button capture-button--primary"
+                      className="capture-button capture-button--primary action-with-icon"
                       onClick={() => startAnalysis(capture)}
-                      disabled={submittingAnalysisId === capture.id}
+                      disabled={Boolean(submittingAnalysisId) || Boolean(queuedAnalysesByCapture[capture.id])}
                       aria-busy={submittingAnalysisId === capture.id}
                     >
-                      {submittingAnalysisId === capture.id
+                      <WorkspaceIcon name="play" className="action-icon" />{submittingAnalysisId === capture.id
                         ? 'Starting analysis…'
                         : 'Analyze capture'}
                     </button>
                   )}
                   <button
                     type="button"
-                    className="capture-button capture-button--secondary"
+                    className="capture-button capture-button--secondary action-with-icon"
                     onClick={() => toggleDetails(capture)}
                     disabled={loadingCaptureId === capture.id}
                     aria-expanded={isOpen}
                     aria-controls={detailsId}
                   >
-                    {loadingCaptureId === capture.id
+                    <WorkspaceIcon name="files" className="action-icon" />{loadingCaptureId === capture.id
                       ? 'Loading metadata…'
                       : isOpen
                         ? 'Hide metadata'
@@ -203,13 +207,13 @@ export default function CaptureList({ captures, onSessionExpired }) {
                   {capture.status === 'AVAILABLE' && (
                     <button
                       type="button"
-                      className="capture-button capture-button--secondary"
+                      className="capture-button capture-button--secondary action-with-icon"
                       onClick={() => togglePreview(capture)}
                       disabled={loadingPreviewId === capture.id}
                       aria-expanded={isPreviewOpen}
                       aria-controls={previewId}
                     >
-                      {loadingPreviewId === capture.id
+                      <WorkspaceIcon name="view" className="action-icon" />{loadingPreviewId === capture.id
                         ? 'Loading preview…'
                         : isPreviewOpen
                           ? 'Hide preview'

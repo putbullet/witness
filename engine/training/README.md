@@ -1,5 +1,12 @@
 # WIT-46 (T12) — Reproducible Model Training & Evaluation Scaffold
 
+Current integration uses the already approved, committed CatBoost v1.2.0 bundle;
+see [the integrated validation report](../../docs/testing/final-integrated-validation-2026-12-19.md).
+The scaffold status below records the earlier training guard and historical
+prerequisites, not the current artifact inventory. No retraining is needed here.
+
+## Historical scaffold status
+
 > **Status: BLOCKED (Pending WIT-45 & Collective WIT-44 Team Approval)**
 >
 > This directory provides a **reproducible training, sampling, and evaluation scaffold** only.

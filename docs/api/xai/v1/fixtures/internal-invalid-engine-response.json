@@ -1,0 +1,6 @@
+{
+  "detail": {
+    "code": "ENGINE_INVALID_RESPONSE",
+    "message": "Synthetic test error: engine invalid response."
+  }
+}

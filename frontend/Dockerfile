@@ -1,4 +1,4 @@
-FROM node:24-bookworm-slim AS build
+FROM node:24-bookworm-slim@sha256:115c0283a4266dd3efe6c0cd3841738842d8fd66fb8b4fd2eebbaee2ff7d27b8 AS build
 
 WORKDIR /app
 
@@ -13,7 +13,7 @@ RUN VITE_API_BASE_URL="$VITE_API_BASE_URL" \
     VITE_CAPTURE_MAX_FILE_SIZE="$VITE_CAPTURE_MAX_FILE_SIZE" \
     npm run build
 
-FROM nginx:1.30.0-alpine3.23
+FROM nginx:1.30.0-alpine3.23@sha256:0272e4604ed93c1792f03695a033a6e8546840f86e0de20a884bb17d2c924883
 
 COPY infrastructure/nginx/default.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /app/dist/ /usr/share/nginx/html/

@@ -39,6 +39,18 @@ class CaptureValidationServiceTests {
                 null, null, "ENGINE_UNAVAILABLE", true);
     }
 
+    @Test
+    void rejectsCapturesThatExceedThePacketLimitWithoutRetrying() {
+        ValidationClaim claim = claim(1);
+        when(repository.claimNext(3)).thenReturn(claim);
+        when(engine.validate(any())).thenReturn(new CaptureValidationResponse(
+                false, "scapy-test", null, "PACKET_LIMIT_EXCEEDED", false));
+
+        assertTrue(service.processOne());
+        verify(repository).completeFailure(claim, CaptureStatus.REJECTED,
+                "scapy-test", null, "PACKET_LIMIT_EXCEEDED", false);
+    }
+
     private static ValidationClaim claim(int attempt) {
         return new ValidationClaim(UUID.randomUUID(), UUID.randomUUID() + ".pcap", 64, "a".repeat(64), attempt);
     }

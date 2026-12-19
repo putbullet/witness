@@ -89,7 +89,15 @@ public class User {
     public void deactivate() {
         if (active) {
             active = false;
-            updatedAt = Instant.now();
+            touch();
+        }
+    }
+
+    /** Restores access without changing the account role, password or history. */
+    public void activate() {
+        if (!active) {
+            active = true;
+            touch();
         }
     }
 
@@ -104,7 +112,7 @@ public class User {
         this.email = normalizeEmail(email);
         this.firstName = Objects.requireNonNull(firstName, "firstName").trim();
         this.lastName = Objects.requireNonNull(lastName, "lastName").trim();
-        this.updatedAt = Instant.now();
+        touch();
     }
 
     public UUID getId() {
@@ -146,6 +154,12 @@ public class User {
 
     public Instant getUpdatedAt() {
         return updatedAt;
+    }
+
+    private void touch() {
+        Instant now = Instant.now();
+        Instant next = updatedAt.plusNanos(1_000);
+        updatedAt = now.isAfter(next) ? now : next;
     }
 
     private static String normalizeEmail(String email) {

@@ -20,7 +20,7 @@ class AnalysisEngineClientTests {
     void acceptsCompleteMatchingResponseAndSendsInternalToken() throws Exception {
         // A valid response must retain the selected version and use the internal Bearer token.
         try (Server server = new Server(200, validResponse())) {
-            var response = new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch);
+            var response = new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch);
             assertEquals(1, response.totalObservations());
             assertEquals("BENIGN", response.predictions().get(0).predictedClass());
             assertEquals(0.0, response.predictions().get(0).confidence());
@@ -35,7 +35,7 @@ class AnalysisEngineClientTests {
         try (Server server = new Server(200, validResponse().replace("model-1", "other-model"))) {
             assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class,
-                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch)).getCode());
+                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch)).getCode());
         }
     }
 
@@ -45,7 +45,7 @@ class AnalysisEngineClientTests {
         try (Server server = new Server(200, validResponse().replace("\"complete\":true", "\"complete\":false"))) {
             assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class,
-                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch)).getCode());
+                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch)).getCode());
         }
     }
 
@@ -56,7 +56,7 @@ class AnalysisEngineClientTests {
                 "\"maliciousProbability\":0.1", "\"ignored\":0"))) {
             assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class,
-                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch)).getCode());
+                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch)).getCode());
         }
     }
 
@@ -66,7 +66,7 @@ class AnalysisEngineClientTests {
         try (Server server = new Server(503, "{}")) {
             assertEquals(AnalysisEngineException.Code.UNAVAILABLE,
                     assertThrows(AnalysisEngineException.class,
-                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch)).getCode());
+                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch)).getCode());
         }
     }
 
@@ -76,7 +76,7 @@ class AnalysisEngineClientTests {
         try (Server server = new Server(401, "{}")) {
             assertEquals(AnalysisEngineException.Code.AUTHENTICATION,
                     assertThrows(AnalysisEngineException.class,
-                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch)).getCode());
+                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch)).getCode());
         }
     }
 
@@ -86,7 +86,7 @@ class AnalysisEngineClientTests {
         try (Server server = new Server(422, "{}")) {
             assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class,
-                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN).classify(batch)).getCode());
+                            () -> new AnalysisEngineClient(server.url(), TEST_TOKEN, 600).classify(batch)).getCode());
         }
     }
 
@@ -95,7 +95,7 @@ class AnalysisEngineClientTests {
         // An unset credential must fail before any HTTP request is attempted.
         assertEquals(AnalysisEngineException.Code.AUTHENTICATION,
                 assertThrows(AnalysisEngineException.class,
-                        () -> new AnalysisEngineClient("http://localhost:1", "").classify(batch)).getCode());
+                        () -> new AnalysisEngineClient("http://localhost:1", "", 600).classify(batch)).getCode());
     }
 
     private static String validResponse() {

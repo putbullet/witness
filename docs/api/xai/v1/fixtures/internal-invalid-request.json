@@ -1,0 +1,12 @@
+{
+  "detail": [
+    {
+      "loc": [
+        "body",
+        "method"
+      ],
+      "msg": "Synthetic test error: expected SHAP or LIME.",
+      "type": "enum"
+    }
+  ]
+}

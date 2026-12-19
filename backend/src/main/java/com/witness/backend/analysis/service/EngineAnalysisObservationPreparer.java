@@ -26,11 +26,13 @@ public class EngineAnalysisObservationPreparer implements AnalysisObservationPre
 
     public EngineAnalysisObservationPreparer(CaptureLookup captures, ValidatedModelLookup models,
             @Value("${witness.engine.base-url:http://localhost:8000}") String baseUrl,
-            @Value("${witness.engine.internal-token:}") String token) {
+            @Value("${witness.engine.internal-token:}") String token,
+            @Value("${witness.analysis.preparation-timeout-seconds:300}") long timeoutSeconds) {
+        if (timeoutSeconds < 1) throw new IllegalArgumentException("Preparation timeout must be positive");
         this.captures = captures;
         this.models = models;
         this.healthClient = client(baseUrl, Duration.ofSeconds(3));
-        this.preparationClient = client(baseUrl, Duration.ofMinutes(20));
+        this.preparationClient = client(baseUrl, Duration.ofSeconds(timeoutSeconds));
         this.token = token;
     }
 

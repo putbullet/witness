@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import UserPageShell from '../components/layout/UserPageShell.jsx';
+import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
 import { getAnalysisResults, getAnalysisResultsCsv } from '../services/analysisResultsService.js';
 import './AnalysisResultsPage.css';
 
@@ -46,6 +47,7 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
       <h2 id="analysis-summary-title">Analysis summary</h2>
       <p>
         Completed analysis <code>{results.analysisId}</code>
+        {results.captureId && <> · Capture <code>{results.captureId}</code></>}
         {modelVersion && (
           <>
             {' '}· Model version <code>{modelVersion}</code>
@@ -179,7 +181,8 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
             <option value="normal">Normal</option>
             <option value="suspicious">Suspicious</option>
           </select>
-          <button type="button" onClick={exportCsv} disabled={exporting}>
+          <button type="button" className="action-with-icon" onClick={exportCsv} disabled={exporting}>
+            <WorkspaceIcon name="download" className="action-icon" />
             {exporting ? 'Preparing CSV…' : 'Export CSV'}
           </button>
         </div>
@@ -267,7 +270,7 @@ export default function AnalysisResultsPage() {
       fallbackClassName="analysis-results"
       backLink={fromHistory
         ? <Link to={`/espace/analyses?page=${historyPage}`}>Back to analysis history</Link>
-        : <Link to="/espace#capture-library">Back to captures</Link>}
+        : <Link to="/espace/captures">Back to captures</Link>}
     >
       {validFilter ? <Results
         key={`${analysisId ? 'analysis' : 'capture'}:${analysisId ?? captureId}:${page}:${filter}`}

@@ -36,7 +36,7 @@ class EngineAnalysisObservationPreparerTests {
         when(captures.findForProcessing(captureId)).thenReturn(Optional.of(
                 new CaptureLookup.CaptureProcessingMetadata(captureId, true, false, KEY, 100, SHA)));
         try (Server server = new Server("approved-v1", validResponse(), 200)) {
-            var preparer = new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN);
+            var preparer = new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN, 300);
             assertTrue(preparer.isReady());
             var batch = preparer.prepare(claim);
             assertEquals("approved-v1", batch.modelVersion());
@@ -54,7 +54,7 @@ class EngineAnalysisObservationPreparerTests {
         when(models.activeValidatedModelId()).thenReturn(Optional.of(modelId));
         when(models.version(modelId)).thenReturn(Optional.of("approved-v1"));
         try (Server server = new Server("other-version", validResponse(), 200)) {
-            assertFalse(new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN).isReady());
+            assertFalse(new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN, 300).isReady());
         }
     }
 
@@ -64,7 +64,7 @@ class EngineAnalysisObservationPreparerTests {
         when(captures.findForProcessing(captureId)).thenReturn(Optional.of(
                 new CaptureLookup.CaptureProcessingMetadata(captureId, false, true, KEY, 100, SHA)));
         try (Server server = new Server("approved-v1", validResponse(), 200)) {
-            var preparer = new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN);
+            var preparer = new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN, 300);
             assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class, () -> preparer.prepare(claim)).getCode());
             assertNull(server.requestBody);
@@ -78,7 +78,7 @@ class EngineAnalysisObservationPreparerTests {
                 new CaptureLookup.CaptureProcessingMetadata(captureId, true, false, KEY, 100, SHA)));
         try (Server server = new Server("approved-v1", validResponse().replace(
                 "\"totalObservations\":1", "\"totalObservations\":2"), 200)) {
-            var preparer = new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN);
+            var preparer = new EngineAnalysisObservationPreparer(captures, models, server.url(), TOKEN, 300);
             assertEquals(AnalysisEngineException.Code.INVALID_RESPONSE,
                     assertThrows(AnalysisEngineException.class, () -> preparer.prepare(claim)).getCode());
         }

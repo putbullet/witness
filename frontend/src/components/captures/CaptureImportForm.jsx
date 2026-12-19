@@ -9,7 +9,7 @@ import {
 
 const MAX_FILE_SIZE_LABEL = formatFileSize(MAX_CAPTURE_FILE_SIZE_BYTES);
 
-export default function CaptureImportForm({ onImported, onSessionExpired }) {
+export default function CaptureImportForm({ onImported, onSessionExpired, onBusyChange }) {
   const fileInputRef = useRef(null);
   const submitInProgress = useRef(false);
   const [file, setFile] = useState(null);
@@ -19,6 +19,10 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
 
   function chooseFile(event) {
     const nextFile = event.currentTarget.files?.[0] ?? null;
+    selectFile(nextFile);
+  }
+
+  function selectFile(nextFile) {
     setFile(nextFile);
     setFileError(nextFile ? validateCaptureFile(nextFile) : '');
     setFeedback({ type: 'idle', message: '' });
@@ -44,6 +48,7 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
 
     submitInProgress.current = true;
     setIsUploading(true);
+    onBusyChange?.(true);
     setFeedback({ type: 'idle', message: '' });
 
     try {
@@ -69,6 +74,7 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
     } finally {
       submitInProgress.current = false;
       setIsUploading(false);
+      onBusyChange?.(false);
     }
   }
 
@@ -86,8 +92,9 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
         Supported formats: PCAP and PCAPNG. Maximum file size: {MAX_FILE_SIZE_LABEL}.
       </p>
 
-      <div className="capture-file-field">
+      <div className="capture-file-field" onDragOver={(event) => event.preventDefault()} onDrop={(event) => { event.preventDefault(); if (!isUploading) selectFile(event.dataTransfer.files?.[0] ?? null); }}>
         <label htmlFor="capture-file">Capture file</label>
+        <p>Drop a file here or browse to select one.</p>
         <input
           ref={fileInputRef}
           id="capture-file"
@@ -103,6 +110,7 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
 
       {file && (
         <div className="capture-selection" aria-live="polite">
+          <p><span className="capture-selection__label">Format:</span> {file.name.split('.').pop().toUpperCase()}</p>
           <p>
             <span className="capture-selection__label">Selected file:</span>{' '}
             <span>{file.name}</span>
@@ -123,11 +131,11 @@ export default function CaptureImportForm({ onImported, onSessionExpired }) {
       <div className="capture-import__actions">
         <button
           type="submit"
-          className="capture-button capture-button--primary"
+          className="capture-button capture-button--primary action-with-icon"
           disabled={!file || Boolean(fileError) || isUploading}
           aria-busy={isUploading}
         >
-          {isUploading ? 'Importing…' : 'Import capture'}
+          <WorkspaceIcon name="upload" className="action-icon" />{isUploading ? 'Importing…' : 'Import capture'}
         </button>
         {file && (
           <button

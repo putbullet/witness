@@ -271,53 +271,6 @@
   gap: 0.75rem;
 }
 
-.capture-button {
-  min-height: 2.75rem;
-  padding: 0.625rem 1rem;
-  border-radius: 0.4rem;
-  font: inherit;
-  font-size: 0.82rem;
-  font-weight: 500;
-  transition:
-    color 150ms var(--motion-standard),
-    background-color 150ms var(--motion-standard),
-    border-color 150ms var(--motion-standard),
-    transform 150ms var(--motion-standard);
-}
-
-.capture-button--primary {
-  color: #fff;
-  background: var(--color-brand);
-  border: 1px solid var(--color-brand);
-}
-
-.capture-button--primary:hover:not(:disabled) {
-  background: var(--color-brand-hover);
-  border-color: var(--color-brand-hover);
-}
-
-.capture-button--secondary {
-  color: var(--color-ink);
-  background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
-}
-
-.capture-button--secondary:hover:not(:disabled) {
-  background: var(--color-surface-quiet);
-  border-color: #879a95;
-}
-
-.capture-button:active:not(:disabled) {
-  transform: translateY(1px);
-}
-
-.capture-button:disabled {
-  color: var(--color-muted);
-  background: #e9edeb;
-  border-color: var(--color-border);
-  cursor: wait;
-}
-
 .capture-feedback {
   margin: 0;
   font-size: 0.9375rem;

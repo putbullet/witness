@@ -1,0 +1,48 @@
+{
+  "backend": {
+    "tests": 136,
+    "failures": 0,
+    "errors": 0,
+    "skipped": 0
+  },
+  "backendTestClasses": 22,
+  "csv": {
+    "all": {
+      "rows": 120,
+      "classifications": {
+        "Suspicious": 60,
+        "Normal": 60
+      },
+      "finiteScores": true,
+      "uniqueObservations": true
+    },
+    "normal": {
+      "rows": 60,
+      "classifications": {
+        "Normal": 60
+      },
+      "finiteScores": true,
+      "uniqueObservations": true
+    },
+    "suspicious": {
+      "rows": 60,
+      "classifications": {
+        "Suspicious": 60
+      },
+      "finiteScores": true,
+      "uniqueObservations": true
+    }
+  },
+  "frontendTests": 121,
+  "engineTests": 104,
+  "packetProfiles": [
+    "cicflowmeter_0_5_0",
+    "cic_unsw_nb15",
+    "witness_v1_2"
+  ],
+  "packetFormats": [
+    "PCAP",
+    "PCAPNG"
+  ],
+  "packetLimitBoundaryChecks": "reject over limit and accept at limit, including unsupported packets"
+}

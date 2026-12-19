@@ -17,6 +17,7 @@ import org.springframework.data.domain.Page;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.beans.factory.annotation.Value;
 
 @Service
 public class AnalysisResultsReader {
@@ -26,13 +27,17 @@ public class AnalysisResultsReader {
     private final FlowPredictionRepository predictions;
     private final AccountStatusChecker accounts;
     private final ValidatedModelLookup models;
+    private final int maxExportRows;
 
     public AnalysisResultsReader(AnalysisRepository analyses, FlowPredictionRepository predictions,
-            AccountStatusChecker accounts, ValidatedModelLookup models) {
+            AccountStatusChecker accounts, ValidatedModelLookup models,
+            @Value("${witness.export.max-rows:10000}") int maxExportRows) {
         this.analyses = analyses;
         this.predictions = predictions;
         this.accounts = accounts;
         this.models = models;
+        if (maxExportRows < 1) throw new IllegalArgumentException("witness.export.max-rows must be positive");
+        this.maxExportRows = maxExportRows;
     }
 
     @Transactional(readOnly = true)
@@ -63,6 +68,9 @@ public class AnalysisResultsReader {
         }
         Filter selected = Filter.parse(filter);
         AnalysisResultsResponse first = readPage(analysis, 0, selected);
+        if (first.totalElements() > maxExportRows) {
+            throw new Failure(Code.EXPORT_LIMIT_EXCEEDED);
+        }
         StringBuilder csv = new StringBuilder("observation_id,classification,predicted_class,score\r\n");
         appendCsvRows(csv, first.predictions());
         for (int page = 1; page < first.totalPages(); page++) {
@@ -159,7 +167,7 @@ public class AnalysisResultsReader {
     }
 
     public enum Code {
-        ACCOUNT_INACTIVE, ANALYSIS_NOT_FOUND, RESULTS_NOT_READY, INVALID_RESULTS_PAGE,
+        ACCOUNT_INACTIVE, ANALYSIS_NOT_FOUND, RESULTS_NOT_READY, EXPORT_LIMIT_EXCEEDED, INVALID_RESULTS_PAGE,
         INVALID_RESULTS_FILTER
     }
 

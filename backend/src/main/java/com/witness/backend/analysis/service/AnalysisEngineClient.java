@@ -17,10 +17,12 @@ public class AnalysisEngineClient {
 
     public AnalysisEngineClient(
             @Value("${witness.engine.base-url:http://localhost:8000}") String baseUrl,
-            @Value("${witness.engine.internal-token:}") String token) {
+            @Value("${witness.engine.internal-token:}") String token,
+            @Value("${witness.analysis.classification-timeout-seconds:600}") long timeoutSeconds) {
+        if (timeoutSeconds < 1) throw new IllegalArgumentException("Classification timeout must be positive");
         SimpleClientHttpRequestFactory factory = new SimpleClientHttpRequestFactory();
         factory.setConnectTimeout(Duration.ofSeconds(5));
-        factory.setReadTimeout(Duration.ofMinutes(20));
+        factory.setReadTimeout(Duration.ofSeconds(timeoutSeconds));
         this.client = RestClient.builder().baseUrl(baseUrl).requestFactory(factory).build();
         this.token = token;
     }

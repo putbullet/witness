@@ -32,6 +32,7 @@ import org.junit.jupiter.api.MethodOrderer;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import com.witness.backend.analysis.service.AnalysisSubmissionException;
@@ -41,6 +42,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties = {"witness.analysis.enabled=false", "witness.validation.enabled=false"})
 @TestMethodOrder(MethodOrderer.OrderAnnotation.class)
 class AnalysisWorkflowIntegrationTests {
@@ -111,7 +113,7 @@ class AnalysisWorkflowIntegrationTests {
 
     @Test
     @Order(3)
-    void concurrentClaimsAreDistinctAndExpiredRunIsFailedOnce() throws Exception {
+    void concurrentClaimsRespectRunningLimitAndExpiredRunIsFailedOnce() throws Exception {
         Fixture fixture = fixture();
         submissions.submit(new AnalysisRequest(fixture.captureId()), fixture.user());
         AnalysisClaim first;
@@ -122,14 +124,20 @@ class AnalysisWorkflowIntegrationTests {
             first = one.get(15, TimeUnit.SECONDS);
             second = two.get(15, TimeUnit.SECONDS);
         }
-        assertNotNull(first);
-        assertNotNull(second);
-        assertNotEquals(first.id(), second.id());
-        jdbc.update("UPDATE analyses SET deadline_at = started_at WHERE id = ?", first.id());
+        // The configured default permits one running analysis across both connections.
+        assertTrue((first == null) != (second == null));
+        AnalysisClaim running = first != null ? first : second;
+        assertEquals(1, analyses.countRunning());
+        assertNull(lifecycle.claimNext());
+        jdbc.update("UPDATE analyses SET deadline_at = started_at WHERE id = ?", running.id());
         assertTrue(lifecycle.failNextExpired());
-        assertEquals(AnalysisStatus.FAILED, analyses.findById(first.id()).orElseThrow().getStatus());
-        assertEquals(3, events.findAllByIdAnalysisIdOrderByIdStatusVersion(first.id()).size());
+        assertEquals(AnalysisStatus.FAILED, analyses.findById(running.id()).orElseThrow().getStatus());
+        assertEquals(3, events.findAllByIdAnalysisIdOrderByIdStatusVersion(running.id()).size());
         assertFalse(lifecycle.failNextExpired());
+        AnalysisClaim next = lifecycle.claimNext();
+        assertNotNull(next);
+        assertNotEquals(running.id(), next.id());
+        assertEquals(1, analyses.countRunning());
     }
 
     private boolean submitOutcome(Fixture fixture) {

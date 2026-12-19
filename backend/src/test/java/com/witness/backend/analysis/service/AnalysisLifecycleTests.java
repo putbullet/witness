@@ -18,7 +18,7 @@ import org.mockito.ArgumentCaptor;
 class AnalysisLifecycleTests {
     private final AnalysisRepository analyses = mock(AnalysisRepository.class);
     private final AnalysisEventRepository events = mock(AnalysisEventRepository.class);
-    private final AnalysisLifecycleService service = new AnalysisLifecycleService(analyses, events);
+    private final AnalysisLifecycleService service = new AnalysisLifecycleService(analyses, events, 1200, 1);
 
     @Test
     void claimsOnceAndRecordsRunningEvent() {
@@ -34,6 +34,14 @@ class AnalysisLifecycleTests {
         assertEquals(AnalysisStatus.RUNNING, event.getValue().getStatus());
         assertEquals(1, event.getValue().getId().getStatusVersion());
         assertNull(service.claimNext());
+    }
+
+    @Test
+    void leavesPendingWorkUnclaimedAtRunningLimit() {
+        when(analyses.countRunning()).thenReturn(1L);
+        assertNull(service.claimNext());
+        verify(analyses, never()).lockNextPendingId();
+        verifyNoInteractions(events);
     }
 
     @Test

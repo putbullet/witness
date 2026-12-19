@@ -121,4 +121,20 @@ public class UserManagementController {
             @Parameter(description = "USER account UUID") @PathVariable UUID id) {
         return ResponseEntity.ok(userManagementService.deactivateUser(id));
     }
+
+    /** Restores an existing USER account without restoring its old sessions. */
+    @PatchMapping("/{id}/activate")
+    @Operation(summary = "Activate a USER account")
+    @ApiResponses({
+            @ApiResponse(responseCode = "200", description = "Active account"),
+            @ApiResponse(responseCode = "400", description = "Malformed account ID", content = @Content),
+            @ApiResponse(responseCode = "401", description = "Session required", content = @Content),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required", content = @Content),
+            @ApiResponse(responseCode = "404", description = "USER account not found",
+                    content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
+    })
+    public ResponseEntity<UserManagementResponse> activateUser(
+            @Parameter(description = "USER account UUID") @PathVariable UUID id) {
+        return ResponseEntity.ok(userManagementService.activateUser(id));
+    }
 }

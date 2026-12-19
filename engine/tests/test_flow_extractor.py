@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import hashlib
+import os
 from pathlib import Path
 import tempfile
 import unittest
@@ -125,6 +126,39 @@ class FlowExtractorTests(unittest.TestCase):
             with self.assertRaises(FlowExtractionError) as exc:
                 extract_flows_from_capture(capture_path, timeout_seconds=1.0)
         self.assertEqual(exc.exception.code, "FLOW_EXTRACTION_TIMEOUT")
+
+    def test_worker_rejects_capture_over_packet_limit(self) -> None:
+        from app.services.flow_extractor_worker import extract_to_csv
+
+        capture_path = self.root / self.capture_key
+        self._write_sample_packets(capture_path)
+        with patch("app.services.flow_extractor_worker.MAX_CAPTURE_PACKETS", 2):
+            with self.assertRaisesRegex(ValueError, "packet processing limit"):
+                extract_to_csv(capture_path, self.root / "flows.csv")
+
+    def test_all_profiles_enforce_packet_limit_including_unsupported_packets(self) -> None:
+        for ext, is_ng in ((".pcap", False), (".pcapng", True)):
+            capture_path = self.root / ("limited" + ext)
+            writer_cls = PcapNgWriter if is_ng else PcapWriter
+            kwargs = {} if is_ng else {"sync": True}
+            with writer_cls(str(capture_path), **kwargs) as writer:
+                writer.write(Ether() / IP(src="192.0.2.10", dst="198.51.100.20")
+                             / TCP(sport=50000, dport=443, flags="S"))
+                writer.write(Ether() / ARP())
+                writer.write(Ether() / ARP())
+            for profile in ("cicflowmeter_0_5_0", "cic_unsw_nb15", "witness_v1_2"):
+                with self.subTest(ext=ext, profile=profile):
+                    with patch.dict(os.environ, {"WITNESS_MAX_CAPTURE_PACKETS": "2"}):
+                        with self.assertRaises(FlowExtractionError) as exc:
+                            extract_flows_from_capture(capture_path, feature_profile=profile)
+                        self.assertEqual(exc.exception.code, "FLOW_EXTRACTION_FAILED")
+                    with patch.dict(os.environ, {"WITNESS_MAX_CAPTURE_PACKETS": "3"}):
+                        result = extract_flows_from_capture(capture_path, feature_profile=profile)
+                    self.assertEqual(result.packet_count, 3)
+                    self.assertEqual(result.ip_transport_packet_count, 1)
+                    if profile != "cicflowmeter_0_5_0":
+                        self.assertEqual(result.flow_count, 1)
+                        self.assertEqual(result.coverage["skipped_packets"], 2)
 
 
 if __name__ == "__main__":

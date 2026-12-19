@@ -40,6 +40,7 @@ from app.services.schemas import (
     WITNESS_STRUCTURAL_SCAN_FEATURES,
     WITNESS_TCP_TRANSPORT_FEATURES,
 )
+from app.services.limits import max_capture_packets
 from app.services.preprocessing import (
     FeatureSchemaContract, FlowPreprocessor, PreprocessingError, prepare_capture_flows,
 )
@@ -48,6 +49,7 @@ APP_VERSION = "0.1.0"
 CAPTURES_PATH = Path("/data/captures")
 RESULTS_PATH = Path("/data/results")
 PREVIEW_LIMIT = 50
+MAX_CAPTURE_PACKETS = max_capture_packets()
 CAPTURE_KEY_PATTERN = re.compile(
     r"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\.(pcap|pcapng)$"
 )
@@ -435,6 +437,8 @@ def capture_preview(
             with PcapReader(StrictCaptureStream(capture_stream)) as reader:
                 for packet in reader:
                     packet_count += 1
+                    if packet_count > MAX_CAPTURE_PACKETS:
+                        raise HTTPException(status_code=413, detail="Capture exceeds the packet processing limit.")
                     timestamp = _packet_timestamp(packet)
                     ipv4 = packet.getlayer(IP)
                     ipv6 = packet.getlayer(IPv6)
@@ -566,6 +570,9 @@ def validate_capture(
                             retryable=False,
                         )
                     packet_count += 1
+                    if packet_count > MAX_CAPTURE_PACKETS:
+                        return CaptureValidation(valid=False, parser_version=PARSER_VERSION,
+                                                 packet_count=None, error_code="PACKET_LIMIT_EXCEEDED", retryable=False)
     except CaptureReadFailure as exception:
         if exception.retryable:
             raise HTTPException(

@@ -114,6 +114,12 @@ it('rejects unavailable exports and unexpected response types', async () => {
     .rejects.toThrow('unexpected CSV');
 });
 
+it('explains when a filtered export exceeds the server limit', async () => {
+  respond({}, 413);
+  await expect(getAnalysisResultsCsv({ analysisId, filter: 'all' }))
+    .rejects.toThrow('Too many results to export. Apply a narrower filter.');
+});
+
 it('accepts optional WIT-14 network metadata and rejects out-of-range maliciousProbability', async () => {
   const rich = {
     ...valid(),
