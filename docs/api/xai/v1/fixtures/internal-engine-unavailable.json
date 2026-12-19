@@ -1,0 +1,6 @@
+{
+  "detail": {
+    "code": "ENGINE_UNAVAILABLE",
+    "message": "Synthetic test error: engine unavailable."
+  }
+}

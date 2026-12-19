@@ -1,0 +1,72 @@
+{
+  "contractVersion": "1.0.0",
+  "identity": {
+    "analysisId": "11111111-1111-4111-8111-111111111111",
+    "predictionId": "42",
+    "observationId": "flow-000000",
+    "flowIndex": 0,
+    "modelVersionId": "22222222-2222-4222-8222-222222222222",
+    "modelVersion": "synthetic-contract-model-v1",
+    "featureSchemaVersion": "synthetic-two-feature-v1",
+    "predictedClass": "ATTACK",
+    "targetClass": "ATTACK",
+    "targetClassIndex": 0
+  },
+  "methodVersion": "synthetic-method-v1",
+  "features": [
+    {
+      "name": "Flow Duration",
+      "value": 1000,
+      "unit": "microsecond"
+    },
+    {
+      "name": "Total Fwd Packet",
+      "value": 4,
+      "unit": "packet"
+    }
+  ],
+  "provenance": {
+    "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "artifactSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "preprocessingSha256": null,
+    "preprocessingVersion": "synthetic-identity-v1",
+    "extractorName": "synthetic-fixture",
+    "extractorVersion": "1",
+    "featureSchemaSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "featureCatalogSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "pipelineRevision": "6666666666666666666666666666666666666666"
+  },
+  "calculation": {
+    "computedAt": "2026-12-19T00:00:00Z",
+    "durationMs": 12,
+    "implementationVersion": "synthetic-fixture-v1",
+    "referenceData": {
+      "id": "synthetic-reference-v1",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "rowCount": 8,
+      "selection": "Invented balanced test rows; no real reference data"
+    }
+  },
+  "method": "SHAP",
+  "outputSpace": "RAW",
+  "shap": {
+    "baseline": -0.5,
+    "modelOutput": 0.5,
+    "contributions": [
+      {
+        "featureName": "Flow Duration",
+        "value": 1.2
+      },
+      {
+        "featureName": "Total Fwd Packet",
+        "value": -0.2
+      }
+    ],
+    "absoluteTolerance": 1e-06,
+    "relativeTolerance": 1e-05,
+    "additivityResidual": 0,
+    "additivityValidated": true,
+    "featurePerturbation": "INTERVENTIONAL",
+    "approximate": false
+  }
+}

@@ -1,0 +1,199 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "WIT-58 Internal XAI \u2014 PROPOSED, NOT IMPLEMENTED",
+    "version": "1.0.0",
+    "description": "Bearer-authenticated Spring Boot to FastAPI only; not published through Nginx. camelCase aliases follow existing ApiModel."
+  },
+  "paths": {
+    "/internal/explanations": {
+      "post": {
+        "operationId": "explainVerifiedObservation",
+        "description": "Backend resolves identity and reproducible model-ready features. Engine rechecks manifest, schema, target and prediction. Echo identity exactly; reject any inconsistency.",
+        "security": [
+          {
+            "internalBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas.json#/definitions/InternalRequest"
+              },
+              "examples": {
+                "syntheticRequest": {
+                  "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                  "externalValue": "./fixtures/internal-request.json"
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Complete validated explanation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/ExplanationResponse"
+                },
+                "examples": {
+                  "shap-success": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/shap-success.json"
+                  },
+                  "lime-success": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/lime-success.json"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalAuthenticationError"
+                },
+                "examples": {
+                  "internal-authentication-required": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-authentication-required.json"
+                  }
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Pydantic validation error or incompatible model/schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalError"
+                    },
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalValidationError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "internal-model-mismatch": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-model-mismatch.json"
+                  },
+                  "internal-invalid-request": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-invalid-request.json"
+                  }
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Prediction or features inconsistent",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Size limit exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Capacity exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Invalid calculation output",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                },
+                "examples": {
+                  "internal-invalid-engine-response": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-invalid-engine-response.json"
+                  }
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Engine token, historical model or reference unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalError"
+                    },
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalAuthenticationError"
+                    }
+                  ]
+                },
+                "examples": {
+                  "internal-engine-unavailable": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-engine-unavailable.json"
+                  },
+                  "internal-engine-unconfigured": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-engine-unconfigured.json"
+                  }
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Calculation timeout",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                },
+                "examples": {
+                  "internal-calculation-timeout": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/internal-calculation-timeout.json"
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "components": {
+    "securitySchemes": {
+      "internalBearer": {
+        "type": "http",
+        "scheme": "bearer"
+      }
+    }
+  }
+}

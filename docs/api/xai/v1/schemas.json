@@ -1,0 +1,944 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "WIT-58 XAI v1 \u2014 draft pending team review",
+  "definitions": {
+    "PublicRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "\\S"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "SHAP",
+            "LIME"
+          ]
+        }
+      },
+      "required": [
+        "observationId",
+        "method"
+      ]
+    },
+    "Provenance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "manifestSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "artifactSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "preprocessingSha256": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "preprocessingVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "extractorName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "extractorVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 100
+        },
+        "featureSchemaSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "featureCatalogSha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$",
+          "description": "Approved exact-byte digest of the feature units/semantics catalog; distinct from FeatureSchemaContract hash."
+        },
+        "pipelineRevision": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{40}$",
+          "description": "Approved immutable Git revision of extraction/preprocessing implementation in the deployed engine."
+        }
+      },
+      "required": [
+        "manifestSha256",
+        "artifactSha256",
+        "preprocessingSha256",
+        "preprocessingVersion",
+        "extractorName",
+        "extractorVersion",
+        "featureSchemaSha256",
+        "featureCatalogSha256",
+        "pipelineRevision"
+      ]
+    },
+    "Feature": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "value": {
+          "type": "number"
+        },
+        "unit": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        }
+      },
+      "required": [
+        "name",
+        "value",
+        "unit"
+      ]
+    },
+    "Identity": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "analysisId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "predictionId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "observationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "\\S"
+        },
+        "flowIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "modelVersionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "modelVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "featureSchemaVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "predictedClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "targetClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "targetClassIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        }
+      },
+      "required": [
+        "analysisId",
+        "predictionId",
+        "observationId",
+        "flowIndex",
+        "modelVersionId",
+        "modelVersion",
+        "featureSchemaVersion",
+        "predictedClass",
+        "targetClass",
+        "targetClassIndex"
+      ]
+    },
+    "Reference": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "rowCount": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "selection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "id",
+        "sha256",
+        "rowCount",
+        "selection"
+      ]
+    },
+    "Calculation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "computedAt": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "Z$"
+        },
+        "durationMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 10000
+        },
+        "implementationVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "referenceData": {
+          "anyOf": [
+            {
+              "$ref": "#/definitions/Reference"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "computedAt",
+        "durationMs",
+        "implementationVersion",
+        "referenceData"
+      ]
+    },
+    "ShapData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "baseline": {
+          "type": "number"
+        },
+        "modelOutput": {
+          "type": "number"
+        },
+        "contributions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "featureName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "value": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "featureName",
+              "value"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "absoluteTolerance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1e-06
+        },
+        "relativeTolerance": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1e-05
+        },
+        "additivityResidual": {
+          "type": "number"
+        },
+        "additivityValidated": {
+          "const": true
+        },
+        "featurePerturbation": {
+          "type": "string",
+          "enum": [
+            "TREE_PATH_DEPENDENT",
+            "INTERVENTIONAL"
+          ]
+        },
+        "approximate": {
+          "const": false
+        }
+      },
+      "required": [
+        "baseline",
+        "modelOutput",
+        "contributions",
+        "absoluteTolerance",
+        "relativeTolerance",
+        "additivityResidual",
+        "additivityValidated",
+        "featurePerturbation",
+        "approximate"
+      ]
+    },
+    "LimeData": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "conditions": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "featureName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "condition": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 256
+              },
+              "weight": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "featureName",
+              "condition",
+              "weight"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "randomSeed": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295
+        },
+        "numSamples": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 5000
+        },
+        "numFeatures": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 256
+        },
+        "kernelWidth": {
+          "type": "number",
+          "exclusiveMinimum": 0
+        },
+        "discretizeContinuous": {
+          "type": "boolean"
+        },
+        "featureSelection": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "distanceMetric": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "intercept": {
+          "type": "number"
+        },
+        "surrogateOutput": {
+          "type": "number"
+        },
+        "modelOutput": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "localFidelityR2": {
+          "anyOf": [
+            {
+              "type": "number",
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "conditions",
+        "randomSeed",
+        "numSamples",
+        "numFeatures",
+        "kernelWidth",
+        "discretizeContinuous",
+        "featureSelection",
+        "distanceMetric",
+        "intercept",
+        "surrogateOutput",
+        "modelOutput",
+        "localFidelityR2"
+      ]
+    },
+    "ShapResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractVersion": {
+          "type": "string",
+          "enum": [
+            "1.0.0"
+          ]
+        },
+        "identity": {
+          "$ref": "#/definitions/Identity"
+        },
+        "methodVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Feature"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "calculation": {
+          "$ref": "#/definitions/Calculation"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "SHAP"
+          ]
+        },
+        "outputSpace": {
+          "type": "string",
+          "enum": [
+            "RAW"
+          ]
+        },
+        "shap": {
+          "$ref": "#/definitions/ShapData"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "identity",
+        "methodVersion",
+        "features",
+        "provenance",
+        "calculation",
+        "method",
+        "outputSpace",
+        "shap"
+      ],
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "shap": {
+                "properties": {
+                  "featurePerturbation": {
+                    "const": "INTERVENTIONAL"
+                  }
+                }
+              }
+            }
+          },
+          "then": {
+            "properties": {
+              "calculation": {
+                "properties": {
+                  "referenceData": {
+                    "$ref": "#/definitions/Reference"
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "LimeResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractVersion": {
+          "type": "string",
+          "enum": [
+            "1.0.0"
+          ]
+        },
+        "identity": {
+          "$ref": "#/definitions/Identity"
+        },
+        "methodVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Feature"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "calculation": {
+          "$ref": "#/definitions/Calculation"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "LIME"
+          ]
+        },
+        "outputSpace": {
+          "type": "string",
+          "enum": [
+            "PROBABILITY"
+          ]
+        },
+        "lime": {
+          "$ref": "#/definitions/LimeData"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "identity",
+        "methodVersion",
+        "features",
+        "provenance",
+        "calculation",
+        "method",
+        "outputSpace",
+        "lime"
+      ]
+    },
+    "ExplanationResponse": {
+      "oneOf": [
+        {
+          "$ref": "#/definitions/ShapResponse"
+        },
+        {
+          "$ref": "#/definitions/LimeResponse"
+        }
+      ]
+    },
+    "InternalRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractVersion": {
+          "type": "string",
+          "enum": [
+            "1.0.0"
+          ]
+        },
+        "identity": {
+          "$ref": "#/definitions/Identity"
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "SHAP",
+            "LIME"
+          ]
+        },
+        "features": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/Feature"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "expectedPrediction": {
+          "$ref": "#/definitions/PredictionSnapshot"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "identity",
+        "method",
+        "features",
+        "provenance",
+        "timeoutMs",
+        "expectedPrediction"
+      ]
+    },
+    "GlobalImportance": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "contractVersion": {
+          "type": "string",
+          "enum": [
+            "1.0.0"
+          ]
+        },
+        "analysisId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "modelVersionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "modelVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "featureSchemaVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "SHAP"
+          ]
+        },
+        "methodVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "outputSpace": {
+          "type": "string",
+          "enum": [
+            "RAW"
+          ]
+        },
+        "targetClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "aggregation": {
+          "type": "string",
+          "enum": [
+            "MEAN_ABSOLUTE_SHAP"
+          ]
+        },
+        "targetClassIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "ALL_FLOWS",
+            "MALICIOUS_FLOWS"
+          ]
+        },
+        "sampleSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "samplingDetails": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "populationSize": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 9007199254740991
+            },
+            "strategy": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 160
+            },
+            "seed": {
+              "anyOf": [
+                {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 9007199254740991
+                },
+                {
+                  "type": "null"
+                }
+              ]
+            },
+            "observationSetSha256": {
+              "type": "string",
+              "pattern": "^[0-9a-f]{64}$"
+            }
+          },
+          "required": [
+            "populationSize",
+            "strategy",
+            "seed",
+            "observationSetSha256"
+          ]
+        },
+        "importance": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "featureName": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "value": {
+                "type": "number",
+                "minimum": 0
+              }
+            },
+            "required": [
+              "featureName",
+              "value"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "calculation": {
+          "$ref": "#/definitions/Calculation"
+        }
+      },
+      "required": [
+        "contractVersion",
+        "analysisId",
+        "modelVersionId",
+        "modelVersion",
+        "featureSchemaVersion",
+        "method",
+        "methodVersion",
+        "outputSpace",
+        "targetClass",
+        "aggregation",
+        "targetClassIndex",
+        "scope",
+        "sampleSize",
+        "samplingDetails",
+        "importance",
+        "provenance",
+        "calculation"
+      ]
+    },
+    "Error": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "code": {
+          "type": "string",
+          "enum": [
+            "INVALID_EXPLANATION_REQUEST",
+            "AUTHENTICATION_REQUIRED",
+            "ACCESS_DENIED",
+            "ACCOUNT_INACTIVE",
+            "ANALYSIS_NOT_FOUND",
+            "PREDICTION_NOT_FOUND",
+            "RESULTS_NOT_READY",
+            "UNSUPPORTED_EXPLANATION_METHOD",
+            "MODEL_VERSION_MISMATCH",
+            "FEATURE_SCHEMA_INCOMPATIBLE",
+            "HISTORICAL_MODEL_UNAVAILABLE",
+            "FEATURES_UNAVAILABLE",
+            "EXPLANATION_TIMEOUT",
+            "ENGINE_UNAVAILABLE",
+            "ENGINE_INVALID_RESPONSE",
+            "EXPLANATION_UNAVAILABLE",
+            "EXPLANATION_BUSY",
+            "EXPLANATION_LIMIT_EXCEEDED"
+          ]
+        },
+        "message": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "code",
+        "message"
+      ]
+    },
+    "InternalError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "$ref": "#/definitions/Error"
+        }
+      },
+      "required": [
+        "detail"
+      ]
+    },
+    "InternalAuthenticationError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 500
+        }
+      },
+      "required": [
+        "detail"
+      ]
+    },
+    "InternalValidationError": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "detail": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "loc": {
+                "type": "array",
+                "items": {
+                  "anyOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "integer"
+                    }
+                  ]
+                },
+                "minItems": 1,
+                "maxItems": 8
+              },
+              "msg": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 500
+              },
+              "type": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              }
+            },
+            "required": [
+              "loc",
+              "msg",
+              "type"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 20
+        }
+      },
+      "required": [
+        "detail"
+      ]
+    },
+    "PredictionSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "canonicalLabel": {
+          "type": "string",
+          "enum": [
+            "BENIGN",
+            "MALICIOUS"
+          ]
+        },
+        "maliciousProbability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "canonicalLabel",
+        "maliciousProbability",
+        "confidence"
+      ]
+    }
+  }
+}

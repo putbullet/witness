@@ -1,0 +1,53 @@
+{
+  "contractVersion": "1.0.0",
+  "analysisId": "11111111-1111-4111-8111-111111111111",
+  "modelVersionId": "22222222-2222-4222-8222-222222222222",
+  "modelVersion": "synthetic-contract-model-v1",
+  "featureSchemaVersion": "synthetic-two-feature-v1",
+  "method": "SHAP",
+  "methodVersion": "synthetic-method-v1",
+  "outputSpace": "RAW",
+  "targetClass": "ATTACK",
+  "targetClassIndex": 0,
+  "aggregation": "MEAN_ABSOLUTE_SHAP",
+  "scope": "ALL_FLOWS",
+  "sampleSize": 2,
+  "samplingDetails": {
+    "populationSize": 2,
+    "strategy": "ALL",
+    "seed": null,
+    "observationSetSha256": "4444444444444444444444444444444444444444444444444444444444444444"
+  },
+  "importance": [
+    {
+      "featureName": "Flow Duration",
+      "value": 1.2
+    },
+    {
+      "featureName": "Total Fwd Packet",
+      "value": 0.2
+    }
+  ],
+  "provenance": {
+    "manifestSha256": "0000000000000000000000000000000000000000000000000000000000000000",
+    "artifactSha256": "1111111111111111111111111111111111111111111111111111111111111111",
+    "preprocessingSha256": null,
+    "preprocessingVersion": "synthetic-identity-v1",
+    "extractorName": "synthetic-fixture",
+    "extractorVersion": "1",
+    "featureSchemaSha256": "2222222222222222222222222222222222222222222222222222222222222222",
+    "featureCatalogSha256": "5555555555555555555555555555555555555555555555555555555555555555",
+    "pipelineRevision": "6666666666666666666666666666666666666666"
+  },
+  "calculation": {
+    "computedAt": "2026-12-19T00:00:00Z",
+    "durationMs": 12,
+    "implementationVersion": "synthetic-fixture-v1",
+    "referenceData": {
+      "id": "synthetic-reference-v1",
+      "sha256": "3333333333333333333333333333333333333333333333333333333333333333",
+      "rowCount": 8,
+      "selection": "Invented balanced test rows; no real reference data"
+    }
+  }
+}

@@ -1,5 +1,9 @@
 # WIT-43 — Detection API contracts
 
+The proposed [WIT-58 XAI v1 contract](xai/v1/README.md) defines the separate
+public/internal explanation APIs, scientific conventions and shared synthetic
+fixtures. It is a draft pending team review; these routes are not implemented.
+
 The **generated** Spring Boot `/v3/api-docs` and FastAPI `/openapi.json`
 documents are the source of truth for implemented endpoints. The
 [browser–backend snapshot](frontend-backend.openapi.yaml) and
