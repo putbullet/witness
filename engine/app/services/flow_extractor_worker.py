@@ -17,6 +17,9 @@ from scapy.layers.inet import IP
 from scapy.layers.inet6 import IPv6
 from scapy.layers.l2 import ARP
 from scapy.utils import PcapReader
+from app.services.limits import max_capture_packets
+
+MAX_CAPTURE_PACKETS = max_capture_packets()
 
 
 def extract_to_csv(capture_path: Path, output_csv_path: Path) -> dict[str, int]:
@@ -29,6 +32,8 @@ def extract_to_csv(capture_path: Path, output_csv_path: Path) -> dict[str, int]:
         with PcapReader(str(capture_path)) as reader:
             for packet in reader:
                 total_packets += 1
+                if total_packets > MAX_CAPTURE_PACKETS:
+                    raise ValueError("Capture exceeds the packet processing limit")
                 # cicflowmeter 0.5.0 only supports IPv4 TCP/UDP packets; skip others safely.
                 if packet.haslayer(IP) and (packet.haslayer("TCP") or packet.haslayer("UDP")):
                     ip_transport_packets += 1
@@ -45,8 +50,8 @@ def extract_to_csv(capture_path: Path, output_csv_path: Path) -> dict[str, int]:
     flow_count = 0
     if output_csv_path.is_file() and output_csv_path.stat().st_size > 0:
         with output_csv_path.open("r", encoding="utf-8", newline="") as handle:
-            rows = [row for row in csv.reader(handle) if row]
-        flow_count = max(0, len(rows) - 1)
+            nonempty_rows = sum(1 for row in csv.reader(handle) if row)
+        flow_count = max(0, nonempty_rows - 1)
 
     return {
         "packet_count": total_packets,
@@ -76,7 +81,10 @@ def main(argv: list[str] | None = None) -> int:
     if profile in ("cic_unsw_nb15", "witness_v1_2"):
         from app.services.cic_unsw_extractor import extract_cic_unsw_to_csv
 
-        summary = extract_cic_unsw_to_csv(capture_path, output_csv_path, feature_profile=profile)
+        summary = extract_cic_unsw_to_csv(
+            capture_path, output_csv_path, feature_profile=profile,
+            max_packets=MAX_CAPTURE_PACKETS,
+        )
     elif profile == "cicflowmeter_0_5_0":
         summary = extract_to_csv(capture_path, output_csv_path)
     else:

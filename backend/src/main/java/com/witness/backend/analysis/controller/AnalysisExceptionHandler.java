@@ -26,6 +26,7 @@ public class AnalysisExceptionHandler {
             case ACCOUNT_INACTIVE -> HttpStatus.FORBIDDEN;
             case CAPTURE_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case CAPTURE_NOT_AVAILABLE, DUPLICATE_ANALYSIS -> HttpStatus.CONFLICT;
+            case QUEUE_FULL -> HttpStatus.TOO_MANY_REQUESTS;
             case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
         };
         String message = switch (failure.getCode()) {
@@ -34,6 +35,7 @@ public class AnalysisExceptionHandler {
             case CAPTURE_NOT_FOUND -> "The requested capture was not found.";
             case CAPTURE_NOT_AVAILABLE -> "This capture is not available for analysis.";
             case DUPLICATE_ANALYSIS -> "An analysis is already open for this capture.";
+            case QUEUE_FULL -> "The analysis queue is full. Please try again later.";
             case MODEL_UNAVAILABLE -> "No validated model is available right now.";
         };
         return ResponseEntity.status(status).body(new AnalysisErrorResponse(failure.getCode().name(), message));
@@ -45,12 +47,14 @@ public class AnalysisExceptionHandler {
             case ACCOUNT_INACTIVE -> HttpStatus.FORBIDDEN;
             case ANALYSIS_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case RESULTS_NOT_READY -> HttpStatus.CONFLICT;
+            case EXPORT_LIMIT_EXCEEDED -> HttpStatus.PAYLOAD_TOO_LARGE;
             case INVALID_RESULTS_PAGE, INVALID_RESULTS_FILTER -> HttpStatus.BAD_REQUEST;
         };
         String message = switch (failure.code()) {
             case ACCOUNT_INACTIVE -> "This account cannot view analysis results.";
             case ANALYSIS_NOT_FOUND -> "No analysis results were found.";
             case RESULTS_NOT_READY -> "Results are unavailable for this analysis.";
+            case EXPORT_LIMIT_EXCEEDED -> "Too many results to export. Apply a narrower filter.";
             case INVALID_RESULTS_PAGE -> "The requested results page is invalid.";
             case INVALID_RESULTS_FILTER -> "The requested results filter is invalid.";
         };

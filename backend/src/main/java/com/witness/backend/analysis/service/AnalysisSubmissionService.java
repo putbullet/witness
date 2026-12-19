@@ -16,6 +16,7 @@ import java.util.Objects;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.hibernate.exception.ConstraintViolationException;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 import com.witness.backend.analysis.service.AnalysisSubmissionException.Code;
 
@@ -26,14 +27,18 @@ public class AnalysisSubmissionService {
     private final ValidatedModelLookup models;
     private final AnalysisRepository analyses;
     private final AnalysisEventRepository events;
+    private final int maxPending;
 
     public AnalysisSubmissionService(AccountStatusChecker accounts, CaptureLookup captures,
-            ValidatedModelLookup models, AnalysisRepository analyses, AnalysisEventRepository events) {
+            ValidatedModelLookup models, AnalysisRepository analyses, AnalysisEventRepository events,
+            @Value("${witness.analysis.max-pending:32}") int maxPending) {
         this.accounts = accounts;
         this.captures = captures;
         this.models = models;
         this.analyses = analyses;
         this.events = events;
+        if (maxPending < 1) throw new IllegalArgumentException("witness.analysis.max-pending must be positive");
+        this.maxPending = maxPending;
     }
 
     @Transactional
@@ -56,6 +61,10 @@ public class AnalysisSubmissionService {
         }
         var modelId = models.activeValidatedModelId()
                 .orElseThrow(() -> new AnalysisSubmissionException(Code.MODEL_UNAVAILABLE));
+        analyses.lockCapacity();
+        if (analyses.countPending() >= maxPending) {
+            throw new AnalysisSubmissionException(Code.QUEUE_FULL);
+        }
         Analysis analysis = new Analysis(capture.id(), user.getId(), modelId, null);
         try {
             analyses.saveAndFlush(analysis);

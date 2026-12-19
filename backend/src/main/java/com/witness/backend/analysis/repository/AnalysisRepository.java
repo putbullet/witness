@@ -32,6 +32,16 @@ public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
     @Query(value = "SELECT id FROM analyses WHERE status = 'RUNNING' AND deadline_at <= CURRENT_TIMESTAMP ORDER BY deadline_at, id FOR UPDATE SKIP LOCKED LIMIT 1", nativeQuery = true)
     Optional<UUID> lockNextExpiredId();
 
+    /** Serializes admission and claims across backend instances for this database. */
+    @Query(value = "SELECT 1 FROM (SELECT pg_advisory_xact_lock(918750013)) AS capacity_lock", nativeQuery = true)
+    int lockCapacity();
+
+    @Query(value = "SELECT count(*) FROM analyses WHERE status = 'PENDING'", nativeQuery = true)
+    long countPending();
+
+    @Query(value = "SELECT count(*) FROM analyses WHERE status = 'RUNNING'", nativeQuery = true)
+    long countRunning();
+
     /**
      * Lists a user's analyses from newest to oldest.
      *

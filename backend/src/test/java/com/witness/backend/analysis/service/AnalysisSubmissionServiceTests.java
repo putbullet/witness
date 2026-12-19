@@ -32,7 +32,7 @@ class AnalysisSubmissionServiceTests {
     private final AnalysisRepository analyses = mock(AnalysisRepository.class);
     private final AnalysisEventRepository events = mock(AnalysisEventRepository.class);
     private final AnalysisSubmissionService service = new AnalysisSubmissionService(
-            accounts, captures, models, analyses, events);
+            accounts, captures, models, analyses, events, 32);
     private final UUID userId = UUID.randomUUID();
     private final UUID captureId = UUID.randomUUID();
     private final AuthenticatedUser user = new AuthenticatedUser(userId, "user@example.test", "hash", true, List.of());
@@ -86,6 +86,16 @@ class AnalysisSubmissionServiceTests {
         verifyNoInteractions(events);
     }
 
+    @Test
+    void rejectsSubmissionWhenPendingQueueIsFull() {
+        eligible();
+        when(analyses.countPending()).thenReturn(32L);
+        AnalysisSubmissionException failure = assertThrows(AnalysisSubmissionException.class,
+                () -> service.submit(new AnalysisRequest(captureId), user));
+        assertEquals(AnalysisSubmissionException.Code.QUEUE_FULL, failure.getCode());
+        verify(analyses, never()).saveAndFlush(any());
+    }
+
     private void eligible() {
         when(accounts.isActive(userId)).thenReturn(true);
         when(captures.find(captureId)).thenReturn(Optional.of(
@@ -104,6 +114,7 @@ class AnalysisSubmissionServiceTests {
                 case ACCOUNT_INACTIVE -> HttpStatus.FORBIDDEN;
                 case CAPTURE_NOT_FOUND -> HttpStatus.NOT_FOUND;
                 case CAPTURE_NOT_AVAILABLE, DUPLICATE_ANALYSIS -> HttpStatus.CONFLICT;
+                case QUEUE_FULL -> HttpStatus.TOO_MANY_REQUESTS;
                 case MODEL_UNAVAILABLE -> HttpStatus.SERVICE_UNAVAILABLE;
             };
             assertEquals(status, mapped);

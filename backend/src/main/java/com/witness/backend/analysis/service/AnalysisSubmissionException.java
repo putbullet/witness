@@ -8,6 +8,7 @@ public final class AnalysisSubmissionException extends RuntimeException {
         CAPTURE_NOT_FOUND,
         CAPTURE_NOT_AVAILABLE,
         DUPLICATE_ANALYSIS,
+        QUEUE_FULL,
         MODEL_UNAVAILABLE
     }
 

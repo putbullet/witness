@@ -9,28 +9,41 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.UUID;
 import org.springframework.stereotype.Service;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.transaction.annotation.Transactional;
 
 @Service
 public class AnalysisLifecycleService {
-    private static final Duration EXECUTION_LIMIT = Duration.ofMinutes(20);
+    private final Duration executionLimit;
+    private final int maxRunning;
     private final AnalysisRepository analyses;
     private final AnalysisEventRepository events;
 
-    public AnalysisLifecycleService(AnalysisRepository analyses, AnalysisEventRepository events) {
+    public AnalysisLifecycleService(AnalysisRepository analyses, AnalysisEventRepository events,
+            @Value("${witness.analysis.deadline-seconds:1200}") long deadlineSeconds,
+            @Value("${witness.analysis.max-running:1}") int maxRunning) {
         this.analyses = analyses;
         this.events = events;
+        if (deadlineSeconds < 1 || maxRunning < 1) {
+            throw new IllegalArgumentException("Analysis deadline and running limit must be positive");
+        }
+        this.executionLimit = Duration.ofSeconds(deadlineSeconds);
+        this.maxRunning = maxRunning;
     }
 
     @Transactional
     public AnalysisClaim claimNext() {
+        analyses.lockCapacity();
+        if (analyses.countRunning() >= maxRunning) {
+            return null;
+        }
         UUID id = analyses.lockNextPendingId().orElse(null);
         if (id == null) {
             return null;
         }
         Analysis analysis = analyses.findById(id).orElseThrow();
         Instant now = Instant.now();
-        analysis.start(now, now.plus(EXECUTION_LIMIT));
+        analysis.start(now, now.plus(executionLimit));
         record(analysis, now);
         return new AnalysisClaim(id, analysis.getCaptureId(), analysis.getModelVersionId(),
                 analysis.getStatusVersion(), analysis.getDeadlineAt());

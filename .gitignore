@@ -66,6 +66,13 @@ postgres_data/
 storage/
 !backend/src/main/java/com/witness/backend/capture/storage/
 !backend/src/main/java/com/witness/backend/capture/storage/**
+!backend/src/test/java/com/witness/backend/capture/storage/
+!backend/src/test/java/com/witness/backend/capture/storage/**
+
+# Local browser sessions, screenshots, downloads and validation runtime artifacts
+.playwright/
+.playwright-cli/
+output/
 
 # Network capture & runtime log files
 *.pcap

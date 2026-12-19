@@ -45,6 +45,20 @@ class CapturePreviewTests(unittest.TestCase):
                 f"Bearer {self.internal_token}",
             )
 
+    def test_packet_limit_rejects_large_capture_and_preview(self) -> None:
+        capture_path = self.capture_directory / self.capture_key
+        with PcapWriter(str(capture_path), sync=True) as writer:
+            for _ in range(3):
+                writer.write(Ether() / IP() / UDP())
+        with patch('app.main.MAX_CAPTURE_PACKETS', 2):
+            result = self.validate(capture_path)
+            self.assertFalse(result.valid)
+            self.assertEqual(result.error_code, 'PACKET_LIMIT_EXCEEDED')
+            with patch('app.main.CAPTURES_PATH', self.capture_directory):
+                with self.assertRaises(HTTPException) as error:
+                    self.preview(self.capture_key, capture_path.stat().st_size)
+            self.assertEqual(error.exception.status_code, 413)
+
     def test_preview_is_limited_but_statistics_cover_the_full_capture(self) -> None:
         capture_path = self.capture_directory / self.capture_key
         packets = [

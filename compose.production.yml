@@ -1,0 +1,10 @@
+# Use only behind a separately configured HTTPS reverse proxy bound to the host.
+services:
+  backend:
+    environment:
+      SPRING_DATASOURCE_USERNAME: "${WITNESS_RUNTIME_DB_USER:?Set a restricted runtime database user}"
+      SPRING_DATASOURCE_PASSWORD: "${WITNESS_RUNTIME_DB_PASSWORD:?Set the runtime database password}"
+      SPRING_FLYWAY_URL: "jdbc:postgresql://db:5432/${POSTGRES_DB:?Set POSTGRES_DB}"
+      SPRING_FLYWAY_USER: "${WITNESS_MIGRATION_DB_USER:?Set a migration database user}"
+      SPRING_FLYWAY_PASSWORD: "${WITNESS_MIGRATION_DB_PASSWORD:?Set the migration database password}"
+      WITNESS_SESSION_COOKIE_SECURE: "true"
