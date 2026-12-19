@@ -10,6 +10,7 @@ const SUBMISSION_ERROR_MESSAGES = {
   CAPTURE_NOT_FOUND: 'The requested capture was not found.',
   CAPTURE_NOT_AVAILABLE: 'This capture is not available for analysis yet.',
   DUPLICATE_ANALYSIS: 'An analysis is already queued or running for this capture.',
+  QUEUE_FULL: 'The analysis queue is full. Try again later.',
   MODEL_UNAVAILABLE:
     'No validated ML model is active right now. An approved model must be registered before analyses can run.',
   MODEL_NOT_READY:
@@ -47,6 +48,8 @@ function fallbackMessageForStatus(status) {
       return SUBMISSION_ERROR_MESSAGES.CAPTURE_NOT_FOUND;
     case 409:
       return 'This capture already has an open analysis or is not available for analysis.';
+    case 429:
+      return SUBMISSION_ERROR_MESSAGES.QUEUE_FULL;
     case 503:
       return SUBMISSION_ERROR_MESSAGES.MODEL_UNAVAILABLE;
     default:

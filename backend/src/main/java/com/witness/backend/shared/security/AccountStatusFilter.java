@@ -1,7 +1,6 @@
 
 package com.witness.backend.shared.security;
 
-import com.witness.backend.identity.AccountStatusChecker;
 import com.witness.backend.identity.AuthenticatedUser;
 import com.witness.backend.identity.AuthenticatedUserResolver;
 import jakarta.servlet.FilterChain;
@@ -10,7 +9,6 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
 import org.springframework.context.annotation.Profile;
-import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
 import org.springframework.security.core.Authentication;
 import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.core.userdetails.UserDetails;
@@ -18,17 +16,15 @@ import org.springframework.stereotype.Component;
 import org.springframework.web.filter.OncePerRequestFilter;
 
 /**
- * Rejects requests from accounts that have been deactivated.
+ * Rejects disabled accounts and sessions from an earlier account revision.
  */
 @Component
 @Profile("!init")
 public class AccountStatusFilter extends OncePerRequestFilter {
 
-    private final AccountStatusChecker accountStatusChecker;
     private final AuthenticatedUserResolver resolver;
 
-    public AccountStatusFilter(AccountStatusChecker accountStatusChecker, AuthenticatedUserResolver resolver) {
-        this.accountStatusChecker = accountStatusChecker;
+    public AccountStatusFilter(AuthenticatedUserResolver resolver) {
         this.resolver = resolver;
     }
 
@@ -42,24 +38,16 @@ public class AccountStatusFilter extends OncePerRequestFilter {
                 SecurityContextHolder.getContext().getAuthentication();
 
         if (authentication != null && authentication.isAuthenticated()
-                && authentication.getPrincipal() instanceof UserDetails
-                && !(authentication.getPrincipal() instanceof AuthenticatedUser)) {
-            AuthenticatedUser resolved = resolver.resolve(authentication.getName()).orElse(null);
-            if (resolved != null) {
-                var updated = new UsernamePasswordAuthenticationToken(resolved, null, resolved.getAuthorities());
-                updated.setDetails(authentication.getDetails());
-                SecurityContextHolder.getContext().setAuthentication(updated);
-            }
-            if (resolved == null) {
+                && authentication.getPrincipal() instanceof UserDetails principal) {
+            if (!(principal instanceof AuthenticatedUser user)
+                    || user.getAccountUpdatedAt() == null
+                    || resolver.resolve(user.getUsername())
+                            .filter(current -> current.getId().equals(user.getId()))
+                            .filter(current -> current.getAccountUpdatedAt().equals(user.getAccountUpdatedAt()))
+                            .isEmpty()) {
                 reject(request, response);
                 return;
             }
-        } else if (authentication != null
-                && authentication.isAuthenticated()
-                && authentication.getPrincipal() instanceof AuthenticatedUser user
-                && !accountStatusChecker.isActive(user.getId())) {
-            reject(request, response);
-            return;
         }
 
         filterChain.doFilter(request, response);

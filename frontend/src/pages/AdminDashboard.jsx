@@ -1,14 +1,23 @@
-import CreateUserForm from '../components/CreateUserForm.jsx';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate } from 'react-router';
 import DashboardLayout from '../components/layout/DashboardLayout.jsx';
-import AccountSummary from '../components/layout/AccountSummary.jsx';
-import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
+import { listUsers } from '../services/userManagementService.js';
+import './WorkspacePages.css';
 
 const navigation = [
-  { label: 'Overview', href: '#overview', icon: 'overview' },
-  { label: 'User accounts', href: '#user-accounts', icon: 'users' },
+  { label: 'Overview', href: '/admin', icon: 'overview' },
+  { label: 'User accounts', href: '/admin/users', icon: 'users' },
 ];
 
 export default function AdminDashboard(props) {
+  const navigate = useNavigate();
+  const [state, setState] = useState({ users: null, error: '' });
+  useEffect(() => {
+    const controller = new AbortController();
+    listUsers({ signal: controller.signal }).then((users) => { if (!controller.signal.aborted) setState({ users, error: '' }); })
+      .catch((error) => { if (controller.signal.aborted) return; if (error.status === 401) navigate('/login', { replace: true }); else setState({ users: null, error: error.message }); });
+    return () => controller.abort();
+  }, [navigate]);
   return (
     <DashboardLayout
       {...props}
@@ -16,22 +25,12 @@ export default function AdminDashboard(props) {
       navigation={navigation}
       title="Admin dashboard"
       description="Manage access to your Witness workspace."
-      action={{ href: '#user-accounts', label: 'Create user', icon: 'plus' }}
+      action={{ href: '/admin/users', label: 'Manage users', icon: 'users' }}
     >
-      <AccountSummary account={props.account} />
-      <section className="dashboard-management-panel" id="user-accounts">
-        <div className="dashboard-management-panel__heading">
-          <div>
-            <p className="dashboard-eyebrow">USER MANAGEMENT</p>
-            <h2>Account access</h2>
-            <p>Create an active Witness account with the standard User role.</p>
-          </div>
-          <span className="dashboard-management-panel__tag">
-            <WorkspaceIcon name="users" />
-            USER ACCOUNTS
-          </span>
-        </div>
-        <CreateUserForm />
+      <section className="workspace-panel">
+        <h2>Managed user accounts</h2><p>Accounts with the USER role that you can manage.</p>
+        {state.error ? <p role="alert">{state.error}</p> : !state.users ? <p role="status">Loading accounts…</p> : <dl className="workspace-stats"><div><dt>Total users</dt><dd>{state.users.length}</dd></div><div><dt>Active</dt><dd>{state.users.filter((user) => user.active).length}</dd></div><div><dt>Inactive</dt><dd>{state.users.filter((user) => !user.active).length}</dd></div></dl>}
+        <Link to="/admin/users">Go to user management</Link>
       </section>
     </DashboardLayout>
   );

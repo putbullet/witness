@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import WitnessBrand from './WitnessBrand.jsx';
 import WorkspaceIcon from './WorkspaceIcon.jsx';
+import AccountMenu from './AccountMenu.jsx';
 import './DashboardLayout.css';
 
 export default function DashboardLayout({
@@ -24,22 +25,22 @@ export default function DashboardLayout({
   const role = account.role === 'ADMIN' ? 'Administrator' : 'User';
   const location = useLocation();
   const [activeSection, setActiveSection] = useState(navigation[0].href);
+  const [collapsed, setCollapsed] = useState(false);
+  const [mobileOpen, setMobileOpen] = useState(false);
 
-  const currentHref = location.pathname.startsWith('/espace/analyses')
-    ? '/espace/analyses'
-    : activeSection;
+  const currentHref = navigation.filter((item) => item.href.startsWith('/') && (location.pathname === item.href || location.pathname.startsWith(`${item.href}/`))).sort ( (a, b) => b.href.length - a.href.length)[0]?.href || activeSection;
 
   const isRouteHref = (href) => href.startsWith('/');
 
   return (
-    <div className="dashboard-shell">
+    <div className={`dashboard-shell${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}>
       <aside className="dashboard-sidebar" aria-label="Main navigation">
         {location.pathname === '/admin' || location.pathname === '/espace' ? (
           <a className="dashboard-brand-link" href="#overview" aria-label="Witness overview">
             <WitnessBrand />
           </a>
         ) : (
-          <Link className="dashboard-brand-link" to="/espace" aria-label="Witness overview">
+          <Link className="dashboard-brand-link" to={account.role === 'ADMIN' ? '/admin' : '/espace'} aria-label="Witness overview">
             <WitnessBrand />
           </Link>
         )}
@@ -63,6 +64,8 @@ export default function DashboardLayout({
                 key={item.href}
                 className={className}
                 to={item.href}
+                aria-label={item.label}
+                onClick={() => setMobileOpen(false)}
                 aria-current={isCurrent ? 'page' : undefined}
               >
                 {content}
@@ -81,27 +84,13 @@ export default function DashboardLayout({
           })}
         </nav>
         <div className="dashboard-sidebar__footer">
-          <div className="dashboard-sidebar__profile">
-            <span className="dashboard-avatar dashboard-avatar--sidebar" aria-hidden="true">{initials}</span>
-            <span className="dashboard-sidebar__profile-copy">
-              <strong>{fullName}</strong>
-              <small>{role}</small>
-            </span>
-          </div>
-          <button
-            className="dashboard-signout"
-            type="button"
-            onClick={onLogout}
-            disabled={isLoggingOut}
-            aria-busy={isLoggingOut}
-          >
-            <WorkspaceIcon name="logout" />
-            <span>{isLoggingOut ? 'Signing out…' : 'Sign out'}</span>
-          </button>
+          <AccountMenu account={account} fullName={fullName} initials={initials} role={role} isLoggingOut={isLoggingOut} onLogout={onLogout} />
         </div>
       </aside>
       <div className="dashboard-main">
         <header className="dashboard-topbar">
+          <button type="button" className="navigation-toggle navigation-toggle--desktop" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}><WorkspaceIcon name="menu" className="action-icon" /></button>
+          <button type="button" className="navigation-toggle navigation-toggle--mobile" onClick={() => setMobileOpen((value) => !value)} aria-label="Toggle navigation" aria-expanded={mobileOpen}><WorkspaceIcon name="menu" className="action-icon" /></button>
           <div className="dashboard-topbar__breadcrumb">
             <span>Witness</span>
             <span aria-hidden="true">/</span>

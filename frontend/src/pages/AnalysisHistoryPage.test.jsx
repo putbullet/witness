@@ -127,6 +127,7 @@ it('renders inside the Witness dashboard shell when account context is present',
   );
 
   expect(await screen.findByText(/No analyses yet/)).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Account menu for Mina El Amrani' }));
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Analysis history' }))
     .toHaveAttribute('aria-current', 'page');

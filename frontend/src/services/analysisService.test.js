@@ -80,6 +80,15 @@ describe('analysisService', () => {
     });
   });
 
+  it('explains a full analysis queue', async () => {
+    apiRequest.mockResolvedValue({ status: 429, json: async () => ({ code: 'QUEUE_FULL' }) });
+    await expect(submitAnalysis({ captureId })).rejects.toMatchObject({
+      status: 429,
+      code: 'QUEUE_FULL',
+      message: 'The analysis queue is full. Try again later.',
+    });
+  });
+
   it('preserves 401 session expiration errors', async () => {
     apiRequest.mockResolvedValue({
       status: 401,

@@ -53,6 +53,17 @@ describe('LoginForm', () => {
     vi.resetAllMocks();
   });
 
+  it('toggles password visibility while keeping the control accessible', () => {
+    renderLoginForm();
+    const password = screen.getByLabelText('Password');
+    const toggle = screen.getByRole('button', { name: 'Show password' });
+    expect(password).toHaveAttribute('type', 'password');
+    expect(toggle.querySelector('svg')).toHaveAttribute('aria-hidden', 'true');
+    fireEvent.click(toggle);
+    expect(password).toHaveAttribute('type', 'text');
+    expect(screen.getByRole('button', { name: 'Hide password' })).toHaveAttribute('aria-pressed', 'true');
+  });
+
   it('displays an error when email is empty', () => {
     renderLoginForm();
 

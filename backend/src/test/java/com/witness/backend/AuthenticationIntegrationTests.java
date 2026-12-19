@@ -600,6 +600,63 @@ class AuthenticationIntegrationTests {
                 .isActive()).isTrue();
     }
 
+    @Test
+    void adminCanReactivateUserButOldSessionStaysInvalid() throws Exception {
+        MockHttpSession oldUserSession = loginAs(USER_EMAIL);
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        CsrfData csrf = fetchCsrf(adminSession);
+        String path = "/api/admin/users/" + user.getId();
+
+        mockMvc.perform(patch(path + "/deactivate").session(adminSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(false));
+        attemptLogin(new MockHttpSession(), USER_EMAIL, TEST_PASSWORD)
+                .andExpect(status().isUnauthorized());
+
+        mockMvc.perform(patch(path + "/activate").session(adminSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        var firstActivation = userRepository.findById(user.getId()).orElseThrow().getUpdatedAt();
+        mockMvc.perform(patch(path + "/activate").session(adminSession)
+                        .header(csrf.headerName(), csrf.token()))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.active").value(true));
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getUpdatedAt())
+                .isEqualTo(firstActivation);
+
+        mockMvc.perform(get("/api/auth/me").session(oldUserSession))
+                .andExpect(status().isUnauthorized());
+        assertThat(oldUserSession.isInvalid()).isTrue();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isActive()).isTrue();
+        assertCurrentAccount(loginAs(USER_EMAIL), user);
+    }
+
+    @Test
+    void activationRequiresAdminAndCsrfAndOnlyManagesUsers() throws Exception {
+        String path = "/api/admin/users/" + user.getId() + "/activate";
+        MockHttpSession anonymousSession = new MockHttpSession();
+        CsrfData anonymousCsrf = fetchCsrf(anonymousSession);
+        mockMvc.perform(patch(path).session(anonymousSession)
+                        .header(anonymousCsrf.headerName(), anonymousCsrf.token()))
+                .andExpect(status().isUnauthorized());
+
+        MockHttpSession userSession = loginAs(USER_EMAIL);
+        CsrfData userCsrf = fetchCsrf(userSession);
+        mockMvc.perform(patch(path).session(userSession)
+                        .header(userCsrf.headerName(), userCsrf.token()))
+                .andExpect(status().isForbidden());
+
+        MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
+        CsrfData adminCsrf = fetchCsrf(adminSession);
+        mockMvc.perform(patch(path).session(adminSession)).andExpect(status().isForbidden());
+        mockMvc.perform(patch("/api/admin/users/" + admin.getId() + "/activate")
+                        .session(adminSession).header(adminCsrf.headerName(), adminCsrf.token()))
+                .andExpect(status().isNotFound());
+        mockMvc.perform(patch("/api/admin/users/" + java.util.UUID.randomUUID() + "/activate")
+                        .session(adminSession).header(adminCsrf.headerName(), adminCsrf.token()))
+                .andExpect(status().isNotFound());
+        assertThat(userRepository.findById(user.getId()).orElseThrow().isActive()).isTrue();
+    }
+
 
     @Test
     void anonymousCannotUpdateUserAccount() throws Exception {

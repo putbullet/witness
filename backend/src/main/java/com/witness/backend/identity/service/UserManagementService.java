@@ -67,6 +67,13 @@ public class UserManagementService {
         return UserManagementResponse.from(userRepository.saveAndFlush(user));
     }
 
+    /** Reactivates a USER account; existing sessions remain invalidated. */
+    public UserManagementResponse activateUser(UUID id) {
+        User user = findManageableUser(id);
+        user.activate();
+        return UserManagementResponse.from(userRepository.saveAndFlush(user));
+    }
+
     private User findManageableUser(UUID id) {
         return userRepository.findById(id)
                 .filter(user -> user.getRole() == UserRole.USER)

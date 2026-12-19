@@ -1,5 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createUser, logout } from './sessionService.js';
+import { createUser, login, logout } from './sessionService.js';
+
+it('shows a generic message when login attempts are throttled', async () => {
+  const fetchMock = vi.fn().mockResolvedValueOnce({ ok: true, json: async () => ({ headerName: 'X-CSRF-TOKEN', token: 'test-token' }) })
+    .mockResolvedValueOnce({ status: 429 });
+  vi.stubGlobal('fetch', fetchMock);
+  try {
+    await expect(login({ email: 'user@example.test', password: 'example' })).rejects.toThrow('Too many sign-in attempts. Please wait and try again.');
+  } finally { vi.unstubAllGlobals(); }
+});
 
 describe('logout service', () => {
   let fetchMock;

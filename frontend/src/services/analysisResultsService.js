@@ -10,6 +10,7 @@ const resultsError = (status) => {
     403: 'Your account cannot view analysis results.',
     404: 'No completed analysis results were found.',
     409: 'Results are unavailable for this analysis. It may be unfinished or incomplete.',
+    413: 'Too many results to export. Apply a narrower filter.',
     503: 'The analysis results service is currently unavailable.',
   };
   const error = new Error(messages[status] || 'Unable to load analysis results.');

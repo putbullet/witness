@@ -31,6 +31,7 @@ const CAPTURE_ERROR_MESSAGES = {
 const VALIDATION_ERROR_MESSAGES = {
   EMPTY_CAPTURE: 'No packets were found in this capture.',
   MALFORMED_CAPTURE: 'This PCAP/PCAPNG file is malformed or truncated.',
+  PACKET_LIMIT_EXCEEDED: 'This capture exceeds the configured packet processing limit.',
   FILE_SIZE_MISMATCH: 'The stored capture did not pass its integrity check.',
   SHA256_MISMATCH: 'The stored capture did not pass its integrity check.',
 };

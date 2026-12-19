@@ -5,8 +5,8 @@ React application written in JavaScript with Vite. Sign-in uses the Spring Boot 
 ## Sign-in — US01
 
 - `/login` displays the sign-in form.
-- `/espace` displays the signed-in USER account details and capture workspace.
-- `/admin` displays the signed-in ADMIN account details.
+- `/espace` displays a USER overview; `/espace/captures` contains capture operations.
+- `/admin` displays managed USER account counts; `/admin/users` provides account management.
 - Requests without a session are redirected to `/login`.
 - Accounts with a different role are redirected to the route for their role.
 
@@ -20,7 +20,7 @@ Logout is covered by US02.
 
 ## Account creation — US04
 
-From the admin dashboard, an administrator can create an active USER account by entering an email address, first name, last name, and initial password of at least 8 characters. Email addresses are normalized and must be unique regardless of case.
+From user management, an administrator can create an active USER account by entering an email address, first name, last name, and initial password of at least 8 characters. Email addresses are normalized and must be unique regardless of case. Administrators can list, edit, and deactivate USER accounts; the backend does not expose reactivation or permanent deletion.
 
 The form reports missing and invalid fields. The backend also validates the data and rejects email addresses that are already in use. On success, the form confirms account creation and clears the submitted fields.
 
@@ -120,11 +120,14 @@ After changing `.env.local`, restart Vite. For Docker, this value is provided at
 - `components/layout/`: shared dashboard shell (`DashboardLayout.jsx`), `UserPageShell.jsx`, account summary, and navigation icons.
 - `components/ProtectedRoute.jsx`: session verification and role-based redirects.
 - `pages/LoginPage.jsx`: sign-in page and restoration of an existing session.
-- `pages/AccountPage.jsx`: details for the signed-in account.
+- `pages/AccountPage.jsx`, `AdminDashboard.jsx`, `UserDashboard.jsx`: role-specific overviews.
+- `pages/AdminUsersPage.jsx`: USER account search, creation, editing and deactivation.
+- `pages/CapturesPage.jsx`: personal capture management.
 - `pages/AnalysisHistoryPage.jsx`: paginated analysis history (`GET /api/analyses`) with live polling for `PENDING`/`RUNNING` jobs.
 - `pages/AnalysisResultsPage.jsx`: completed analysis summary, flow classification table, filtering, CSV export, and honest SHAP unavailability notice.
 - `services/apiConfig.js`: API base URL.
 - `services/sessionService.js`: CSRF, sign-in, and account lookup requests.
+- `services/userManagementService.js`: ADMIN-only account listing, editing and deactivation.
 - `services/captureService.js`: credentialed capture API requests and client-side file checks.
 - `services/analysisService.js`: CSRF-protected analysis submission (`POST /api/analyses`) and `503 MODEL_UNAVAILABLE` handling.
 - `services/analysisHistoryService.js`: paginated personal analysis history client.

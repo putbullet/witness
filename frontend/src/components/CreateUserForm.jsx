@@ -4,7 +4,7 @@ import { createUser } from '../services/sessionService.js';
 const emailPattern = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const allowedFields = ['email', 'firstName', 'lastName', 'password'];
 
-export default function CreateUserForm() {
+export default function CreateUserForm({ onCreated, onCancel, onBusyChange, onSessionExpired }) {
   const emailRef = useRef(null);
   const firstNameRef = useRef(null);
   const lastNameRef = useRef(null);
@@ -72,6 +72,7 @@ export default function CreateUserForm() {
     }
 
     setIsSubmitting(true);
+    onBusyChange?.(true);
 
     try {
       const account = await createUser({
@@ -87,7 +88,9 @@ export default function CreateUserForm() {
         type: 'success',
         message: `The account for ${account.firstName} ${account.lastName} was created.`,
       });
+      onCreated?.(account);
     } catch (error) {
+      if (error?.status === 401 && onSessionExpired) { onSessionExpired(); return; }
       const serverErrors = error?.fieldErrors ?? {};
       const safeErrors = Object.fromEntries(
         Object.entries(serverErrors).filter(
@@ -105,6 +108,7 @@ export default function CreateUserForm() {
       });
     } finally {
       setIsSubmitting(false);
+      onBusyChange?.(false);
     }
   }
 
@@ -235,6 +239,7 @@ export default function CreateUserForm() {
         >
           {isSubmitting ? 'Creating account…' : 'Create account'}
         </button>
+        {onCancel && <button type="button" className="capture-button capture-button--secondary" disabled={isSubmitting} onClick={onCancel}>Cancel</button>}
 
         <p
           className={`login-feedback login-feedback--${feedback.type}`}

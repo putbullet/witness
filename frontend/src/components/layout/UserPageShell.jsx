@@ -5,9 +5,12 @@ import { logout } from '../../services/sessionService.js';
 
 const USER_SUBPAGE_NAVIGATION = [
   { label: 'Overview', href: '/espace', icon: 'overview' },
-  { label: 'Import capture', href: '/espace#capture-import', icon: 'upload' },
-  { label: 'My captures', href: '/espace#capture-library', icon: 'files' },
+  { label: 'My captures', href: '/espace/captures', icon: 'files' },
   { label: 'Analysis history', href: '/espace/analyses', icon: 'history' },
+];
+const ADMIN_NAVIGATION = [
+  { label: 'Overview', href: '/admin', icon: 'overview' },
+  { label: 'User accounts', href: '/admin/users', icon: 'users' },
 ];
 
 export default function UserPageShell({
@@ -56,8 +59,8 @@ export default function UserPageShell({
   return (
     <DashboardLayout
       account={account}
-      workspace="My workspace"
-      navigation={USER_SUBPAGE_NAVIGATION}
+      workspace={account.role === 'ADMIN' ? 'Administration' : 'My workspace'}
+      navigation={account.role === 'ADMIN' ? ADMIN_NAVIGATION : USER_SUBPAGE_NAVIGATION}
       title={title}
       titleId={titleId}
       description={description}

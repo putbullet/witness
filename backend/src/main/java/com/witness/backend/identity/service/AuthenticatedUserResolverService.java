@@ -25,6 +25,7 @@ public class AuthenticatedUserResolverService implements AuthenticatedUserResolv
         return users.findByEmailIgnoreCase(email)
                 .filter(User::isActive)
                 .map(user -> new AuthenticatedUser(user.getId(), user.getEmail(), "{redacted}", true,
-                        AuthorityUtils.createAuthorityList("ROLE_" + user.getRole().name())));
+                        AuthorityUtils.createAuthorityList("ROLE_" + user.getRole().name()),
+                        user.getUpdatedAt()));
     }
 }

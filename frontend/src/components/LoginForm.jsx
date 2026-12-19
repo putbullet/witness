@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { login } from '../services/sessionService.js';
+import WorkspaceIcon from './layout/WorkspaceIcon.jsx';
 
 export default function LoginForm() {
   const navigate = useNavigate();
@@ -12,6 +13,7 @@ export default function LoginForm() {
   const [errors, setErrors] = useState({});
   const [feedback, setFeedback] = useState('');
   const [isSubmitting, setIsSubmitting] = useState(false);
+  const [showPassword, setShowPassword] = useState(false);
 
   async function handleSubmit(event) {
     event.preventDefault();
@@ -107,7 +109,7 @@ export default function LoginForm() {
           ref={passwordRef}
           id="password"
           name="password"
-          type="password"
+          type={showPassword ? 'text' : 'password'}
           autoComplete="current-password"
           required
           value={password}
@@ -121,6 +123,11 @@ export default function LoginForm() {
             setFeedback('');
           }}
         />
+
+        <button type="button" className="password-toggle action-with-icon" onClick={() => setShowPassword((shown) => !shown)} aria-pressed={showPassword}>
+          <WorkspaceIcon name={showPassword ? 'viewOff' : 'view'} className="action-icon" />
+          {showPassword ? 'Hide password' : 'Show password'}
+        </button>
 
         {errors.password && (
           <p id="password-error" className="field-error" role="alert">
