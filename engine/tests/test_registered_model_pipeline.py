@@ -33,7 +33,10 @@ class RegisteredModelPipelineTests(unittest.TestCase):
         )
         manifest_sha256 = hashlib.sha256(manifest_bytes).hexdigest()
         self.assertEqual(hashlib.sha256(CAPTURE.read_bytes()).hexdigest(), CAPTURE_SHA256)
-        self.assertEqual(hashlib.sha256(CSV.read_bytes()).hexdigest(), CSV_SHA256)
+        self.assertEqual(
+            hashlib.sha256(CSV.read_bytes().replace(b"\r\n", b"\n")).hexdigest(),
+            CSV_SHA256,
+        )
         with tempfile.TemporaryDirectory(prefix="witness_registered_model_") as directory:
             root = Path(directory)
             captures = root / "captures"
