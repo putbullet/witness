@@ -23,6 +23,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.security.crypto.password.PasswordEncoder;
+import org.springframework.test.annotation.DirtiesContext;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
@@ -33,6 +34,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 @Testcontainers
+@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 @SpringBootTest(properties = {
         "springdoc.api-docs.enabled=true",
         "springdoc.swagger-ui.enabled=true",
@@ -74,7 +76,7 @@ class ApiDocumentationIntegrationTests {
         assertRelativeServerUrl(spec);
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/users/{id}",
-                "/api/admin/users/{id}/deactivate", "/api/captures",
+                "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
                 "/api/analyses/{analysisId}/results",
                 "/api/analyses/{analysisId}/results/export.csv",
