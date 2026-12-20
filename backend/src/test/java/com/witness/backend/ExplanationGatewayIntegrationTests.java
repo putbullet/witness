@@ -119,7 +119,7 @@ class ExplanationGatewayIntegrationTests {
     @org.springframework.boot.test.web.server.LocalServerPort int port;
     @Autowired org.springframework.jdbc.core.JdbcTemplate jdbc;
 
-    @Test void authenticatesAuthorizesValidatesAndForwardsWithoutPersistingExplanations() throws Exception {
+    @Test void authenticatesAuthorizesValidatesAndRetrievesPersistedExplanations() throws Exception {
         User owner = user(UserRole.USER), foreign = user(UserRole.USER), admin = user(UserRole.ADMIN);
         ModelVersion model = new ModelVersion("synthetic-contract-model-v1", "CATBOOST", "synthetic.cbm", "1".repeat(64),
                 "synthetic-fixture", "1", Map.of("feature_schema_version", "synthetic-two-feature-v1"),
@@ -155,29 +155,56 @@ class ExplanationGatewayIntegrationTests {
             browser.post(path, body.replace("flow-000000", "missing"), true).status(404).code("PREDICTION_NOT_FOUND");
             browser.post(path, body.replace("flow-000000", "😀".repeat(200)), true).status(404).code("PREDICTION_NOT_FOUND");
             assertEquals(0, CALLS.get());
+            String read = path + "?observationId=flow-000000&method=SHAP";
+            browser.get(read).status(204);
+            other.get(read).status(404);
+            anonymous.get(read).status(401);
+            administrator.get(read).status(403);
+            browser.get(path + "?observationId=flow-000000").status(400);
+            browser.get(read + "&method=LIME").status(400);
+            browser.get(read.replace("SHAP", "unsupported")).status(400);
+            mode = "tampered"; browser.post(path, body, true).status(502).code("ENGINE_INVALID_RESPONSE");
+            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM shap_explanations", Integer.class));
+            mode = "unavailable"; Reply unavailable = browser.post(path, body, true).status(503).code("EXPLANATION_UNAVAILABLE");
+            assertFalse(unavailable.http().body().contains("private")); mode = "valid";
+            duringEngine = () -> assertEquals(0, jdbc.queryForObject(
+                    "SELECT count(*) FROM pg_stat_activity WHERE datname = current_database() AND state = 'idle in transaction'", Integer.class));
             Reply success = browser.post(path, body, true).status(200);
             assertEquals("no-store", success.http().headers().firstValue("Cache-Control").orElse(""));
             assertEquals(prediction.getId().toString(), success.json().path("identity").path("predictionId").asText());
             assertEquals(0, success.json().path("identity").path("targetClassIndex").asInt());
-            browser.post(path, body.replace("SHAP", "LIME"), true).status(200);
+            Reply lime = browser.post(path, body.replace("SHAP", "LIME"), true).status(200);
+            duringEngine = () -> {};
             assertEquals("Bearer " + TOKEN, lastAuthorization);
-            mode = "tampered"; browser.post(path, body, true).status(502).code("ENGINE_INVALID_RESPONSE");
-            mode = "unavailable"; Reply unavailable = browser.post(path, body, true).status(503).code("EXPLANATION_UNAVAILABLE");
-            assertFalse(unavailable.http().body().contains("private")); mode = "valid";
+            int calls = CALLS.get();
+            assertEquals(success.json(), browser.get(read).status(200).json());
+            assertEquals(success.json(), browser.post(path, body, true).status(200).json());
+            assertEquals(lime.json(), browser.get(read.replace("SHAP", "LIME")).status(200).json());
+            other.get(read).status(404); // Authorization also precedes cache hits.
+            assertEquals(calls, CALLS.get());
+            assertEquals(1, jdbc.queryForObject("SELECT count(*) FROM shap_explanations WHERE shap_payload IS NOT NULL AND lime_payload IS NOT NULL", Integer.class));
             Analysis pending = analyses.saveAndFlush(new Analysis(capture.getId(), owner.getId(), model.getId(), null));
             browser.post("/api/analyses/"+pending.getId()+"/explanations", body, true).status(409).code("RESULTS_NOT_READY");
             // A real TCP client sends valid headers and one byte, then never completes its JSON body.
             browser.slowBody(path, body);
             browser.post(path, body, true).status(200); // timeout released request and gateway capacity
-            duringEngine = () -> {
-                try { browser.send("/api/auth/logout", "", "application/json", true).status(204); }
-                catch (Exception e) { throw new IllegalStateException(e); }
-            };
-            browser.post(path, body, true).status(401).code("AUTHENTICATION_REQUIRED"); duringEngine = () -> {};
+            browser.post("/api/auth/logout", "", true).status(204);
+            browser.get(read).status(401);
             try (Browser fresh = login(owner)) {
-                duringEngine = () -> { owner.deactivate(); users.saveAndFlush(owner); };
-                fresh.post(path, body, true).status(403).code("ACCOUNT_INACTIVE"); duringEngine = () -> {};
+                assertEquals(success.json(), fresh.get(read).status(200).json());
+                assertEquals(lime.json(), fresh.get(read.replace("SHAP", "LIME")).status(200).json());
+                // Make the original model/feature files unavailable; saved responses must remain readable.
+                jdbc.update("UPDATE model_versions SET artifact_key = 'unavailable-historical.cbm', active = FALSE WHERE id = ?", model.getId());
+                models.saveAndFlush(new ModelVersion("synthetic-next-active-model", "CATBOOST", "new-model.cbm", "2".repeat(64),
+                        "synthetic-fixture", "1", Map.of(), Map.of(), "synthetic-next", "c".repeat(64),
+                        "SYNTHETIC TEST ONLY", "2", 0.6, true));
+                jdbc.update("UPDATE analysis_artifacts SET deleted_at = CURRENT_TIMESTAMP WHERE analysis_id = ?", analysis.getId());
+                assertEquals(success.json(), fresh.get(read).status(200).json());
+                assertEquals(lime.json(), fresh.get(read.replace("SHAP", "LIME")).status(200).json());
+                assertEquals(calls, CALLS.get());
+                owner.deactivate(); users.saveAndFlush(owner);
                 fresh.get("/api/auth/me").status(401);
+                fresh.get(read).status(401);
             }
         }
         assertEquals(1, predictions.countByAnalysisId(analysis.getId())); assertEquals(1, artifacts.count());

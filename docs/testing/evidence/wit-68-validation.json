@@ -1,0 +1,195 @@
+{
+  "ticket": "WIT-68",
+  "branch": "feature/WIT-68-explanation-persistence",
+  "baseline": "989d7ffd0f5b1049cc93d4ea949b1dfe45563302",
+  "recordedAt": "2026-12-20T18:30:37.209259+00:00",
+  "filesChanged": [
+    ".github/workflows/ci.yml",
+    "backend/src/main/java/com/witness/backend/explanation/controller/ExplanationController.java",
+    "backend/src/main/java/com/witness/backend/explanation/controller/ExplanationExceptionHandler.java",
+    "backend/src/main/java/com/witness/backend/explanation/model/ShapExplanation.java",
+    "backend/src/main/java/com/witness/backend/explanation/repository/ExplanationSnapshotRepository.java",
+    "backend/src/main/java/com/witness/backend/explanation/service/ExplanationFailure.java",
+    "backend/src/main/java/com/witness/backend/explanation/service/ExplanationGateway.java",
+    "backend/src/main/java/com/witness/backend/explanation/service/ExplanationPersistence.java",
+    "backend/src/test/java/com/witness/backend/ExplanationGatewayIntegrationTests.java",
+    "backend/src/test/java/com/witness/backend/ExplanationPersistenceIntegrationTests.java",
+    "backend/src/test/java/com/witness/backend/PersistenceIntegrationTests.java",
+    "backend/src/test/java/com/witness/backend/explanation/controller/ExplanationControllerTests.java",
+    "backend/src/test/java/com/witness/backend/explanation/service/ExplanationGatewayTests.java",
+    "database/migrations/V13__persist_complete_explanation_snapshots.sql",
+    "docs/api/xai/v1/README.md",
+    "docs/api/xai/v1/public.openapi.json",
+    "docs/api/xai/v1/schemas.json",
+    "docs/testing/evidence/wit-68-validation.json",
+    "docs/testing/wit-68-explanation-persistence.md",
+    "engine/Dockerfile",
+    "frontend/src/components/ExplanationPanel.jsx",
+    "frontend/src/components/ExplanationPanel.test.jsx",
+    "frontend/src/pages/ExplanationFlow.test.jsx",
+    "frontend/src/services/explanationService.js",
+    "frontend/src/services/explanationService.test.js",
+    "scripts/validate_xai_contract.cjs"
+  ],
+  "validation": {
+    "backendVerify": {
+      "result": "PASS",
+      "tests": 172,
+      "failures": 0,
+      "errors": 0,
+      "skipped": 0,
+      "code": "final reviewed implementation",
+      "packaging": "PASS"
+    },
+    "finalGatewayTests": {
+      "result": "PASS",
+      "tests": 9
+    },
+    "frontend": {
+      "tests": 167,
+      "files": 21,
+      "result": "PASS",
+      "lint": "PASS",
+      "build": "PASS",
+      "testWorkers": 2,
+      "reason": "Limit concurrent jsdom resources; assertions and timeouts unchanged"
+    },
+    "postgresPersistence": {
+      "tests": 9,
+      "result": "PASS",
+      "includes": [
+        "six concurrent writers",
+        "LIME-first",
+        "rollback",
+        "cancellation",
+        "invalid engine and stored response",
+        "historical identity",
+        "recorded real model response signed-zero preservation",
+        "V12 to V13 legacy preservation and Flyway validate",
+        "database checks and FK"
+      ]
+    },
+    "contract": {
+      "result": "PASS",
+      "schemas": 18,
+      "operations": 3,
+      "fixtures": 18,
+      "exampleLinks": 24,
+      "negativeControls": 14
+    },
+    "composeDevelopment": "PASS",
+    "composeProductionSyntax": "PASS with syntax-only placeholder runtime/migration credentials; no deployment",
+    "whitespace": "PASS",
+    "packagedSchemaAndMigration": "exact bytes match source",
+    "dockerImageBuilds": {
+      "backend": "PASS",
+      "frontend": "PASS",
+      "engine": "PASS"
+    },
+    "engineDefaultEnvironment": {
+      "result": "FAIL",
+      "tests": 9,
+      "failures": 2,
+      "reason": "Original read-only/default-cache setup reproduced 2 deadline failures; shared writable cache-only control passed 9 tests; numerical pools also consumed excess startup CPU"
+    },
+    "engineBoundedThreads": {
+      "result": "PASS; now image defaults, confirmed in deployed process",
+      "tests": 9,
+      "environment": "OPENBLAS_NUM_THREADS=1 OMP_NUM_THREADS=1 MKL_NUM_THREADS=1 NUMEXPR_NUM_THREADS=1 MPLCONFIGDIR=/tmp/matplotlib; isolated network-disabled read-only container",
+      "durationSeconds": 59.044
+    },
+    "reviewFixBackend": {
+      "result": "PASS",
+      "tests": 4,
+      "includes": [
+        "POST nonreading peer",
+        "GET nonreading peer",
+        "PostgreSQL session/security/persistence integration"
+      ]
+    },
+    "engineFullRegression": {
+      "result": "PASS",
+      "tests": 118,
+      "seconds": 111.855,
+      "configuration": "Rebuilt image defaults; no numerical thread overrides or increased deadlines; read-only checkout and isolated writable training-log tmpfs"
+    },
+    "measurementHarness": {
+      "result": "PASS",
+      "tests": 4
+    },
+    "engineRuntime": {
+      "OPENBLAS_NUM_THREADS": "1",
+      "OMP_NUM_THREADS": "1",
+      "MKL_NUM_THREADS": "1",
+      "NUMEXPR_NUM_THREADS": "1",
+      "MPLCONFIGDIR": "/tmp/matplotlib",
+      "effectivePools": [
+        {
+          "api": "openblas",
+          "threads": 1
+        },
+        {
+          "api": "openblas",
+          "threads": 1
+        },
+        {
+          "api": "openmp",
+          "threads": 1
+        }
+      ],
+      "workerDeadlineMs": 10000,
+      "gatewayDeadlineMs": 15000
+    },
+    "backup": {
+      "result": "PASS",
+      "method": "Custom dump restored to isolated PostgreSQL, all 12 table counts and content fingerprints match",
+      "existingDataPreservedAfterDeployment": true,
+      "privateArtifactLocation": "ignored output/validation/wit68, not committed"
+    }
+  },
+  "liveValidation": {
+    "browser": "Visible Chromium at deployed localhost:3000/login; private authentication requested, still uncompleted",
+    "authorizedLogin": false,
+    "importAndAnalyze": false,
+    "freshRealExplanations": false,
+    "storedBrowserRetrieval": false,
+    "serviceRestart": false,
+    "blockers": [
+      "Private user authentication pending",
+      "Fresh public-gateway/browser import, SHAP/LIME persistence, refresh, logout/login, restart and no-recalculation acceptance pending authenticated workflow",
+      "Scientific/production review of local reference/profile remains outside local functional acceptance"
+    ],
+    "deployment": {
+      "applicationContainersRecreated": true,
+      "postgresContainerPreserved": "f3966949eea6",
+      "allNamedVolumesPreserved": true,
+      "flywayVersion": 13,
+      "migrationSuccess": true,
+      "modelReady": true,
+      "analysisPipelineReady": true,
+      "modelVersion": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+      "internalExplanationRouteRegistered": true,
+      "approvedSourceRevision": "989d7ffd0f5b1049cc93d4ea949b1dfe45563302",
+      "profileScope": "local functional acceptance, tracked synthetic reference; no scientific reference approval asserted",
+      "reviewedApplicationImagesDeployed": true,
+      "existingBusinessRowsPreserved": 131
+    }
+  },
+  "safety": {
+    "existingStashesPreserved": 5,
+    "liveServicesRecreatedOrRestarted": true,
+    "liveDatabaseModified": "Additive V13 schema migration only; all pre-existing records unchanged",
+    "commitCreated": false,
+    "pushed": false,
+    "jiraMarkedDone": false,
+    "isolatedEngineContainersRetained": [],
+    "originalApplicationContainerIdsUnchanged": false,
+    "allFourOriginalServicesHealthy": "All four current services healthy; original PostgreSQL preserved, application containers replaced as approved",
+    "originalPostgresContainerUnchanged": true
+  },
+  "review": {
+    "standards": "No source correctness, preservation or secret violations; report/evidence refreshed. User overrides develop default with main.",
+    "spec": "Both findings corrected, focused tests and full regressions pass, independent re-review reports no remaining issue in either fix. Private browser acceptance pending.",
+    "liveAcceptance": "pending private authentication"
+  }
+}

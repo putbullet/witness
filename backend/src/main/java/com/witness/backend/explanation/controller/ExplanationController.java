@@ -36,6 +36,8 @@ import org.springframework.context.annotation.Profile;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
+import org.springframework.web.bind.annotation.GetMapping;
+import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
 import tools.jackson.databind.JsonNode;
 import static com.witness.backend.explanation.service.ExplanationFailure.Code.*;
@@ -56,7 +58,7 @@ public class ExplanationController {
             @NotBlank @Size(max = 4) @Schema(allowableValues = {"SHAP", "LIME"}) String method) {}
 
     @Operation(operationId = "requestObservationExplanation", summary = "Explain one owned completed prediction",
-            description = "WIT-58 v1: verified retained features and historical model provenance required. Shared success schemas: docs/api/xai/v1/schemas.json. No explanation persistence.",
+            description = "Returns the validated saved WIT-58 v1 explanation first. On a miss, validates retained historical inputs, calculates and atomically saves the complete response. Shared schemas: docs/api/xai/v1/schemas.json.",
             requestBody = @RequestBody(required = true,
                     content = @Content(mediaType = "application/json", schema = @Schema(implementation = Request.class))))
     @ApiResponses({
@@ -87,6 +89,13 @@ public class ExplanationController {
             id = UUID.fromString(analysisId);
             if (!id.toString().equalsIgnoreCase(analysisId)) throw new IllegalArgumentException();
         } catch (IllegalArgumentException e) { throw new ExplanationFailure(INVALID_EXPLANATION_REQUEST); }
+        var exchange = start(http, response, id, user, deadline);
+        try { http.getInputStream().setReadListener(exchange); }
+        catch (RuntimeException e) { exchange.fail(ENGINE_UNAVAILABLE); }
+    }
+
+    private AsyncExchange start(HttpServletRequest http, HttpServletResponse response, UUID id,
+            AuthenticatedUser user, long deadline) {
         if (!bodySlot.tryAcquire()) throw new ExplanationFailure(EXPLANATION_BUSY);
         AsyncContext async;
         try { async = http.startAsync(); }
@@ -96,11 +105,33 @@ public class ExplanationController {
         async.addListener(exchange);
         exchange.timeout = timer.schedule(exchange::expire,
                 Math.max(1, deadline - System.nanoTime()), TimeUnit.NANOSECONDS);
-        try { http.getInputStream().setReadListener(exchange); }
-        catch (RuntimeException e) { exchange.fail(ENGINE_UNAVAILABLE); }
+        return exchange;
     }
 
     private final Semaphore bodySlot = new Semaphore(1);
+
+    @Operation(operationId = "retrieveObservationExplanation", summary = "Retrieve a saved explanation without calculation",
+            description = "Owned completed prediction and active USER session required. Returns the original validated WIT-58 response, independently of active model files. Never invokes the engine.")
+    @ApiResponses({@ApiResponse(responseCode = "200", description = "Validated saved WIT-58 explanation"),
+            @ApiResponse(responseCode = "204", description = "No saved explanation for this method"),
+            @ApiResponse(responseCode = "409", description = "Incomplete or incompatible saved explanation"),
+            @ApiResponse(responseCode = "503", description = "Explanation storage unavailable")})
+    @GetMapping(value = "/api/analyses/{analysisId}/explanations", produces = "application/json")
+    public void retrieve(@PathVariable String analysisId, @RequestParam String observationId,
+            @RequestParam String method, HttpServletRequest http, HttpServletResponse response,
+            @AuthenticationPrincipal AuthenticatedUser user) {
+        long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(15);
+        UUID id;
+        try {
+            id = UUID.fromString(analysisId);
+            if (!id.toString().equalsIgnoreCase(analysisId)) throw new IllegalArgumentException();
+        } catch (IllegalArgumentException e) { throw new ExplanationFailure(INVALID_EXPLANATION_REQUEST); }
+        if (!http.getParameterMap().keySet().equals(java.util.Set.of("observationId", "method"))
+                || http.getParameterValues("observationId").length != 1 || http.getParameterValues("method").length != 1)
+            throw new ExplanationFailure(INVALID_EXPLANATION_REQUEST);
+        var exchange = start(http, response, id, user, deadline);
+        exchange.run(() -> gateway.retrieve(id, observationId, method, user));
+    }
     private final ScheduledThreadPoolExecutor timer = new ScheduledThreadPoolExecutor(1,
             Thread.ofPlatform().daemon().name("explanation-deadline-", 0).factory());
     @PreDestroy public void close() { timer.shutdownNow(); }
@@ -138,13 +169,18 @@ public class ExplanationController {
             }
         }
         @Override public void onAllDataRead() {
+            run(() -> {
+                Request request = parse(bytes.toByteArray());
+                return gateway.explain(id, request.observationId(), request.method(), user, deadline);
+            });
+        }
+        private void run(java.util.function.Supplier<JsonNode> operation) {
             if (finished.get()) return;
             async.start(() -> {
                 synchronized (this) { runner = Thread.currentThread(); }
                 try {
                     if (finished.get() || deadline - System.nanoTime() <= 0) { fail(EXPLANATION_TIMEOUT); return; }
-                    Request request = parse(bytes.toByteArray());
-                    JsonNode result = gateway.explain(id, request.observationId(), request.method(), user, deadline);
+                    JsonNode result = operation.get();
                     if (finished.get()) return;
                     var session = http.getSession(false);
                     if (session == null || !(session.getAttribute("SPRING_SECURITY_CONTEXT")
@@ -155,7 +191,7 @@ public class ExplanationController {
                             || !Objects.equals(current.getAccountUpdatedAt(), user.getAccountUpdatedAt())) {
                         fail(AUTHENTICATION_REQUIRED); return;
                     }
-                    finish(200, result);
+                    finish(result == null ? 204 : 200, result);
                 } catch (ExplanationFailure e) { fail(e.code()); }
                 catch (RuntimeException e) { fail(ENGINE_UNAVAILABLE); }
                 finally {
@@ -199,7 +235,7 @@ public class ExplanationController {
                 if (status == 504 || status == 413) response.setHeader("Connection", "close");
                 response.setStatus(status); response.setHeader("Cache-Control", "no-store");
                 response.setContentType("application/json"); response.setCharacterEncoding("UTF-8");
-                byte[] payload = json.bytes(value);
+                byte[] payload = status == 204 ? new byte[0] : json.bytes(value);
                 response.setContentLength(payload.length);
                 var output = response.getOutputStream();
                 output.setWriteListener(new WriteListener() {

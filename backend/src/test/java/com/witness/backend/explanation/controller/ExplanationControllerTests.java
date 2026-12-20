@@ -22,11 +22,21 @@ import org.springframework.test.util.ReflectionTestUtils;
 
 class ExplanationControllerTests {
     @Test void nonreadingResponsePeerDoesNotBlockTheDeadlineOrRetainCapacity() throws Exception {
+        verifyNonreadingPeer(false);
+    }
+
+    @Test void storedRetrievalAlsoBoundsNonreadingPeersAndReleasesCapacity() throws Exception {
+        verifyNonreadingPeer(true);
+    }
+
+    private void verifyNonreadingPeer(boolean storedOnly) throws Exception {
         ExplanationJson json = new ExplanationJson();
         ExplanationGateway gateway = mock(ExplanationGateway.class);
         var user = new AuthenticatedUser(UUID.randomUUID(), "synthetic@example.test", "unused", true,
                 AuthorityUtils.createAuthorityList("ROLE_USER"), Instant.now());
         when(gateway.explain(any(), anyString(), anyString(), any(), anyLong())).thenReturn(
+                json.parse(Files.readAllBytes(Path.of("../docs/api/xai/v1/fixtures/shap-success.json"))));
+        when(gateway.retrieve(any(), anyString(), anyString(), any())).thenReturn(
                 json.parse(Files.readAllBytes(Path.of("../docs/api/xai/v1/fixtures/shap-success.json"))));
         try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
             var controller = new ExplanationController(gateway, json, factory.getValidator());
@@ -36,7 +46,10 @@ class ExplanationControllerTests {
                 var session = new MockHttpSession(); session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(
                         new UsernamePasswordAuthenticationToken(user, null, user.getAuthorities()))); request.setSession(session);
                 var blocked = new NonreadingResponse();
-                controller.explain("11111111-1111-4111-8111-111111111111", request, blocked, user);
+                if (storedOnly) {
+                    request.setParameter("observationId", "flow-000000"); request.setParameter("method", "SHAP");
+                    controller.retrieve("11111111-1111-4111-8111-111111111111", "flow-000000", "SHAP", request, blocked, user);
+                } else controller.explain("11111111-1111-4111-8111-111111111111", request, blocked, user);
                 var context = (MockAsyncContext)request.getAsyncContext();
                 assertNotNull(blocked.output.listener); assertEquals(0, blocked.output.written);
                 var slot = (java.util.concurrent.Semaphore)ReflectionTestUtils.getField(controller, "bodySlot");

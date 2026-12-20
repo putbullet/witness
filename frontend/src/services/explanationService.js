@@ -15,15 +15,26 @@ const messages = {
 };
 function failure(status) { return Object.assign(new Error(messages[status] || 'Unable to load this explanation.'), { status }); }
 
-export async function requestExplanation(expected, { signal } = {}) {
+export function requestExplanation(expected, options = {}) { return loadExplanation(expected, options, false); }
+export function retrieveExplanation(expected, options = {}) { return loadExplanation(expected, options, true); }
+
+async function loadExplanation(expected, { signal } = {}, storedOnly) {
   if (!['SHAP', 'LIME'].includes(expected.method) || typeof expected.observationId !== 'string'
     || !expected.observationId.trim() || [...expected.observationId].length > 255) throw failure(400);
-  const headers = await getCsrfHeaders('Unable to prepare the explanation request.', { signal });
+  const headers = storedOnly ? {} : await getCsrfHeaders('Unable to prepare the explanation request.', { signal });
   signal?.throwIfAborted();
-  const response = await apiRequest(`/analyses/${encodeURIComponent(expected.analysisId)}/explanations`, {
+  const path = `/analyses/${encodeURIComponent(expected.analysisId)}/explanations`;
+  const response = await apiRequest(storedOnly
+    ? `${path}?${new URLSearchParams({ observationId: expected.observationId, method: expected.method })}` : path,
+  storedOnly ? { method: 'GET', signal } : {
     method: 'POST', signal, headers: { ...headers, 'Content-Type': 'application/json' },
     body: JSON.stringify({ observationId: expected.observationId, method: expected.method }),
   });
+  if (storedOnly && response.status === 204) return null;
+  if (response.status === 409) {
+    const data = await response.json().catch(() => null);
+    if (data?.code === 'STORED_EXPLANATION_INVALID') throw Object.assign(new Error('The saved explanation is invalid or incomplete.'), { status: 409 });
+  }
   if (response.status !== 200) throw failure(response.status);
   if (!response.headers.get('Content-Type')?.toLowerCase().startsWith('application/json')) throw failure(502);
   const reader = response.body?.getReader();

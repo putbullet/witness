@@ -23,6 +23,7 @@ class ExplanationGatewayTests {
     final ExplanationInputResolver inputs = mock(ExplanationInputResolver.class);
     final ExplanationAdmission admission = mock(ExplanationAdmission.class);
     final ExplanationEngineClient engine = mock(ExplanationEngineClient.class);
+    final ExplanationPersistence persistence = mock(ExplanationPersistence.class);
     final AuthenticatedUser user = new AuthenticatedUser(UUID.randomUUID(), "synthetic@example.test", "unused", true,
             AuthorityUtils.createAuthorityList("ROLE_USER"), Instant.now());
     final UUID id = UUID.fromString("11111111-1111-4111-8111-111111111111");
@@ -44,13 +45,14 @@ class ExplanationGatewayTests {
             return response;
         });
         when(admission.run(eq(user.getId()), any())).thenAnswer(invocation -> ((Supplier<?>)invocation.getArgument(1)).get());
-        return new ExplanationGateway(source, users, inputs, admission, engine, new ExplanationResponseValidator(json));
+        when(persistence.save(any(), any(), any(), any())).thenAnswer(invocation -> invocation.getArgument(3));
+        return new ExplanationGateway(source, users, inputs, admission, engine, new ExplanationResponseValidator(json), persistence);
     }
     @Test void releasesOnlyValidatedResultAfterFreshAccountAndOwnershipChecks() throws Exception {
         var gateway = setup();
         try {
             assertEquals("SHAP", gateway.explain(id, "flow-000000", "SHAP", user).path("method").asText());
-            verify(source, times(2)).find(id, user.getId(), "flow-000000");
+            verify(source, times(3)).find(id, user.getId(), "flow-000000");
             verify(users, times(2)).resolve(user.getUsername());
             verify(inputs, times(2)).resolve(snapshot, "SHAP");
         } finally { gateway.close(); }
@@ -62,6 +64,39 @@ class ExplanationGatewayTests {
             assertEquals(ExplanationFailure.Code.ANALYSIS_NOT_FOUND,
                     assertThrows(ExplanationFailure.class, () -> gateway.explain(id, "flow-000000", "SHAP", user)).code());
             verifyNoInteractions(inputs, engine);
+        } finally { gateway.close(); }
+    }
+
+    @Test void savedResultNeverResolvesModelFilesOrCallsEngine() throws Exception {
+        var gateway = setup();
+        var saved = json.parse(ExplanationContractTests.fixtureBytes("shap-success"));
+        when(persistence.find(snapshot, "SHAP")).thenReturn(Optional.of(saved));
+        try {
+            assertEquals(saved, gateway.retrieve(id, "flow-000000", "SHAP", user));
+            assertEquals(saved, gateway.explain(id, "flow-000000", "SHAP", user));
+            verifyNoInteractions(inputs, engine, admission);
+        } finally { gateway.close(); }
+    }
+
+    @Test void readOnlyMissNeverCalculatesAndInvalidStoredResultNeverRecalculates() throws Exception {
+        var gateway = setup();
+        try {
+            assertNull(gateway.retrieve(id, "flow-000000", "LIME", user));
+            when(persistence.find(snapshot, "SHAP")).thenThrow(new ExplanationFailure(ExplanationFailure.Code.STORED_EXPLANATION_INVALID));
+            assertEquals(ExplanationFailure.Code.STORED_EXPLANATION_INVALID,
+                    assertThrows(ExplanationFailure.class, () -> gateway.explain(id, "flow-000000", "SHAP", user)).code());
+            verifyNoInteractions(inputs, engine, admission);
+        } finally { gateway.close(); }
+    }
+
+    @Test void storageFailureIsSanitizedWithoutAnEngineFallback() throws Exception {
+        var gateway = setup();
+        when(persistence.find(snapshot, "SHAP")).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("private database detail"));
+        try {
+            var failure = assertThrows(ExplanationFailure.class, () -> gateway.explain(id, "flow-000000", "SHAP", user));
+            assertEquals(ExplanationFailure.Code.EXPLANATION_STORAGE_UNAVAILABLE, failure.code());
+            assertFalse(failure.getMessage().contains("private"));
+            verifyNoInteractions(inputs, engine, admission);
         } finally { gateway.close(); }
     }
     @Test void statusChangesDuringEngineCallDiscardSuccessfulResult() throws Exception {

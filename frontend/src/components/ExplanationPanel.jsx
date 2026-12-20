@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
-import { requestExplanation } from '../services/explanationService.js';
+import { requestExplanation, retrieveExplanation } from '../services/explanationService.js';
 import ExplanationComparison from './ExplanationComparison.jsx';
 import ShapContributionChart from './ShapContributionChart.jsx';
 import './ExplanationPanel.css';
@@ -11,20 +11,46 @@ export default function ExplanationPanel({ results }) {
   const [method, setMethod] = useState('SHAP');
   const [result, setResult] = useState(null);
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(results.predictions.length ? 'retrieving' : false);
+  const [retrieved, setRetrieved] = useState(false);
   const pending = useRef(null);
   useEffect(() => () => pending.current?.abort(), []);
+  useEffect(() => {
+    const row = results.predictions.find((p) => p.observationId === observationId);
+    if (!row) return;
+    const controller = new AbortController();
+    pending.current = controller;
+    const timer = setTimeout(() => {
+      if (pending.current !== controller) return;
+      controller.abort(); pending.current = null;
+      setLoading(false); setError('Retrieving the saved explanation took too long. Try again later.');
+    }, 16000);
+    retrieveExplanation({ ...row, analysisId: results.analysisId, modelVersionId: results.modelVersionId,
+      modelVersion: results.modelVersion, method }, { signal: controller.signal }).then((saved) => {
+      if (pending.current !== controller || controller.signal.aborted) return;
+      setResult(saved); setRetrieved(Boolean(saved));
+    }).catch((failure) => {
+      if (pending.current !== controller || controller.signal.aborted) return;
+      if (failure.status === 401) navigate('/login', { replace: true });
+      else setError(failure.message || 'Unable to retrieve the saved explanation.');
+    }).finally(() => {
+      clearTimeout(timer);
+      if (pending.current === controller) { pending.current = null; setLoading(false); }
+    });
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [results, observationId, method, navigate]);
 
   function clear() {
     pending.current?.abort(); pending.current = null;
-    setLoading(false); setResult(null); setError('');
+    setLoading(false); setResult(null); setError(''); setRetrieved(false);
   }
 
   async function explain() {
-    if (pending.current) return;
+    if (pending.current && loading !== 'retrieving') return;
+    pending.current?.abort();
     const controller = new AbortController();
     pending.current = controller;
-    setLoading(true); setResult(null); setError('');
+    setLoading('calculating'); setResult(null); setError(''); setRetrieved(false);
     const timer = setTimeout(() => {
       if (pending.current !== controller) return;
       controller.abort(); pending.current = null;
@@ -53,23 +79,24 @@ export default function ExplanationPanel({ results }) {
         <div className="explanation-panel__controls">
           <div className="explanation-panel__field">
             <label htmlFor="explanation-observation">Observation</label>
-            <select id="explanation-observation" value={observationId} onChange={(event) => { clear(); setObservation(event.target.value); }}>
+            <select id="explanation-observation" value={observationId} onChange={(event) => { clear(); setLoading('retrieving'); setObservation(event.target.value); }}>
               {results.predictions.map((row) => <option key={row.observationId} value={row.observationId}>{row.observationId}</option>)}
             </select>
           </div>
           <div className="explanation-panel__field">
             <label htmlFor="explanation-method">Explanation method</label>
-            <select id="explanation-method" value={method} onChange={(event) => { clear(); setMethod(event.target.value); }}>
+            <select id="explanation-method" value={method} onChange={(event) => { clear(); setLoading('retrieving'); setMethod(event.target.value); }}>
               <option value="SHAP">SHAP</option><option value="LIME">LIME</option>
             </select>
           </div>
-          <button className="capture-button capture-button--primary" type="button" disabled={loading || !observationId} onClick={explain}>Explain prediction</button>
+          <button className="capture-button capture-button--primary" type="button" disabled={loading === 'calculating' || !observationId} onClick={explain}>Explain prediction</button>
         </div>
       </>}
-      {loading && <div className="explanation-panel__message" role="status">Calculating explanation… <button className="capture-button capture-button--outline capture-button--compact" type="button" onClick={clear}>Cancel explanation</button></div>}
+      {loading && <div className="explanation-panel__message" role="status">{loading === 'retrieving' ? 'Loading saved explanation…' : 'Calculating explanation…'} <button className="capture-button capture-button--outline capture-button--compact" type="button" onClick={() => { clear(); setError('Explanation request cancelled. You can request it again.'); }}>Cancel explanation</button></div>}
       {error && <p className="explanation-panel__message explanation-panel__message--error" role="alert">{error}</p>}
-      {!loading && !error && !result && results.predictions.length > 0 && <p className="explanation-panel__message">Select an observation and request its explanation to see feature contributions.</p>}
+      {!loading && !error && !result && results.predictions.length > 0 && <p className="explanation-panel__message">No saved explanation is available. Select an observation and request its explanation to see feature contributions.</p>}
       {result && <>
+        {retrieved && <p role="status">Saved explanation retrieved.</p>}
         {result.method === 'SHAP' ? <>
           <ShapContributionChart explanation={result} />
           <p className="explanation-panel__output">Baseline: {result.shap.baseline} · Actual model output: {result.shap.modelOutput} (RAW margin, not a probability)</p>

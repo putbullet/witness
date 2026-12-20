@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
-import { requestExplanation } from './explanationService.js';
+import { requestExplanation, retrieveExplanation } from './explanationService.js';
 import { validExplanation } from './explanationContract.js';
 import request from '../../../docs/api/xai/v1/fixtures/internal-request.json';
 import shap from '../../../docs/api/xai/v1/fixtures/shap-success.json';
@@ -11,6 +11,25 @@ const success = (body) => new Response(JSON.stringify(body), { status: 200, head
 afterEach(() => vi.unstubAllGlobals());
 
 describe('secure explanation service', () => {
+  it('retrieves saved values with a read-only request and no CSRF or calculation request', async () => {
+    const fetch = vi.fn().mockResolvedValue(success(shap)); vi.stubGlobal('fetch', fetch);
+    await expect(retrieveExplanation(expected)).resolves.toEqual(shap);
+    expect(fetch).toHaveBeenCalledTimes(1);
+    expect(fetch).toHaveBeenCalledWith(`/api/analyses/${expected.analysisId}/explanations?observationId=flow-000000&method=SHAP`,
+      expect.objectContaining({ method: 'GET', cache: 'no-store', credentials: 'include' }));
+  });
+
+  it('returns an empty state on 204 without calculating', async () => {
+    const fetch = vi.fn().mockResolvedValue(new Response(null, { status: 204 })); vi.stubGlobal('fetch', fetch);
+    await expect(retrieveExplanation(expected)).resolves.toBeNull(); expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('rejects invalid stored values and reports incomplete persistence separately', async () => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(success({})));
+    await expect(retrieveExplanation(expected)).rejects.toMatchObject({ status: 502 });
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'STORED_EXPLANATION_INVALID' }), { status: 409 })));
+    await expect(retrieveExplanation(expected)).rejects.toThrow('invalid or incomplete');
+  });
   it('sends only observation and method with current CSRF, cookies and cancellation', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(csrf()).mockResolvedValueOnce(success(shap));
     vi.stubGlobal('fetch', fetch);

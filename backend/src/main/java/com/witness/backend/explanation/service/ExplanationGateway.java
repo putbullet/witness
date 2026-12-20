@@ -16,7 +16,7 @@ import org.springframework.stereotype.Service;
 import tools.jackson.databind.JsonNode;
 import static com.witness.backend.explanation.service.ExplanationFailure.Code.*;
 
-/** One bounded worker, no queue and no transaction held across HTTP. Never persists explanations. */
+/** One bounded worker, no queue and no database transaction held across HTTP. */
 @Service
 @Profile("!init")
 public class ExplanationGateway {
@@ -26,15 +26,17 @@ public class ExplanationGateway {
     private final ExplanationAdmission admission;
     private final ExplanationEngineClient engine;
     private final ExplanationResponseValidator validator;
+    private final ExplanationPersistence persistence;
     private final ThreadPoolExecutor worker = new ThreadPoolExecutor(1, 1, 0, TimeUnit.MILLISECONDS,
             new SynchronousQueue<>(), Thread.ofPlatform().daemon().name("explanation-gateway-", 0).factory(),
             new ThreadPoolExecutor.AbortPolicy());
 
     public ExplanationGateway(PredictionExplanationSource predictions, AuthenticatedUserResolver users,
             ExplanationInputResolver inputs, ExplanationAdmission admission,
-            ExplanationEngineClient engine, ExplanationResponseValidator validator) {
+            ExplanationEngineClient engine, ExplanationResponseValidator validator, ExplanationPersistence persistence) {
         this.predictions = predictions; this.users = users; this.inputs = inputs;
         this.admission = admission; this.engine = engine; this.validator = validator;
+        this.persistence = persistence;
     }
 
     public JsonNode explain(UUID analysisId, String observationId, String method, AuthenticatedUser user) {
@@ -42,6 +44,15 @@ public class ExplanationGateway {
     }
 
     public JsonNode explain(UUID analysisId, String observationId, String method, AuthenticatedUser user, long deadlineNanos) {
+        return execute(analysisId, observationId, method, user, deadlineNanos, true);
+    }
+
+    public JsonNode retrieve(UUID analysisId, String observationId, String method, AuthenticatedUser user) {
+        return execute(analysisId, observationId, method, user, System.nanoTime() + TimeUnit.SECONDS.toNanos(15), false);
+    }
+
+    private JsonNode execute(UUID analysisId, String observationId, String method, AuthenticatedUser user,
+            long deadlineNanos, boolean calculate) {
         final long boundedDeadline = Math.min(deadlineNanos, System.nanoTime() + TimeUnit.SECONDS.toNanos(15));
         if (boundedDeadline - System.nanoTime() <= 0) throw new ExplanationFailure(EXPLANATION_TIMEOUT);
         if (user == null) throw new ExplanationFailure(AUTHENTICATION_REQUIRED);
@@ -52,8 +63,23 @@ public class ExplanationGateway {
         try {
             future = worker.submit(() -> {
                 active(user);
+                var initial = predictions.find(analysisId, user.getId(), observationId);
+                var saved = persistence.find(initial, method);
+                if (saved.isPresent() || !calculate) {
+                    active(user);
+                    if (!initial.equals(predictions.find(analysisId, user.getId(), observationId))) throw new ExplanationFailure(FEATURES_UNAVAILABLE);
+                    return saved.orElse(null);
+                }
                 return admission.run(user.getId(), () -> {
                     var snapshot = predictions.find(analysisId, user.getId(), observationId);
+                    // Another backend may have completed between our first read and admission.
+                    var existing = persistence.find(snapshot, method);
+                    if (existing.isPresent()) {
+                        active(user);
+                        if (!snapshot.equals(predictions.find(analysisId, user.getId(), observationId)))
+                            throw new ExplanationFailure(FEATURES_UNAVAILABLE);
+                        return existing.get();
+                    }
                     var input = inputs.resolve(snapshot, method);
                     long remainingMs = TimeUnit.NANOSECONDS.toMillis(boundedDeadline - System.nanoTime());
                     if (remainingMs <= 2000) throw new ExplanationFailure(EXPLANATION_TIMEOUT);
@@ -66,7 +92,10 @@ public class ExplanationGateway {
                     if (!snapshot.equals(current)) throw new ExplanationFailure(FEATURES_UNAVAILABLE);
                     var fresh = inputs.resolve(current, method);
                     if (!input.equals(fresh)) throw new ExplanationFailure(FEATURES_UNAVAILABLE);
-                    return result;
+                    if (Thread.currentThread().isInterrupted() || boundedDeadline - System.nanoTime() <= 0)
+                        throw new ExplanationFailure(EXPLANATION_TIMEOUT);
+                    return persistence.save(current, method,
+                            new ExplanationInputResolver.Input(engineRequest, input.approvedReferences(), input.targetProbability()), result);
                 });
             });
         } catch (RejectedExecutionException e) { throw new ExplanationFailure(EXPLANATION_BUSY); }
@@ -78,6 +107,9 @@ public class ExplanationGateway {
             if (e.getCause() instanceof PredictionExplanationSource.Failure failure) {
                 throw new ExplanationFailure(ExplanationFailure.Code.valueOf(failure.code().name()));
             }
+            if (e.getCause() instanceof org.springframework.dao.DataAccessException
+                    || e.getCause() instanceof org.springframework.transaction.TransactionException)
+                throw new ExplanationFailure(EXPLANATION_STORAGE_UNAVAILABLE);
             throw new ExplanationFailure(ENGINE_UNAVAILABLE);
         } finally { future.cancel(true); }
     }

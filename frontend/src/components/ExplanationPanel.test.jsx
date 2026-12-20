@@ -2,17 +2,17 @@ import { render, screen, fireEvent, waitFor, act } from '@testing-library/react'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { MemoryRouter, Routes, Route } from 'react-router';
 import ExplanationPanel from './ExplanationPanel.jsx';
-import { requestExplanation } from '../services/explanationService.js';
+import { requestExplanation, retrieveExplanation } from '../services/explanationService.js';
 import shap from '../../../docs/api/xai/v1/fixtures/shap-success.json';
 import lime from '../../../docs/api/xai/v1/fixtures/lime-success.json';
-vi.mock('../services/explanationService.js', () => ({ requestExplanation: vi.fn() }));
+vi.mock('../services/explanationService.js', () => ({ requestExplanation: vi.fn(), retrieveExplanation: vi.fn() }));
 const results = { analysisId: shap.identity.analysisId, modelVersion: shap.identity.modelVersion,
   modelVersionId: shap.identity.modelVersionId,
   predictions: [{ observationId: 'flow-000000', flowIndex: 0, predictedClass: 'ATTACK', confidence: 0.6224593312018546 },
     { observationId: 'other-flow', flowIndex: 1, predictedClass: 'BENIGN', confidence: 0.8 }] };
 const show = () => render(<MemoryRouter><Routes><Route path="/" element={<ExplanationPanel results={results} />} />
   <Route path="/login" element={<p>Sign in again</p>} /></Routes></MemoryRouter>);
-beforeEach(() => vi.resetAllMocks());
+beforeEach(() => { vi.resetAllMocks(); retrieveExplanation.mockResolvedValue(null); });
 afterEach(() => vi.useRealTimers());
 
 describe('minimal explanation interaction', () => {
@@ -80,7 +80,7 @@ describe('minimal explanation interaction', () => {
     await screen.findByText('Sign in again');
   });
 
-  it('aborts the active comparison request and skips the queued one when the observation changes', () => {
+  it('aborts the active comparison request and skips the queued one when the observation changes', async () => {
     requestExplanation.mockImplementation(() => new Promise(() => {}));
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
@@ -91,6 +91,44 @@ describe('minimal explanation interaction', () => {
     expect(requestExplanation).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Load both explanations' })).toBeVisible();
     expect(screen.queryByText(/Feature-by-feature view/)).toBeNull();
+    await waitFor(() => expect(screen.queryByRole('status')).toBeNull());
+  });
+
+  it('retrieves SHAP and LIME when reopening without calculation and preserves stored provenance', async () => {
+    retrieveExplanation.mockImplementation(({ method }) => Promise.resolve(method === 'SHAP' ? shap : lime));
+    const view = show();
+    expect(screen.getByRole('status')).toHaveTextContent('Loading saved explanation');
+    await screen.findByText('Saved explanation retrieved.');
+    expect(screen.getByText(/Calculated:/)).toHaveTextContent(shap.calculation.computedAt);
+    expect(requestExplanation).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Explanation method'), { target: { value: 'LIME' } });
+    await screen.findByText(/Local fidelity R²:/);
+    expect(screen.getByText(/Calculated:/)).toHaveTextContent(lime.calculation.computedAt);
+    expect(requestExplanation).not.toHaveBeenCalled();
+    view.unmount(); show();
+    await screen.findByText('Saved explanation retrieved.');
+    expect(retrieveExplanation).toHaveBeenCalledTimes(3);
+    expect(requestExplanation).not.toHaveBeenCalled();
+  });
+
+  it('distinguishes absent and invalid saved explanations without calculating', async () => {
+    show();
+    await screen.findByText(/No saved explanation is available/);
+    retrieveExplanation.mockRejectedValue(new Error('The saved explanation is invalid or incomplete.'));
+    fireEvent.change(screen.getByLabelText('Explanation method'), { target: { value: 'LIME' } });
+    expect(await screen.findByRole('alert')).toHaveTextContent('invalid or incomplete');
+    expect(screen.queryByText('Saved explanation retrieved.')).toBeNull();
+    expect(requestExplanation).not.toHaveBeenCalled();
+  });
+
+  it('does not claim a saved explanation is absent after cancelling an unresolved retrieval', () => {
+    retrieveExplanation.mockImplementation(() => new Promise(() => {}));
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel explanation' }));
+    expect(retrieveExplanation.mock.calls[0][1].signal.aborted).toBe(true);
+    expect(screen.getByRole('alert')).toHaveTextContent('cancelled');
+    expect(screen.queryByText(/No saved explanation is available/)).toBeNull();
+    expect(requestExplanation).not.toHaveBeenCalled();
   });
 
   it('explains the absence of observations without requesting a response', () => {

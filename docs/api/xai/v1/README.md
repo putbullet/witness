@@ -1,10 +1,9 @@
 # WIT-58 (T24) — XAI exchange contract, version 1.0.0
 
-**Contract remains a draft for team review.** WIT-67 now implements the public
-Spring gateway and minimal React interaction against this contract. WIT-18
-implements the internal engine operation for LIME, including independent model
-and prediction verification, shared schema checks, and bounded worker execution.
-SHAP and live explanation acceptance remain pending. See the
+**Contract remains a draft for team review.** WIT-67 implements the secure public
+Spring gateway; WIT-15/WIT-18 implement SHAP/LIME and WIT-16/WIT-19 provide charts
+and comparison. WIT-68 adds durable, validated retrieval without changing successful
+explanation shapes. Live acceptance requires approved historical inputs. See the
 [engine provisioning and test instructions](../../../../engine/README.md).
 See [implementation, provisioning and validation](../../../testing/wit-67-secure-explanation-gateway.md).
 The implementation does not constitute human approval of WIT-58.
@@ -38,15 +37,16 @@ The public request therefore selects an observation inside an analysis. Spring
 resolves its actual prediction ID; the browser never supplies a prediction ID,
 feature vector, model version, target index, reference dataset or algorithm options.
 
-Existing `shap_explanations` and `analysis_feature_importance` tables and JPA entities
-are optional SHAP storage only. `explained_label` is currently restricted to
-BENIGN/MALICIOUS; detailed multiclass target identity and new provenance fields are
-not represented there. LIME has no existing persistence table or service.
-This wire contract does not assert that these fields already exist in PostgreSQL.
-WIT-68 must review storage changes, including method/target/version cardinality;
-never put LIME in SHAP columns or coerce a detailed class into a canonical label.
-The engine's `ShapTreeExplainerService` remains a helper. The LIME engine
-adapter implements the internal route with a versioned, approved reference.
+WIT-68 reuses `shap_explanations` with one complete snapshot slot for each method.
+The original prediction PK/FK and historical columns remain. Legacy SHAP fields
+are nullable for LIME-first/snapshot-only rows; LIME never occupies legacy SHAP
+fields. Full detailed class, schema/model identity, method version, feature values,
+calculation metadata and provenance reside in the WIT-58 response snapshot.
+The response is serialized inside a JSONB envelope so PostgreSQL cannot normalize
+its negative-zero contributions. Original validation context is retained to validate
+reads without needing an installed historical model, profile or feature file.
+Legacy rows without a complete WIT-58 snapshot are not exposed as successful results.
+See [WIT-68 implementation and evidence](../../../testing/wit-68-explanation-persistence.md).
 
 The current source is local `main` at `6a1a2e8` plus the preserved uncommitted
 frontend/security changes and resolved extraction limits. The initial review at
@@ -61,7 +61,8 @@ v1.2.0 artifact; actual website deployment/acceptance is recorded separately in
 Proposed `POST /api/analyses/{analysisId}/explanations`, JSON body
 `{ "observationId": "flow-000000", "method": "SHAP" }` (or `LIME`).
 Return `200` only for a complete, validated synchronous explanation. This v1
-operation has no polling/job state and promises no persistence. Global importance
+operation has no polling/job state. WIT-68 returns a validated saved result first,
+or atomically stores a newly validated result before returning it. Global importance
 has a separate data schema only; no aggregation endpoint or algorithm is specified.
 
 Use the existing `apiRequest` cookie/session handling and obtain the current CSRF
@@ -75,6 +76,15 @@ look up a global prediction first or leak its existence in an error. Only an own
 analysis may yield `PREDICTION_NOT_FOUND`. No engine call is made on denied input.
 Check the owner again before returning a result if identity/state changed in flight.
 Return `Cache-Control: no-store`; no shared explanation cache across users.
+
+`GET /api/analyses/{analysisId}/explanations?observationId=...&method=SHAP`
+retrieves only and never calculates. It uses the same active USER, ownership,
+completed-analysis and prediction checks, and rechecks the session before returning.
+`200` contains the unchanged WIT-58 explanation, `204` means no saved snapshot,
+`409 STORED_EXPLANATION_INVALID` rejects incomplete/incompatible saved data,
+and `503 EXPLANATION_STORAGE_UNAVAILABLE` reports database failures safely.
+GET needs no CSRF token because it cannot write; POST retains existing CSRF checks.
+Neither route accepts browser-selected model identities, feature vectors or targets.
 
 Method selection is required, case-sensitive and limited to SHAP/LIME. The target
 is the persisted detailed `predictedClass`; do not substitute the coarse

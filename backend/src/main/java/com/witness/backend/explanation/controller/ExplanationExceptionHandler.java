@@ -18,7 +18,8 @@ public class ExplanationExceptionHandler {
         return ResponseEntity.status(code.status).cacheControl(CacheControl.noStore())
                 .body(Map.of("code", code.name(), "message", code.message));
     }
-    @ExceptionHandler(HttpMediaTypeNotSupportedException.class)
+    @ExceptionHandler({HttpMediaTypeNotSupportedException.class,
+            org.springframework.web.bind.MissingServletRequestParameterException.class})
     public ResponseEntity<Map<String, String>> invalid() {
         return failure(new ExplanationFailure(ExplanationFailure.Code.INVALID_EXPLANATION_REQUEST));
     }

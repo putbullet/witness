@@ -31,10 +31,11 @@ for (const name of ['public.openapi.json', 'internal.openapi.json']) {
   });
   for (const [route, methods] of Object.entries(doc.paths)) {
     assert(route.startsWith('/'));
-    for (const operation of Object.values(methods)) {
+    for (const [method, operation] of Object.entries(methods)) {
       operations++;
       assert(operation.operationId && operation.security && operation.responses['200']);
-      assert(operation.requestBody.required);
+      if (method === 'post') assert(operation.requestBody.required);
+      else assert.equal(method, 'get');
       for (const requirement of operation.security) {
         for (const scheme of Object.keys(requirement)) assert(doc.components.securitySchemes[scheme]);
       }
@@ -83,6 +84,7 @@ const publicStatuses = {
   INVALID_EXPLANATION_REQUEST: 400, UNSUPPORTED_EXPLANATION_METHOD: 400,
   AUTHENTICATION_REQUIRED: 401, ACCESS_DENIED: 403, ACCOUNT_INACTIVE: 403,
   ANALYSIS_NOT_FOUND: 404, PREDICTION_NOT_FOUND: 404, RESULTS_NOT_READY: 409,
+  STORED_EXPLANATION_INVALID: 409, EXPLANATION_STORAGE_UNAVAILABLE: 503,
   MODEL_VERSION_MISMATCH: 409, FEATURE_SCHEMA_INCOMPATIBLE: 409, FEATURES_UNAVAILABLE: 409,
   HISTORICAL_MODEL_UNAVAILABLE: 503, EXPLANATION_UNAVAILABLE: 503, ENGINE_UNAVAILABLE: 503,
   EXPLANATION_TIMEOUT: 504, ENGINE_INVALID_RESPONSE: 502,

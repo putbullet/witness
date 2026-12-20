@@ -10,6 +10,8 @@ public final class ExplanationFailure extends RuntimeException {
         ANALYSIS_NOT_FOUND(404, "The requested analysis was not found."),
         PREDICTION_NOT_FOUND(404, "The requested observation was not found."),
         RESULTS_NOT_READY(409, "Completed, consistent analysis results are required."),
+        STORED_EXPLANATION_INVALID(409, "The saved explanation is incomplete or incompatible."),
+        EXPLANATION_STORAGE_UNAVAILABLE(503, "Explanation storage is temporarily unavailable."),
         MODEL_VERSION_MISMATCH(409, "The historical model version does not match."),
         FEATURE_SCHEMA_INCOMPATIBLE(409, "The feature schema or units are incompatible."),
         FEATURES_UNAVAILABLE(409, "Verified historical prediction features are unavailable."),

@@ -155,7 +155,7 @@ class PersistenceIntegrationTests {
                 String.class);
 
         assertTrue(actualTables.containsAll(businessTables));
-        assertEquals(12, jdbcTemplate.queryForObject(
+        assertEquals(13, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM flyway_schema_history WHERE success", Integer.class));
         assertEquals(1, jdbcTemplate.queryForObject(
                 "SELECT COUNT(*) FROM information_schema.views "

@@ -16,10 +16,13 @@ import org.hibernate.annotations.JdbcTypeCode;
 import org.hibernate.type.SqlTypes;
 
 /**
- * Stores the SHAP explanation associated with one flow prediction.
+ * Legacy SHAP projection of the explanation row associated with one flow prediction.
  *
  * <p>The prediction identifier is both this row's primary key and its foreign
- * key, so a prediction can have at most one explanation. Contributions are
+ * key. WIT-68 stores separate complete SHAP/LIME wire snapshots in additional
+ * columns managed by the explanation snapshot repository. These legacy SHAP
+ * fields may be null for a snapshot-only row and must not be used as a complete
+ * WIT-58 response. Contributions are
  * JSONB feature-name/value pairs and may be positive or negative. A raw model
  * output is not necessarily a probability; {@code outputSpace} records which
  * quantity the explanation describes.
@@ -35,25 +38,25 @@ public class ShapExplanation {
     @Column(name = "prediction_id", nullable = false, updatable = false)
     private Long predictionId;
 
-    @Column(name = "shap_version", nullable = false, length = 80)
+    @Column(name = "shap_version", length = 80)
     private String shapVersion;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "output_space", nullable = false, length = 20)
+    @Column(name = "output_space", length = 20)
     private ShapOutputSpace outputSpace;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "explained_label", nullable = false, length = 10)
+    @Column(name = "explained_label", length = 10)
     private PredictionLabel explainedLabel;
 
-    @Column(name = "base_value", nullable = false)
-    private double baseValue;
+    @Column(name = "base_value")
+    private Double baseValue;
 
-    @Column(name = "model_output", nullable = false)
-    private double modelOutput;
+    @Column(name = "model_output")
+    private Double modelOutput;
 
     @JdbcTypeCode(SqlTypes.JSON)
-    @Column(name = "contributions", nullable = false, columnDefinition = "jsonb")
+    @Column(name = "contributions", columnDefinition = "jsonb")
     private Map<String, Object> contributions;
 
     @Column(name = "is_complete", nullable = false)
@@ -115,16 +118,16 @@ public class ShapExplanation {
         return explainedLabel;
     }
 
-    public double getBaseValue() {
+    public Double getBaseValue() {
         return baseValue;
     }
 
-    public double getModelOutput() {
+    public Double getModelOutput() {
         return modelOutput;
     }
 
     public Map<String, Object> getContributions() {
-        return Collections.unmodifiableMap(contributions);
+        return contributions == null ? Map.of() : Collections.unmodifiableMap(contributions);
     }
 
     public boolean isComplete() {

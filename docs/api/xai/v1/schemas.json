@@ -1,6 +1,6 @@
 {
   "$schema": "http://json-schema.org/draft-07/schema#",
-  "title": "WIT-58 XAI v1 \u2014 draft pending team review",
+  "title": "WIT-58 XAI v1 — draft pending team review",
   "definitions": {
     "PublicRequest": {
       "type": "object",
@@ -815,7 +815,9 @@
             "ENGINE_INVALID_RESPONSE",
             "EXPLANATION_UNAVAILABLE",
             "EXPLANATION_BUSY",
-            "EXPLANATION_LIMIT_EXCEEDED"
+            "EXPLANATION_LIMIT_EXCEEDED",
+            "STORED_EXPLANATION_INVALID",
+            "EXPLANATION_STORAGE_UNAVAILABLE"
           ]
         },
         "message": {

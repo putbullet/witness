@@ -24,6 +24,7 @@ function mockHttp(shapStatus = 200) {
     if (path === '/api/auth/login') return new Response(null, { status: 204 });
     if (path === '/api/auth/me') return json({ id: '1', email: 'fixture@example.test', firstName: 'Fixture', lastName: 'User', role: 'USER' });
     if (path === `/api/analyses/${analysisId}/results?page=0`) return json(results);
+    if (path.startsWith(`/api/analyses/${analysisId}/explanations?`)) return new Response(null, { status: 204 });
     if (path === `/api/analyses/${analysisId}/explanations`) {
       const { method } = JSON.parse(options.body);
       if (method === 'SHAP' && shapStatus !== 200) return json({ code: 'EXPLANATION_TIMEOUT' }, shapStatus);

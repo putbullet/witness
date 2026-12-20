@@ -1,15 +1,15 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "WIT-58 Public XAI \u2014 WIT-67 gateway",
+    "title": "WIT-58 Public XAI — WIT-68 persistence",
     "version": "1.0.0",
-    "description": "Draft contract for review. WIT-67 implements the Spring gateway; verified historical input delivery and an implemented engine operation are required for live results. See README.md. GlobalImportance is a data contract only."
+    "description": "WIT-58 v1 explanation shapes with the WIT-67 secure gateway and WIT-68 durable retrieval. GlobalImportance remains a data contract only."
   },
   "paths": {
     "/api/analyses/{analysisId}/explanations": {
       "post": {
         "operationId": "requestObservationExplanation",
-        "description": "Active USER owning a COMPLETED analysis. Resolve observationId to persisted prediction server-side. No browser features or model selection. Synchronous response; no persistence guarantee.",
+        "description": "Active USER owning a COMPLETED analysis. Returns a validated saved explanation first; otherwise resolves verified historical inputs, calculates through the secure gateway and atomically persists before returning. Browser input contains only observationId and method. Existing historical results are never regenerated using the active model.",
         "security": [
           {
             "session": []
@@ -176,7 +176,7 @@
             }
           },
           "409": {
-            "description": "Analysis incomplete, model/schema conflict or features unavailable",
+            "description": "Incomplete analysis, incompatible inputs, or invalid/incomplete stored explanation.",
             "content": {
               "application/json": {
                 "schema": {
@@ -272,7 +272,7 @@
             }
           },
           "503": {
-            "description": "Engine or historical model unavailable",
+            "description": "Engine, historical model, or explanation storage unavailable.",
             "content": {
               "application/json": {
                 "schema": {
@@ -324,6 +324,276 @@
                 }
               }
             }
+          }
+        }
+      },
+      "get": {
+        "operationId": "retrieveObservationExplanation",
+        "description": "Retrieve only: never resolves model artifacts or invokes the engine. Active USER owning the completed analysis required. Original values and provenance are returned after stored schema and identity validation.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysisId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "observationId",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 255
+            }
+          },
+          {
+            "name": "method",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "SHAP",
+                "LIME"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Complete validated explanation",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/ExplanationResponse"
+                },
+                "examples": {
+                  "shap-success": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/shap-success.json"
+                  },
+                  "lime-success": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/lime-success.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid request or method",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "invalid-request": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/invalid-request.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER role, active account and CSRF required; security filter may return an empty body",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Unknown or foreign analysis/observation, same safe response",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incomplete analysis, incompatible inputs, or invalid/incomplete stored explanation.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "model-mismatch": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/model-mismatch.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Capacity exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Engine, historical model, or explanation storage unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "engine-unavailable": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/engine-unavailable.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Calculation deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                },
+                "examples": {
+                  "calculation-timeout": {
+                    "summary": "SYNTHETIC TEST FIXTURE ONLY",
+                    "externalValue": "./fixtures/calculation-timeout.json"
+                  }
+                }
+              }
+            },
+            "headers": {
+              "Cache-Control": {
+                "description": "Prevent shared caching of account-scoped explanations and errors.",
+                "schema": {
+                  "type": "string",
+                  "enum": [
+                    "no-store"
+                  ]
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No complete WIT-58 snapshot saved for this method. No calculation is triggered."
           }
         }
       }
