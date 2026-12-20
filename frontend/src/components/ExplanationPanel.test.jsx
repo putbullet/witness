@@ -80,14 +80,15 @@ describe('minimal explanation interaction', () => {
     await screen.findByText('Sign in again');
   });
 
-  it('abandons both comparison requests when the observation changes', () => {
+  it('aborts the active comparison request and skips the queued one when the observation changes', () => {
     requestExplanation.mockImplementation(() => new Promise(() => {}));
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
     const signals = requestExplanation.mock.calls.map(([, options]) => options.signal);
-    expect(signals).toHaveLength(2);
+    expect(signals).toHaveLength(1);
     fireEvent.change(screen.getByLabelText('Observation'), { target: { value: 'other-flow' } });
     expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect(requestExplanation).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Load both explanations' })).toBeVisible();
     expect(screen.queryByText(/Feature-by-feature view/)).toBeNull();
   });

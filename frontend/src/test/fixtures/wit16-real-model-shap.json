@@ -1,0 +1,571 @@
+{
+  "contractVersion": "1.0.0",
+  "identity": {
+    "analysisId": "002f0dbf-564a-408b-835c-e690131cbfc0",
+    "predictionId": "7",
+    "observationId": "flow-000000",
+    "flowIndex": 0,
+    "modelVersionId": "1b1ba02e-a508-5a93-a034-035c9e9e0956",
+    "modelVersion": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+    "featureSchemaVersion": "witness-scan-no-win-58-v1",
+    "predictedClass": "MALICIOUS",
+    "targetClass": "MALICIOUS",
+    "targetClassIndex": 0
+  },
+  "method": "SHAP",
+  "methodVersion": "0.54.1",
+  "outputSpace": "RAW",
+  "features": [
+    {
+      "name": "Flow Duration",
+      "unit": "microsecond",
+      "value": 2250000.0
+    },
+    {
+      "name": "Total Fwd Packet",
+      "unit": "packet",
+      "value": 6.0
+    },
+    {
+      "name": "Total Bwd packets",
+      "unit": "packet",
+      "value": 4.0
+    },
+    {
+      "name": "Total Length of Fwd Packet",
+      "unit": "byte",
+      "value": 38.0
+    },
+    {
+      "name": "Total Length of Bwd Packet",
+      "unit": "byte",
+      "value": 40.0
+    },
+    {
+      "name": "Fwd Packet Length Max",
+      "unit": "byte",
+      "value": 38.0
+    },
+    {
+      "name": "Fwd Packet Length Min",
+      "unit": "byte",
+      "value": 0.0
+    },
+    {
+      "name": "Fwd Packet Length Mean",
+      "unit": "byte",
+      "value": 6.333333333333333
+    },
+    {
+      "name": "Fwd Packet Length Std",
+      "unit": "byte",
+      "value": 15.513435037626794
+    },
+    {
+      "name": "Bwd Packet Length Max",
+      "unit": "byte",
+      "value": 40.0
+    },
+    {
+      "name": "Bwd Packet Length Min",
+      "unit": "byte",
+      "value": 0.0
+    },
+    {
+      "name": "Bwd Packet Length Mean",
+      "unit": "byte",
+      "value": 10.0
+    },
+    {
+      "name": "Bwd Packet Length Std",
+      "unit": "byte",
+      "value": 20.0
+    },
+    {
+      "name": "Flow Bytes/s",
+      "unit": "byte_per_second",
+      "value": 34.666666666666664
+    },
+    {
+      "name": "Flow Packets/s",
+      "unit": "packet_per_second",
+      "value": 4.444444444444445
+    },
+    {
+      "name": "Flow IAT Mean",
+      "unit": "microsecond",
+      "value": 250000.0
+    },
+    {
+      "name": "Flow IAT Std",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Flow IAT Max",
+      "unit": "microsecond",
+      "value": 250000.0
+    },
+    {
+      "name": "Flow IAT Min",
+      "unit": "microsecond",
+      "value": 250000.0
+    },
+    {
+      "name": "Fwd IAT Total",
+      "unit": "microsecond",
+      "value": 2250000.0
+    },
+    {
+      "name": "Fwd IAT Mean",
+      "unit": "microsecond",
+      "value": 450000.0
+    },
+    {
+      "name": "Fwd IAT Std",
+      "unit": "microsecond",
+      "value": 209165.00663351887
+    },
+    {
+      "name": "Fwd IAT Max",
+      "unit": "microsecond",
+      "value": 750000.0
+    },
+    {
+      "name": "Fwd IAT Min",
+      "unit": "microsecond",
+      "value": 250000.0
+    },
+    {
+      "name": "Bwd IAT Total",
+      "unit": "microsecond",
+      "value": 1750000.0
+    },
+    {
+      "name": "Bwd IAT Mean",
+      "unit": "microsecond",
+      "value": 583333.3333333334
+    },
+    {
+      "name": "Bwd IAT Std",
+      "unit": "microsecond",
+      "value": 288675.1345948129
+    },
+    {
+      "name": "Bwd IAT Max",
+      "unit": "microsecond",
+      "value": 750000.0
+    },
+    {
+      "name": "Bwd IAT Min",
+      "unit": "microsecond",
+      "value": 250000.0
+    },
+    {
+      "name": "Fwd Packets/s",
+      "unit": "packet_per_second",
+      "value": 2.6666666666666665
+    },
+    {
+      "name": "Bwd Packets/s",
+      "unit": "packet_per_second",
+      "value": 1.7777777777777777
+    },
+    {
+      "name": "Packet Length Min",
+      "unit": "byte",
+      "value": 0.0
+    },
+    {
+      "name": "Packet Length Max",
+      "unit": "byte",
+      "value": 40.0
+    },
+    {
+      "name": "Packet Length Mean",
+      "unit": "byte",
+      "value": 7.090909090909091
+    },
+    {
+      "name": "Packet Length Std",
+      "unit": "byte",
+      "value": 15.782614139961389
+    },
+    {
+      "name": "Packet Length Variance",
+      "unit": "byte_squared",
+      "value": 249.0909090909091
+    },
+    {
+      "name": "Down/Up Ratio",
+      "unit": "dimensionless",
+      "value": 0.0
+    },
+    {
+      "name": "Average Packet Size",
+      "unit": "byte",
+      "value": 7.8
+    },
+    {
+      "name": "Fwd Segment Size Avg",
+      "unit": "byte",
+      "value": 6.333333333333333
+    },
+    {
+      "name": "Bwd Segment Size Avg",
+      "unit": "byte",
+      "value": 10.0
+    },
+    {
+      "name": "Fwd Act Data Pkts",
+      "unit": "packet",
+      "value": 1.0
+    },
+    {
+      "name": "Active Mean",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Active Std",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Active Max",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Active Min",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Idle Mean",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Idle Std",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Idle Max",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "Idle Min",
+      "unit": "microsecond",
+      "value": 0.0
+    },
+    {
+      "name": "is_single_packet",
+      "unit": "dimensionless",
+      "value": 0.0
+    },
+    {
+      "name": "has_bwd_response",
+      "unit": "dimensionless",
+      "value": 1.0
+    },
+    {
+      "name": "bwd_fwd_pkt_ratio",
+      "unit": "dimensionless",
+      "value": 0.6666666666666666
+    },
+    {
+      "name": "zero_payload_flow",
+      "unit": "dimensionless",
+      "value": 0.0
+    },
+    {
+      "name": "is_tcp",
+      "unit": "dimensionless",
+      "value": 1.0
+    },
+    {
+      "name": "tcp_syn_only",
+      "unit": "dimensionless",
+      "value": 0.0
+    },
+    {
+      "name": "tcp_has_rst",
+      "unit": "dimensionless",
+      "value": 0.0
+    },
+    {
+      "name": "tcp_has_fin",
+      "unit": "dimensionless",
+      "value": 1.0
+    },
+    {
+      "name": "tcp_syn_ack_ratio",
+      "unit": "dimensionless",
+      "value": 0.2222222222222222
+    }
+  ],
+  "provenance": {
+    "manifestSha256": "84890e2b9843fb191c9a9f3101008babea4a1953bc32e420c13499183cc5b677",
+    "artifactSha256": "12babb773155e4dad88b9779cda8772afdd36786a3ee665bca306cde50ed8221",
+    "preprocessingSha256": "29b9604b79a26192483ae2cae5ef654f2109c4e1b4aa2c431141d161dbab863a",
+    "preprocessingVersion": "median-imputer-v1",
+    "extractorName": "cicflowmeter",
+    "extractorVersion": "0.5.0",
+    "featureSchemaSha256": "1b59cea19860c1102582b302194e353be3f64da36931be6177741caa2c40f304",
+    "featureCatalogSha256": "a798259c018645e81d573efc780519258ec3f6759ae5f2659ee727dc022e0322",
+    "pipelineRevision": "f83f91c4144ecd94fc3c9382f2be3ef9cacdaaef"
+  },
+  "calculation": {
+    "computedAt": "2026-12-20T16:58:25.617215Z",
+    "durationMs": 5343,
+    "implementationVersion": "witness-shap-tree-v1",
+    "referenceData": null
+  },
+  "shap": {
+    "baseline": 1.5895801614899263,
+    "modelOutput": 1.230721095695439,
+    "contributions": [
+      {
+        "featureName": "Flow Duration",
+        "value": 0.17614582998380027
+      },
+      {
+        "featureName": "Total Fwd Packet",
+        "value": -0.17512509446859084
+      },
+      {
+        "featureName": "Total Bwd packets",
+        "value": -0.07036034604418791
+      },
+      {
+        "featureName": "Total Length of Fwd Packet",
+        "value": 0.14964502839766494
+      },
+      {
+        "featureName": "Total Length of Bwd Packet",
+        "value": -0.03888421597611768
+      },
+      {
+        "featureName": "Fwd Packet Length Max",
+        "value": -0.10553505864022579
+      },
+      {
+        "featureName": "Fwd Packet Length Min",
+        "value": -0.10622437053101472
+      },
+      {
+        "featureName": "Fwd Packet Length Mean",
+        "value": 0.4301126423613048
+      },
+      {
+        "featureName": "Fwd Packet Length Std",
+        "value": 0.048015100576942846
+      },
+      {
+        "featureName": "Bwd Packet Length Max",
+        "value": -0.12026068313985586
+      },
+      {
+        "featureName": "Bwd Packet Length Min",
+        "value": 0.0679021744401735
+      },
+      {
+        "featureName": "Bwd Packet Length Mean",
+        "value": 0.024803141481570524
+      },
+      {
+        "featureName": "Bwd Packet Length Std",
+        "value": -0.017024863427663846
+      },
+      {
+        "featureName": "Flow Bytes/s",
+        "value": 0.25152929319284967
+      },
+      {
+        "featureName": "Flow Packets/s",
+        "value": 0.07348166715143728
+      },
+      {
+        "featureName": "Flow IAT Mean",
+        "value": 0.1112867054254586
+      },
+      {
+        "featureName": "Flow IAT Std",
+        "value": -0.08628763295857715
+      },
+      {
+        "featureName": "Flow IAT Max",
+        "value": 0.11218965658682281
+      },
+      {
+        "featureName": "Flow IAT Min",
+        "value": -0.7641367512195941
+      },
+      {
+        "featureName": "Fwd IAT Total",
+        "value": 0.03168304745863758
+      },
+      {
+        "featureName": "Fwd IAT Mean",
+        "value": -0.007242216720403205
+      },
+      {
+        "featureName": "Fwd IAT Std",
+        "value": -0.0010302660770155974
+      },
+      {
+        "featureName": "Fwd IAT Max",
+        "value": 0.03451723657944985
+      },
+      {
+        "featureName": "Fwd IAT Min",
+        "value": -0.1923413629234977
+      },
+      {
+        "featureName": "Bwd IAT Total",
+        "value": 0.10724598312344659
+      },
+      {
+        "featureName": "Bwd IAT Mean",
+        "value": 0.03560855388229929
+      },
+      {
+        "featureName": "Bwd IAT Std",
+        "value": -0.031440826145267095
+      },
+      {
+        "featureName": "Bwd IAT Max",
+        "value": 0.13674598334464497
+      },
+      {
+        "featureName": "Bwd IAT Min",
+        "value": -1.3665391867910173
+      },
+      {
+        "featureName": "Fwd Packets/s",
+        "value": 0.02648546520658044
+      },
+      {
+        "featureName": "Bwd Packets/s",
+        "value": 0.01959701377176147
+      },
+      {
+        "featureName": "Packet Length Min",
+        "value": 0.03825081966766348
+      },
+      {
+        "featureName": "Packet Length Max",
+        "value": -0.13397332623052624
+      },
+      {
+        "featureName": "Packet Length Mean",
+        "value": 0.3054056723590809
+      },
+      {
+        "featureName": "Packet Length Std",
+        "value": -0.0059795933053092155
+      },
+      {
+        "featureName": "Packet Length Variance",
+        "value": 0.02302160990897538
+      },
+      {
+        "featureName": "Down/Up Ratio",
+        "value": 0.21474110858174156
+      },
+      {
+        "featureName": "Average Packet Size",
+        "value": 0.661350013395724
+      },
+      {
+        "featureName": "Fwd Segment Size Avg",
+        "value": 0.1394363188564482
+      },
+      {
+        "featureName": "Bwd Segment Size Avg",
+        "value": 0.002941258125744232
+      },
+      {
+        "featureName": "Fwd Act Data Pkts",
+        "value": -0.029979480904862386
+      },
+      {
+        "featureName": "Active Mean",
+        "value": -0.05494548828642192
+      },
+      {
+        "featureName": "Active Std",
+        "value": -3.775919131558229e-05
+      },
+      {
+        "featureName": "Active Max",
+        "value": -0.0029662002204618714
+      },
+      {
+        "featureName": "Active Min",
+        "value": 0.002845751123254904
+      },
+      {
+        "featureName": "Idle Mean",
+        "value": 0.005568426560449224
+      },
+      {
+        "featureName": "Idle Std",
+        "value": 0.006117547607218729
+      },
+      {
+        "featureName": "Idle Max",
+        "value": 0.024597546400272684
+      },
+      {
+        "featureName": "Idle Min",
+        "value": -0.014568062801667435
+      },
+      {
+        "featureName": "is_single_packet",
+        "value": -0.0
+      },
+      {
+        "featureName": "has_bwd_response",
+        "value": -0.04792307864159496
+      },
+      {
+        "featureName": "bwd_fwd_pkt_ratio",
+        "value": -0.15318659431851878
+      },
+      {
+        "featureName": "zero_payload_flow",
+        "value": -0.0010956061729367889
+      },
+      {
+        "featureName": "is_tcp",
+        "value": 0.12462144932742736
+      },
+      {
+        "featureName": "tcp_syn_only",
+        "value": -0.07185387392639077
+      },
+      {
+        "featureName": "tcp_has_rst",
+        "value": -0.09740939857066472
+      },
+      {
+        "featureName": "tcp_has_fin",
+        "value": -0.39716726279210807
+      },
+      {
+        "featureName": "tcp_syn_ack_ratio",
+        "value": 0.3487674897524743
+      }
+    ],
+    "absoluteTolerance": 1e-06,
+    "relativeTolerance": 1e-05,
+    "additivityResidual": 0.0,
+    "additivityValidated": true,
+    "featurePerturbation": "TREE_PATH_DEPENDENT",
+    "approximate": false
+  }
+}

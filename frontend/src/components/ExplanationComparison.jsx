@@ -44,14 +44,19 @@ export default function ExplanationComparison({ results, observationId }) {
   const [slots, setSlots] = useState({ SHAP: idle, LIME: idle });
   const controllers = useRef({ SHAP: null, LIME: null });
   const timers = useRef({ SHAP: null, LIME: null });
+  const mounted = useRef(true);
   useEffect(() => {
+    mounted.current = true;
     const active = controllers.current;
     const scheduled = timers.current;
-    return () => methods.forEach((method) => {
-      active[method]?.abort();
-      active[method] = null;
-      clearTimeout(scheduled[method]);
-    });
+    return () => {
+      mounted.current = false;
+      methods.forEach((method) => {
+        active[method]?.abort();
+        active[method] = null;
+        clearTimeout(scheduled[method]);
+      });
+    };
   }, []);
 
   function update(method, value) {
@@ -59,9 +64,9 @@ export default function ExplanationComparison({ results, observationId }) {
   }
 
   async function load(method) {
-    if (controllers.current[method]) return;
+    if (controllers.current[method] || !mounted.current) return 'stopped';
     const row = results.predictions.find((prediction) => prediction.observationId === observationId);
-    if (!row) return;
+    if (!row) return 'stopped';
     const controller = new AbortController();
     controllers.current[method] = controller;
     update(method, { status: 'loading', data: null, error: '' });
@@ -80,7 +85,7 @@ export default function ExplanationComparison({ results, observationId }) {
         update(method, { status: 'success', data, error: '' });
       }
     } catch (failure) {
-      if (controllers.current[method] !== controller) return;
+      if (controllers.current[method] !== controller) return 'stopped';
       if (failure.status === 401) {
         methods.forEach((name) => {
           controllers.current[name]?.abort();
@@ -89,6 +94,7 @@ export default function ExplanationComparison({ results, observationId }) {
           timers.current[name] = null;
         });
         navigate('/login', { replace: true });
+        return 'signed-out';
       } else if (failure.name !== 'AbortError') {
         update(method, { status: 'error', data: null, error: failure.message || 'Unable to load this explanation.' });
       }
@@ -96,6 +102,18 @@ export default function ExplanationComparison({ results, observationId }) {
       clearTimeout(timer);
       if (timers.current[method] === timer) timers.current[method] = null;
       if (controllers.current[method] === controller) controllers.current[method] = null;
+    }
+    return mounted.current ? 'done' : 'stopped';
+  }
+
+  async function loadBoth() {
+    setStarted(true);
+    update('LIME', { status: 'queued', data: null, error: '' });
+    // The engine runs one explanation at a time; start LIME after SHAP settles.
+    const outcome = await load('SHAP');
+    if (outcome === 'done') await load('LIME');
+    else if (outcome === 'stopped' && mounted.current) {
+      update('LIME', { status: 'error', data: null, error: 'Comparison stopped. Retry LIME when ready.' });
     }
   }
 
@@ -121,19 +139,21 @@ export default function ExplanationComparison({ results, observationId }) {
         <p>Compare feature presence, rank and direction for the same prediction. RAW SHAP values and LIME local surrogate weights use different scales and reference methods.</p>
       </div>
       {!started && <button className="capture-button capture-button--outline" type="button"
-        disabled={!observationId} onClick={() => { setStarted(true); methods.forEach(load); }}>Load both explanations</button>}
+        disabled={!observationId} onClick={loadBoth}>Load both explanations</button>}
     </div>
     {started && <>
       <p className="explanation-comparison__identity">Observation: {observationId} · Target: {shap?.identity.targetClass || lime?.identity.targetClass || 'Loading'} · Model: {shap?.identity.modelVersion || lime?.identity.modelVersion || 'Loading'}</p>
       <div className="explanation-comparison__grid">
         {methods.map((method) => <div className="explanation-comparison__method" key={method} aria-label={`${method} explanation`}>
           <h4>{method}</h4>
+          {slots[method].status === 'queued' && <div className="explanation-comparison__state" role="status">Waiting for SHAP to finish…</div>}
           {slots[method].status === 'loading' && <div className="explanation-comparison__state" role="status">
             Loading {method}… <button className="capture-button capture-button--outline capture-button--compact" type="button" onClick={() => cancel(method)}>Cancel {method}</button>
           </div>}
           {slots[method].status === 'error' && <div className="explanation-comparison__state explanation-comparison__state--error" role="alert">
             <p>{method}: {slots[method].error}</p>
-            <button className="capture-button capture-button--outline capture-button--compact" type="button" onClick={() => load(method)}>Retry {method}</button>
+            <button className="capture-button capture-button--outline capture-button--compact" type="button"
+              disabled={methods.some((name) => slots[name].status === 'loading')} onClick={() => load(method)}>Retry {method}</button>
           </div>}
           {slots[method].status === 'success' && (method === 'SHAP'
             ? <><ShapContributionChart explanation={shap} compact />

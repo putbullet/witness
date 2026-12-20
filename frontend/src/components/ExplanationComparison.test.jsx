@@ -20,17 +20,29 @@ describe('SHAP and LIME comparison', () => {
     requestExplanation.mockImplementation(({ method }) => Promise.resolve(method === 'SHAP' ? shap : lime));
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
-    expect(requestExplanation).toHaveBeenCalledTimes(2);
-    expect(requestExplanation.mock.calls.map(([expected]) => expected.method)).toEqual(['SHAP', 'LIME']);
     const table = await screen.findByRole('table', { name: /SHAP RAW contributions and LIME probability-space/ });
+    expect(requestExplanation.mock.calls.map(([expected]) => expected.method)).toEqual(['SHAP', 'LIME']);
     expect(screen.getByText(/different scales/)).toBeVisible();
     expect(screen.getAllByText('SHAP · RAW')).toHaveLength(2);
-    expect(screen.getByText('LIME · PROBABILITY local surrogate')).toBeVisible();
+    expect(await screen.findByText('LIME · PROBABILITY local surrogate')).toBeVisible();
     const firstRow = within(table).getByRole('rowheader', { name: 'Flow Duration' }).closest('tr');
     expect(firstRow).toHaveTextContent('+1.2 · rank 1');
     expect(firstRow).toHaveTextContent('+0.2 · rank 1 of 2');
     expect(firstRow).toHaveTextContent('Same direction');
     expect(within(table).getAllByRole('row')).toHaveLength(3);
+  });
+
+  it('waits for SHAP before requesting LIME because the engine accepts one calculation at a time', async () => {
+    let finishShap;
+    requestExplanation.mockImplementation(({ method }) => method === 'SHAP'
+      ? new Promise((resolve) => { finishShap = resolve; }) : Promise.resolve(lime));
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
+    expect(requestExplanation.mock.calls.map(([expected]) => expected.method)).toEqual(['SHAP']);
+    expect(screen.getByText('Waiting for SHAP to finish…')).toBeVisible();
+    finishShap(shap);
+    await screen.findByRole('table', { name: /SHAP RAW contributions and LIME probability-space/ });
+    expect(requestExplanation.mock.calls.map(([expected]) => expected.method)).toEqual(['SHAP', 'LIME']);
   });
 
   it('keeps a successful method visible when the other fails and retries only the failed method', async () => {
@@ -57,7 +69,7 @@ describe('SHAP and LIME comparison', () => {
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('SHAP unavailable');
-    fireEvent.click(screen.getByText('View all 9 LIME conditions'));
+    fireEvent.click(await screen.findByText('View all 9 LIME conditions'));
     expect(screen.getByText('Feature 0 > 0')).toBeVisible();
   });
 
@@ -73,21 +85,34 @@ describe('SHAP and LIME comparison', () => {
     expect(screen.getByText('LIME · PROBABILITY local surrogate')).toBeVisible();
   });
 
-  it('aborts both pending requests on unmount', async () => {
+  it('aborts the active request on unmount and does not start the queued one', async () => {
     requestExplanation.mockImplementation(() => new Promise(() => {}));
     const view = show();
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
     const signals = requestExplanation.mock.calls.map(([, options]) => options.signal);
+    expect(signals).toHaveLength(1);
     expect(signals.every((signal) => !signal.aborted)).toBe(true);
     view.unmount();
     await waitFor(() => expect(signals.every((signal) => signal.aborted)).toBe(true));
+    expect(requestExplanation).toHaveBeenCalledTimes(1);
   });
 
-  it('redirects an expired session during either request', async () => {
-    requestExplanation.mockImplementation(({ method }) => method === 'LIME'
-      ? Promise.reject(Object.assign(new Error('Expired'), { status: 401 })) : new Promise(() => {}));
+  it('does not start LIME while a cancelled SHAP calculation may still be running', async () => {
+    requestExplanation.mockImplementation((_, { signal }) => new Promise((resolve, reject) => {
+      signal.addEventListener('abort', () => reject(Object.assign(new Error('Aborted'), { name: 'AbortError' })), { once: true });
+    }));
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel SHAP' }));
+    expect(await screen.findByText('LIME: Comparison stopped. Retry LIME when ready.')).toBeVisible();
+    expect(requestExplanation).toHaveBeenCalledTimes(1);
+  });
+
+  it('redirects an expired session and does not start the queued method', async () => {
+    requestExplanation.mockImplementation(() => Promise.reject(Object.assign(new Error('Expired'), { status: 401 })));
     show();
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
     await screen.findByText('Sign in again');
+    expect(requestExplanation).toHaveBeenCalledTimes(1);
   });
 });
