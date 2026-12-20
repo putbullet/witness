@@ -21,3 +21,10 @@ Run `node scripts/validate_xai_contract.cjs` from the repository root with exist
 frontend dependencies installed. Do not register the toy model in PostgreSQL,
 send these vectors to the live model, or treat a successful fixture check as
 an evaluated model's scientific validation.
+
+WIT-59's [shared contract cases](../contract-test-cases.json) apply deterministic
+mutations to these fixtures. The Node validator, Spring `ExplanationContractTests`,
+React `explanationService.test.js`, and Python `test_xai_contract_cases.py` run
+the same structural cases in CI without a model. Spring also compares its generated
+public OpenAPI operation with the versioned contract. Python uses the pinned
+`jsonschema` dependency already included in the engine lockfile.

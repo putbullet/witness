@@ -8,12 +8,44 @@ import java.util.function.Consumer;
 import org.junit.jupiter.api.Test;
 import tools.jackson.databind.JsonNode;
 import tools.jackson.databind.node.ObjectNode;
+import tools.jackson.databind.node.ArrayNode;
 
 class ExplanationContractTests {
     private final ExplanationJson json = new ExplanationJson();
     private final ExplanationResponseValidator validator = new ExplanationResponseValidator(json);
     static byte[] fixtureBytes(String name) throws Exception { return Files.readAllBytes(Path.of("../docs/api/xai/v1/fixtures/" + name + ".json")); }
     JsonNode fixture(String name) throws Exception { return json.parse(fixtureBytes(name)); }
+
+    @Test void sharedSyntheticCasesMatchSpringContract() throws Exception {
+        JsonNode cases = json.parse(Files.readAllBytes(Path.of("../docs/api/xai/v1/contract-test-cases.json"))).get("cases");
+        for (JsonNode testCase : cases) {
+            String name = testCase.get("name").asText();
+            JsonNode sample = fixture(testCase.get("fixture").asText().replace(".json", ""));
+            if (testCase.has("path")) {
+                JsonNode path = testCase.get("path");
+                JsonNode parent = sample;
+                for (int i = 0; i < path.size() - 1; i++) {
+                    JsonNode key = path.get(i);
+                    parent = key.isNumber() ? parent.get(key.asInt()) : parent.get(key.asText());
+                }
+                JsonNode key = path.get(path.size() - 1);
+                if (parent instanceof ObjectNode object) {
+                    if (testCase.path("remove").asBoolean()) object.remove(key.asText());
+                    else object.set(key.asText(), testCase.get("value"));
+                } else if (parent instanceof ArrayNode array) {
+                    if (testCase.path("remove").asBoolean()) array.remove(key.asInt());
+                    else array.set(key.asInt(), testCase.get("value"));
+                } else fail("Unsupported path in " + name);
+            }
+            String definition = testCase.get("schema").asText();
+            if (testCase.get("valid").asBoolean()) {
+                assertDoesNotThrow(() -> json.require(definition, sample, ExplanationFailure.Code.ENGINE_INVALID_RESPONSE), name);
+            } else {
+                assertThrows(ExplanationFailure.class,
+                        () -> json.require(definition, sample, ExplanationFailure.Code.ENGINE_INVALID_RESPONSE), name);
+            }
+        }
+    }
 
     @Test void validatesSharedShapAndLimeWithoutTreatingLimeAsAdditive() throws Exception {
         JsonNode request = fixture("internal-request"); validator.request(request);

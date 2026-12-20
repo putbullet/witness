@@ -89,6 +89,24 @@ class ApiDocumentationIntegrationTests {
         assertFalse(spec.path("paths").has("/internal/predictions/classify"));
         assertTrue(spec.path("paths").path("/api/analyses").path("post")
                 .path("responses").has("202"));
+        JsonNode explanation = spec.path("paths").path("/api/analyses/{analysisId}/explanations").path("post");
+        JsonNode contract = mapper.readTree(Files.readAllBytes(
+                Path.of("../docs/api/xai/v1/public.openapi.json")));
+        JsonNode contractOperation = contract.path("paths")
+                .path("/api/analyses/{analysisId}/explanations").path("post");
+        assertEquals(contractOperation.path("operationId").asText(), explanation.path("operationId").asText());
+        String requestRef = explanation.path("requestBody").path("content")
+                .path("application/json").path("schema").path("$ref").asText();
+        assertTrue(requestRef.startsWith("#/components/schemas/"), requestRef);
+        JsonNode requestSchema = spec.path("components").path("schemas")
+                .path(requestRef.substring("#/components/schemas/".length()));
+        assertTrue(requestSchema.path("properties").has("observationId"));
+        assertTrue(requestSchema.path("properties").has("method"));
+        assertEquals(2, requestSchema.path("properties").size());
+        for (String code : new String[]{"200", "400", "401", "403", "404", "409", "413", "429", "502", "503", "504"}) {
+            assertTrue(contractOperation.path("responses").has(code), "contract " + code);
+            assertTrue(explanation.path("responses").has(code), "runtime " + code);
+        }
         assertTrue(spec.path("paths").path("/api/analyses").path("post")
                 .path("parameters").toString().contains("X-CSRF-TOKEN"));
         assertFalse(spec.path("paths").path("/api/analyses").path("post")

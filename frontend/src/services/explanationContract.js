@@ -44,8 +44,12 @@ function matches(rule, value, depth = 0) {
   return true;
 }
 
+export function validContractShape(definition, value) {
+  return Object.hasOwn(schema.definitions, definition) && matches(schema.definitions[definition], value);
+}
+
 export function validExplanation(value, expected) {
-  if (!matches(schema.definitions.ExplanationResponse, value)) return false;
+  if (!validContractShape('ExplanationResponse', value)) return false;
   const id = value.identity;
   if (id.analysisId !== expected.analysisId || id.observationId !== expected.observationId
     || id.flowIndex !== expected.flowIndex || id.predictedClass !== expected.predictedClass

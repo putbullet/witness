@@ -157,6 +157,18 @@ assert.equal(validators.PublicRequest({ observationId: ' ', method: 'SHAP' }), f
 v = copy(success); v.shap.featurePerturbation = 'TREE_PATH_DEPENDENT'; v.calculation.referenceData = null;
 assert(validators.ExplanationResponse(v));
 semantic(v);
+const contractCases = read('contract-test-cases.json').cases;
+for (const testCase of contractCases) {
+  const sample = read(`fixtures/${testCase.fixture}`);
+  if (testCase.path) {
+    const parent = testCase.path.slice(0, -1).reduce((node, key) => node[key], sample);
+    const key = testCase.path.at(-1);
+    if (testCase.remove) delete parent[key];
+    else parent[key] = testCase.value;
+  }
+  assert.equal(validators[testCase.schema](sample), testCase.valid,
+    `${testCase.name}: ${JSON.stringify(validators[testCase.schema].errors)}`);
+}
 // Validate the real integrated model's metadata separately from invented explanation fixtures.
 const profile = read('integrated-model-profile.json');
 assert.equal(profile.kind, 'MODEL_COMPATIBILITY_METADATA_ONLY');
@@ -192,5 +204,5 @@ assert.equal(profile.strictColumnOrder, true);
 assert.equal(new Set(profile.featureOrder).size, 58);
 assert(profile.featureOrder.length <= schemas.definitions.InternalRequest.properties.features.maxItems);
 assert(profile.modelVersion.length <= schemas.definitions.Identity.properties.modelVersion.maxLength);
-console.log(`Validated ${Object.keys(validators).length} schemas, ${operations} contract operations, ${checked} fixtures, ${examples} OpenAPI example links and 14 negative controls.`);
+console.log(`Validated ${Object.keys(validators).length} schemas, ${operations} contract operations, ${checked} fixtures, ${examples} OpenAPI example links, 14 semantic controls and ${contractCases.length} shared cross-layer cases.`);
 console.log('Verified integrated v1.2.0 artifact/preprocessor/catalog hashes, 58-feature ordering, reference fixtures and class mapping; no explanation outputs generated.');
