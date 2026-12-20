@@ -23,7 +23,7 @@ integrity-mismatched captures, but accepts non-IP packets and snaplen-truncated
 payloads. For analysis, the observations route also checks capture integrity,
 extracts flows with CICFlowMeter, applies the loaded manifest's feature contract,
 and returns a complete batch for classification. No predictions are returned
-unless an approved compatible model is loaded. SHAP explanations are separate.
+unless an approved compatible model is loaded. Both SHAP (`WIT-15`) and LIME (`WIT-18`) explanations are served through the authenticated internal `POST /internal/explanations` endpoint.
 
 Preview requires the backend to verify ownership and `AVAILABLE` status first.
 It streams the complete capture for statistics and returns at most 50 packet
@@ -59,7 +59,29 @@ rejects concurrent requests with 429. Request and response bodies are capped
 at 256 KiB. The engine validates the original WIT-58 shared JSON Schema,
 reproduces the persisted class and probability scores, verifies target index,
 feature order and units, and returns the approved reference metadata and
-actual LIME output. SHAP remains unavailable until WIT-15 supplies its method.
+actual LIME output.
+
+## SHAP (WIT-15)
+
+`app.services.explainer.ShapTreeExplainerService` computes deterministic local
+TreeSHAP attributions in **RAW** log-odds/margin output space (`outputSpace: "RAW"`,
+`featurePerturbation: "TREE_PATH_DEPENDENT"`, `approximate: false`, `referenceData: null`)
+using the exact same verified CatBoost model, `FeatureSchemaContract`, and prepared
+observation input that produced the persisted prediction.
+
+- **Class selection & orientation:** For binary CatBoost models (`RawFormulaVal` explains
+  `classes_[1]`), `classes_[0]` targets (such as `ATTACK` / `MALICIOUS` in
+  `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0`) negate the raw output, baseline, and signed
+  SHAP vector together so positive values always increase the target class's raw margin.
+  For multiclass models, `targetClassIndex` selects that exact class logit.
+- **Independent additivity gate:** `modelOutput` is evaluated independently via
+  `model.predict(..., prediction_type="RawFormulaVal")`, never reconstructed by summing
+  SHAP contributions. Calculations failing
+  `|modelOutput - (baseline + sum(contributions))| <= 1e-6 + 1e-5 * |modelOutput|`
+  fail closed with `ENGINE_INVALID_RESPONSE` (`500`).
+- **Non-causality & semantics:** Signed SHAP contributions explain local model behavior
+  in RAW log-odds/logit units; they are **not** probabilities, percentages, or causal
+  proof of an attack. See [WIT-15 implementation & WIT-16 handoff](../docs/testing/wit-15-individual-shap-explanation.md).
 
 ### Operator provisioning
 
