@@ -1,0 +1,89 @@
+.explanation-panel {
+  margin: 1.5rem 0 2rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  background: var(--color-surface-quiet);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.explanation-panel h2 {
+  margin: 0;
+  color: var(--color-ink);
+  font-size: 1.15rem;
+}
+
+.explanation-panel__intro {
+  margin: 0.4rem 0 1.25rem;
+}
+
+.explanation-panel__controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 0.75rem;
+}
+
+.explanation-panel__field {
+  display: grid;
+  gap: 0.3rem;
+  flex: 1 1 12rem;
+  min-width: 0;
+}
+
+.explanation-panel__field label {
+  color: var(--color-ink);
+  font-size: 0.8rem;
+  font-weight: 600;
+}
+
+.explanation-panel__field select {
+  width: 100%;
+  min-height: 2.75rem;
+  padding: 0.55rem 0.7rem;
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border-strong);
+  border-radius: 0.5rem;
+  font: inherit;
+}
+
+.explanation-panel__message {
+  margin: 1rem 0 0;
+  padding: 0.75rem 0.9rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  color: var(--color-muted);
+}
+
+.explanation-panel__message .capture-button {
+  margin-left: 0.6rem;
+}
+
+.explanation-panel__message--error {
+  color: var(--color-danger);
+  border-color: color-mix(in srgb, var(--color-danger) 30%, white);
+  background: color-mix(in srgb, var(--color-danger) 4%, white);
+}
+
+.explanation-panel__output {
+  margin: 0.8rem 0 0;
+  font-size: 0.88rem;
+}
+
+.explanation-panel__provenance {
+  margin-top: 1.25rem;
+  color: var(--color-muted);
+  font-size: 0.86rem;
+}
+
+.explanation-panel__provenance summary {
+  width: fit-content;
+  color: var(--color-brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.explanation-panel__provenance code {
+  overflow-wrap: anywhere;
+}

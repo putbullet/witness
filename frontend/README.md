@@ -59,7 +59,7 @@ upload limits.
 - If no approved ML model is active in PostgreSQL (`503 MODEL_UNAVAILABLE`), the UI displays an explicit unavailability error without fabricating analysis progress or predictions.
 - `/espace/analyses` displays paginated personal analysis history (`GET /api/analyses?page=...`) and polls automatically while any job is `PENDING` or `RUNNING`.
 - Completed analyses link to `/espace/analyses/:analysisId/results` (and `/espace/captures/:captureId/latest-results`), displaying global flow counts (`Normal` vs `Suspicious`), model version, network flow metadata (`IP:port`, protocol), predicted class, model score, suspicious probability, `all`/`normal`/`suspicious` filtering, and CSV export (`GET /api/analyses/:id/results/export.csv`).
-- SHAP explainability currently renders an explicit **unavailable** status explaining that backend SHAP orchestration/endpoints are not yet exposed, and clarifying that SHAP attributions represent feature influence rather than causal proof.
+- The results page requests SHAP explanations through the authenticated API and displays signed local contributions in a ranked chart and a complete accessible table. If the backend cannot provide an explanation, the page shows its availability error; no demo explanation is displayed in the application. Live SHAP validation still depends on the WIT-15 backend implementation.
 
 ## Run with Docker
 
@@ -124,7 +124,8 @@ After changing `.env.local`, restart Vite. For Docker, this value is provided at
 - `pages/AdminUsersPage.jsx`: USER account search, creation, editing and deactivation.
 - `pages/CapturesPage.jsx`: personal capture management.
 - `pages/AnalysisHistoryPage.jsx`: paginated analysis history (`GET /api/analyses`) with live polling for `PENDING`/`RUNNING` jobs.
-- `pages/AnalysisResultsPage.jsx`: completed analysis summary, flow classification table, filtering, CSV export, and honest SHAP unavailability notice.
+- `pages/AnalysisResultsPage.jsx`: completed analysis summary, flow classification table, filtering, CSV export, and the explanation panel.
+- `components/ShapContributionChart.jsx`: signed SHAP contributions, ranked view, full feature table, and response context.
 - `services/apiConfig.js`: API base URL.
 - `services/sessionService.js`: CSRF, sign-in, and account lookup requests.
 - `services/userManagementService.js`: ADMIN-only account listing, editing and deactivation.

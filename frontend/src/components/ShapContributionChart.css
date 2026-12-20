@@ -1,0 +1,236 @@
+.shap-chart {
+  margin-top: 1.25rem;
+  padding: clamp(1rem, 2.5vw, 1.5rem);
+  color: var(--color-ink);
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.shap-chart__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.shap-chart__eyebrow {
+  margin: 0 0 0.2rem;
+  color: var(--color-brand);
+  font-size: 0.72rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+}
+
+.shap-chart h3 {
+  margin: 0;
+  font-size: clamp(1.2rem, 2vw, 1.5rem);
+  letter-spacing: -0.025em;
+}
+
+.shap-chart__space {
+  padding: 0.3rem 0.6rem;
+  color: var(--color-brand);
+  background: color-mix(in srgb, var(--color-brand) 9%, white);
+  border: 1px solid color-mix(in srgb, var(--color-brand) 24%, white);
+  border-radius: 0.4rem;
+  font-size: 0.78rem;
+  font-weight: 650;
+}
+
+.shap-chart__context,
+.shap-chart__intro,
+.shap-chart__count {
+  color: var(--color-muted);
+  font-size: 0.86rem;
+}
+
+.shap-chart__context {
+  overflow-wrap: anywhere;
+}
+
+.shap-chart__context strong {
+  color: var(--color-ink);
+  font-weight: 600;
+}
+
+.shap-chart__intro {
+  max-width: 64ch;
+}
+
+.shap-chart__axis {
+  display: flex;
+  justify-content: space-between;
+  gap: 1rem;
+  margin: 1.3rem 0 0.45rem;
+  padding-left: clamp(8rem, 25%, 14rem);
+  padding-right: 10rem;
+  color: var(--color-muted);
+  font-size: 0.72rem;
+  font-weight: 600;
+}
+
+.shap-chart__axis span:last-child {
+  text-align: right;
+}
+
+.shap-chart__list {
+  display: grid;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.shap-chart__row {
+  display: grid;
+  grid-template-columns: minmax(8rem, 1.35fr) minmax(10rem, 2.2fr) minmax(9rem, 1fr);
+  align-items: center;
+  gap: 0.85rem;
+  min-width: 0;
+  padding: 0.7rem 0;
+  border-bottom: 1px solid var(--color-border);
+}
+
+.shap-chart__feature {
+  font-size: 0.85rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.shap-chart__track {
+  position: relative;
+  display: block;
+  height: 1.25rem;
+  background: linear-gradient(to right, color-mix(in srgb, var(--color-danger) 8%, white) 0 50%, color-mix(in srgb, var(--color-brand) 9%, white) 50% 100%);
+  border-radius: 0.25rem;
+}
+
+.shap-chart__track::after {
+  position: absolute;
+  top: -0.2rem;
+  bottom: -0.2rem;
+  left: calc(50% - 1px);
+  width: 2px;
+  background: var(--color-muted);
+  content: '';
+}
+
+.shap-chart__bar {
+  position: absolute;
+  top: 0.2rem;
+  height: 0.85rem;
+  border-radius: 0.2rem;
+}
+
+.shap-chart__bar--positive {
+  background: var(--color-brand);
+}
+
+.shap-chart__bar--negative {
+  background: var(--color-danger);
+}
+
+.shap-chart__zero {
+  position: absolute;
+  top: 0.35rem;
+  left: calc(50% - 0.3rem);
+  width: 0.6rem;
+  height: 0.6rem;
+  background: var(--color-ink);
+  border-radius: 50%;
+  z-index: 1;
+}
+
+.shap-chart__reading {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 0.05rem;
+  text-align: right;
+}
+
+.shap-chart__reading strong,
+.shap-chart__details td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+}
+
+.shap-chart__reading strong {
+  font-size: 0.88rem;
+}
+
+.shap-chart__reading small {
+  color: var(--color-muted);
+  font-size: 0.68rem;
+}
+
+.shap-chart__count {
+  margin: 0.75rem 0 1rem;
+}
+
+.shap-chart__details {
+  padding-top: 0.8rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.shap-chart__details summary {
+  width: fit-content;
+  color: var(--color-brand);
+  font-size: 0.86rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.shap-chart__table-scroll {
+  max-height: 26rem;
+  margin-top: 0.8rem;
+  overflow: auto;
+}
+
+.shap-chart__details table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.shap-chart__details caption {
+  padding: 0.5rem 0;
+  color: var(--color-muted);
+  text-align: left;
+}
+
+.shap-chart__details th,
+.shap-chart__details td {
+  padding: 0.55rem 0.7rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.shap-chart__details thead {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface-quiet);
+}
+
+@media (max-width: 700px) {
+  .shap-chart__axis {
+    padding: 0;
+  }
+
+  .shap-chart__row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: 0.4rem 0.75rem;
+  }
+
+  .shap-chart__track {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+
+  .shap-chart__reading {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
