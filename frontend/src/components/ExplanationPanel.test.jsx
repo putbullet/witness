@@ -80,6 +80,18 @@ describe('minimal explanation interaction', () => {
     await screen.findByText('Sign in again');
   });
 
+  it('abandons both comparison requests when the observation changes', () => {
+    requestExplanation.mockImplementation(() => new Promise(() => {}));
+    show();
+    fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
+    const signals = requestExplanation.mock.calls.map(([, options]) => options.signal);
+    expect(signals).toHaveLength(2);
+    fireEvent.change(screen.getByLabelText('Observation'), { target: { value: 'other-flow' } });
+    expect(signals.every((signal) => signal.aborted)).toBe(true);
+    expect(screen.getByRole('button', { name: 'Load both explanations' })).toBeVisible();
+    expect(screen.queryByText(/Feature-by-feature view/)).toBeNull();
+  });
+
   it('explains the absence of observations without requesting a response', () => {
     render(<MemoryRouter><ExplanationPanel results={{ ...results, predictions: [] }} /></MemoryRouter>);
     expect(screen.getByText('No observations are available on this page to explain.')).toBeVisible();

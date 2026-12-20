@@ -1,3 +1,4 @@
+import { useId } from 'react';
 import './ShapContributionChart.css';
 
 const VISIBLE_FEATURES = 8;
@@ -12,7 +13,8 @@ function direction(value) {
   return 'No change';
 }
 
-export default function ShapContributionChart({ explanation }) {
+export default function ShapContributionChart({ explanation, compact = false }) {
+  const titleId = useId();
   const contributions = explanation.shap.contributions;
   const ranked = contributions.map((entry, index) => ({ ...entry, index }))
     .sort((a, b) => Math.abs(b.value) - Math.abs(a.value) || a.index - b.index);
@@ -22,11 +24,11 @@ export default function ShapContributionChart({ explanation }) {
   const outputSpace = explanation.outputSpace;
 
   return (
-    <section className="shap-chart" aria-labelledby="shap-chart-title">
+    <section className={`shap-chart${compact ? ' shap-chart--compact' : ''}`} aria-labelledby={titleId}>
       <div className="shap-chart__heading">
         <div>
           <p className="shap-chart__eyebrow">Local feature influence</p>
-          <h3 id="shap-chart-title">What moved this prediction?</h3>
+          <h3 id={titleId}>What moved this prediction?</h3>
         </div>
         <span className="shap-chart__space">SHAP · {outputSpace}</span>
       </div>

@@ -214,6 +214,25 @@
   background: var(--color-surface-quiet);
 }
 
+.shap-chart--compact .shap-chart__axis {
+  padding: 0;
+}
+
+.shap-chart--compact .shap-chart__row {
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.4rem 0.75rem;
+}
+
+.shap-chart--compact .shap-chart__track {
+  grid-column: 1 / -1;
+  grid-row: 2;
+}
+
+.shap-chart--compact .shap-chart__reading {
+  grid-column: 2;
+  grid-row: 1;
+}
+
 @media (max-width: 700px) {
   .shap-chart__axis {
     padding: 0;
