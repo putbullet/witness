@@ -22,6 +22,8 @@ describe('minimal explanation interaction', () => {
     expect(screen.getByRole('status')).toHaveTextContent('Calculating explanation');
     expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeDisabled();
     await screen.findByText(/Actual model output:/);
+    expect(screen.getByRole('list', { name: 'Largest absolute SHAP contributions' })).toBeVisible();
+    expect(screen.getByText('SHAP · RAW')).toBeVisible();
     expect(screen.getByText(/RAW margin, not a probability/)).toBeVisible();
     expect(screen.getByText(/do not establish causality/)).toBeVisible();
     expect(requestExplanation).toHaveBeenCalledTimes(1);
@@ -56,6 +58,7 @@ describe('minimal explanation interaction', () => {
     requestExplanation.mockRejectedValue(new Error('This explanation is not available yet. Try again later.')); show();
     fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
     await screen.findByRole('alert');
+    expect(screen.queryByRole('list', { name: 'Largest absolute SHAP contributions' })).toBeNull();
     expect(requestExplanation).toHaveBeenCalledTimes(1);
     expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeEnabled();
   });
@@ -75,5 +78,12 @@ describe('minimal explanation interaction', () => {
     requestExplanation.mockRejectedValue(Object.assign(new Error('Expired'), { status: 401 })); show();
     fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
     await screen.findByText('Sign in again');
+  });
+
+  it('explains the absence of observations without requesting a response', () => {
+    render(<MemoryRouter><ExplanationPanel results={{ ...results, predictions: [] }} /></MemoryRouter>);
+    expect(screen.getByText('No observations are available on this page to explain.')).toBeVisible();
+    expect(screen.queryByRole('button', { name: 'Explain prediction' })).toBeNull();
+    expect(requestExplanation).not.toHaveBeenCalled();
   });
 });
