@@ -26,6 +26,7 @@ from app.main import (
     predictor as app_predictor,
 )
 from app.services.explainer import ShapTreeExplainerService
+from app.services.lime_explainer import LimeExplanationService
 from app.services.predictor import (
     CatBoostPredictor,
     ClassificationError,
@@ -624,6 +625,128 @@ class ModelApprovalTests(unittest.TestCase):
         manifest["extractor_version"] = "0.0.0"
         self.manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
         self.assert_rejected_before_load("MODEL_MANIFEST_INVALID")
+
+
+class LimeExplanationTests(unittest.TestCase):
+    def setUp(self) -> None:
+        self.directory = tempfile.TemporaryDirectory()
+        self.addCleanup(self.directory.cleanup)
+        self.manifest_path = _train_temp_model(Path(self.directory.name))
+        self.predictor = CatBoostPredictor()
+        self.manifest = _load(self.predictor, self.manifest_path)
+        self.reference = pd.DataFrame(
+            [
+                [1.0, 2.0, 100.0],
+                [1.1, 3.0, 120.0],
+                [0.9, 2.0, 95.0],
+                [0.01, 50.0, 9000.0],
+                [0.02, 55.0, 9500.0],
+                [0.015, 52.0, 9200.0],
+            ],
+            columns=self.manifest.feature_schema,
+        )
+
+    def service(self) -> LimeExplanationService:
+        return LimeExplanationService(
+            self.predictor,
+            self.reference,
+            reference_id="synthetic-wit18-v1",
+            reference_model_version=self.manifest.model_version,
+        )
+
+    def observation(self, row: int) -> ObservationInput:
+        return ObservationInput(f"flow-{row}", row, self.reference.iloc[row].to_dict())
+
+    def test_explains_both_predicted_classes_reproducibly(self) -> None:
+        service = self.service()
+        for row in (0, 3):
+            with self.subTest(row=row):
+                observation = self.observation(row)
+                prediction = self.predictor.predict_observations([observation]).predictions[0]
+                options = {
+                    "expected_model_version": self.manifest.model_version,
+                    "explained_class": prediction.predicted_class,
+                    "num_samples": 256,
+                }
+                explanation = service.explain_observation(observation, **options)
+                repeated = service.explain_observation(observation, **options)
+                self.assertEqual(explanation, repeated)
+                self.assertEqual(explanation.observation_id, observation.observation_id)
+                self.assertEqual(explanation.model_version, self.manifest.model_version)
+                self.assertEqual(explanation.output_space, "PROBABILITY")
+                self.assertEqual(explanation.explained_class, prediction.predicted_class)
+                self.assertAlmostEqual(explanation.model_probability, prediction.confidence)
+                self.assertEqual(
+                    {item.feature for item in explanation.contributions},
+                    set(self.manifest.feature_schema),
+                )
+                for item in explanation.contributions:
+                    self.assertIn(item.feature, item.condition)
+                    self.assertTrue(np.isfinite(item.weight))
+                self.assertEqual(explanation.reference_id, "synthetic-wit18-v1")
+                self.assertEqual(explanation.reference_row_count, len(self.reference))
+                self.assertEqual(explanation.random_seed, 42)
+                self.assertEqual(self.predictor.predict_observations([observation]).predictions[0], prediction)
+
+    def test_rejects_wrong_class_and_version(self) -> None:
+        service = self.service()
+        with self.assertRaises(ClassificationError) as mismatched:
+            service.explain_observation(
+                self.observation(0), expected_model_version="different", explained_class="BENIGN"
+            )
+        self.assertEqual(mismatched.exception.code, "MODEL_VERSION_MISMATCH")
+        with self.assertRaises(ClassificationError) as wrong_class:
+            service.explain_observation(
+                self.observation(0),
+                expected_model_version=self.manifest.model_version,
+                explained_class="unknown",
+            )
+        self.assertEqual(wrong_class.exception.code, "EXPLAINED_CLASS_MISMATCH")
+
+    def test_multiclass_explains_the_mapped_attack_class(self) -> None:
+        manifest_path = _train_temp_model(Path(self.directory.name), multiclass=True)
+        manifest_data = json.loads(manifest_path.read_text(encoding="utf-8"))
+        manifest_data["label_mapping"] = {"DDoS": "Denial of service"}
+        manifest_path.write_text(json.dumps(manifest_data), encoding="utf-8")
+        self.manifest = _load(self.predictor, manifest_path)
+        self.reference.loc[len(self.reference)] = [0.5, 1.0, 50.0]
+        self.reference.loc[len(self.reference)] = [0.6, 1.0, 45.0]
+        observation = self.observation(3)
+        prediction = self.predictor.predict_observations([observation]).predictions[0]
+        self.assertEqual(prediction.predicted_class, "Denial of service")
+        explanation = self.service().explain_observation(
+            observation,
+            expected_model_version=self.manifest.model_version,
+            explained_class=prediction.predicted_class,
+            num_samples=256,
+        )
+        self.assertEqual(explanation.explained_class, prediction.predicted_class)
+        raw_classes = [str(label) for label in self.predictor.model.classes_]
+        expected = self.predictor.predict_prepared_probabilities(
+            self.reference.iloc[[3]], expected_model_version=self.manifest.model_version
+        )[0, raw_classes.index("DDoS")]
+        self.assertAlmostEqual(explanation.model_probability, expected)
+
+    def test_rejects_invalid_background(self) -> None:
+        with self.assertRaises(ClassificationError) as invalid:
+            LimeExplanationService(
+                self.predictor,
+                self.reference.assign(flow_duration=np.nan),
+                reference_id="synthetic",
+                reference_model_version=self.manifest.model_version,
+            )
+        self.assertEqual(invalid.exception.code, "INVALID_REFERENCE")
+
+    def test_deadline_fails_explicitly(self) -> None:
+        with patch("app.services.lime_explainer.monotonic", side_effect=[0.0, 2.0]):
+            with self.assertRaises(ClassificationError) as expired:
+                self.service().explain_observation(
+                    self.observation(0),
+                    expected_model_version=self.manifest.model_version,
+                    explained_class="BENIGN",
+                    timeout_seconds=1.0,
+                )
+        self.assertEqual(expired.exception.code, "EXPLANATION_TIMEOUT")
 
 
 if __name__ == "__main__":

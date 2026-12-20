@@ -6,10 +6,11 @@ RUN apt-get update \
     && apt-get install -y --no-install-recommends libgomp1 \
     && rm -rf /var/lib/apt/lists/*
 
-COPY requirements-lock.txt ./requirements-lock.txt
+COPY engine/requirements-lock.txt ./requirements-lock.txt
 RUN python -m pip install --no-cache-dir -r requirements-lock.txt
 
-COPY app/ ./app/
+COPY engine/app/ ./app/
+COPY docs/api/xai/v1/schemas.json ./xai/schemas.json
 
 RUN groupadd --gid 10001 witness \
     && useradd --uid 10001 --gid witness --create-home --home-dir /home/witness --shell /usr/sbin/nologin witness \

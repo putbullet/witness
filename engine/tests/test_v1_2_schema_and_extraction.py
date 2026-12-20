@@ -24,6 +24,7 @@ from app.main import PrepareCaptureRequest, app, lifespan, prepare_capture_obser
 from app.services.calibration import ProbabilityCalibrator
 from app.services.cic_unsw_extractor import extract_cic_unsw_to_csv
 from app.services.flow_extractor import FlowExtractionError, extract_flows_from_capture
+from app.services.lime_explainer import LimeExplanationService
 from app.services.predictor import CatBoostPredictor, ClassificationError, ObservationInput
 from app.services.preprocessing import (
     FeatureSchemaContract,
@@ -291,6 +292,21 @@ class WitnessV12SchemaAndExtractionTests(unittest.TestCase):
             self.assertAlmostEqual(batch.predictions[1].malicious_probability, float(expected_cal[1, atk_idx]), places=6)
             self.assertEqual(batch.predictions[0].canonical_label, "BENIGN")
             self.assertEqual(batch.predictions[1].canonical_label, "MALICIOUS")
+
+            lime_service = LimeExplanationService(
+                predictor,
+                X,
+                reference_id="synthetic-calibration-reference",
+                reference_model_version="WITNESS-Test-v1.2.0",
+            )
+            for observation, prediction in zip(obs, batch.predictions, strict=True):
+                explanation = lime_service.explain_observation(
+                    observation,
+                    expected_model_version=batch.model_version,
+                    explained_class=prediction.predicted_class,
+                    num_samples=256,
+                )
+                self.assertAlmostEqual(explanation.model_probability, prediction.confidence, places=6)
 
             # Tampering with calibrator bytes must fail SHA-256 verification before loading
             cal_path.write_bytes(b"corrupted-bytes")

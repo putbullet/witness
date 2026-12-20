@@ -453,26 +453,9 @@ class CatBoostPredictor:
             rows.append(row_values)
 
         feature_df = pd.DataFrame(rows, columns=expected_cols)
-        try:
-            probabilities = np.asarray(self._model.predict_proba(feature_df), dtype=np.float64)
-        except Exception as exc:
-            raise ClassificationError("INFERENCE_FAILED", "Model inference failed.") from exc
-
-        if probabilities.shape != (len(observations), len(self._classes)):
-            raise ClassificationError(
-                "INFERENCE_FAILED",
-                f"Unexpected probability matrix shape {probabilities.shape}.",
-            )
-        if not np.isfinite(probabilities).all():
-            raise ClassificationError("INFERENCE_FAILED", "Model emitted non-finite probabilities.")
-        if self._calibrator is not None:
-            probabilities = self._calibrator.calibrate_proba_matrix(
-                probabilities,
-                self._classes,
-                label_mapping=dict(self._manifest.label_mapping),
-            )
-            if not np.isfinite(probabilities).all():
-                raise ClassificationError("INFERENCE_FAILED", "Calibrator emitted non-finite probabilities.")
+        probabilities = self.predict_prepared_probabilities(
+            feature_df, expected_model_version=self._manifest.model_version
+        )
 
         benign_raw_classes = {
             raw_cls
@@ -575,3 +558,39 @@ class CatBoostPredictor:
             complete=True,
             predictions=predictions,
         )
+
+    def predict_prepared_probabilities(
+        self, features: pd.DataFrame, *, expected_model_version: str
+    ) -> np.ndarray:
+        """Score prepared feature rows in model class order, including calibration."""
+        if not self.is_ready:
+            raise ModelNotReadyError()
+        assert self._model is not None
+        assert self._manifest is not None
+        if expected_model_version != self._manifest.model_version:
+            raise ClassificationError("MODEL_VERSION_MISMATCH", "Expected model version differs from the loaded model.")
+        if tuple(features.columns) != self._manifest.feature_schema:
+            raise ClassificationError("SCHEMA_MISMATCH", "Prepared feature order differs from the model schema.")
+        if features.empty or not np.isfinite(features.to_numpy(dtype=np.float64)).all():
+            raise ClassificationError("INVALID_OBSERVATIONS", "Prepared features must contain finite values.")
+
+        try:
+            probabilities = np.asarray(self._model.predict_proba(features), dtype=np.float64)
+        except Exception as exc:
+            raise ClassificationError("INFERENCE_FAILED", "Model inference failed.") from exc
+        if probabilities.shape != (len(features), len(self._classes)):
+            raise ClassificationError(
+                "INFERENCE_FAILED",
+                f"Unexpected probability matrix shape {probabilities.shape}.",
+            )
+        if not np.isfinite(probabilities).all():
+            raise ClassificationError("INFERENCE_FAILED", "Model emitted non-finite probabilities.")
+        if self._calibrator is not None:
+            probabilities = self._calibrator.calibrate_proba_matrix(
+                probabilities,
+                self._classes,
+                label_mapping=dict(self._manifest.label_mapping),
+            )
+            if not np.isfinite(probabilities).all():
+                raise ClassificationError("INFERENCE_FAILED", "Calibrator emitted non-finite probabilities.")
+        return probabilities
