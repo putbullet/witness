@@ -16,6 +16,10 @@ from pathlib import Path
 
 import pandas as pd
 
+from app.services.explainer import (
+    SHAP_IMPLEMENTATION_VERSION,
+    ShapTreeExplainerService,
+)
 from app.services.explanation_contract import (
     MAX_BODY_BYTES,
     ExplanationError,
@@ -30,7 +34,7 @@ from app.services.predictor import (
     ObservationInput,
     _checked_file,
 )
-from app.services.preprocessing import FeatureSchemaContract
+from app.services.preprocessing import FeatureSchemaContract, FlowPreprocessor
 
 MAX_REFERENCE_BYTES = 16 * 1024 * 1024
 
@@ -161,11 +165,14 @@ def load_reference(profile: dict, feature_names: tuple[str, ...]) -> tuple[pd.Da
         raise ExplanationError("EXPLANATION_UNAVAILABLE") from exc
 
 
-def calculate_lime(request: dict, predictor: CatBoostPredictor, contract: FeatureSchemaContract) -> dict:
+def _verify_and_predict_observation(
+    request: dict,
+    predictor: CatBoostPredictor,
+    contract: FeatureSchemaContract,
+) -> tuple[dict, ObservationInput, str, int]:
+    """Validate WIT-58 request, provenance, target class, and prediction reproducibility."""
     if not validator("InternalRequest").is_valid(request):
         raise ExplanationError("FEATURES_UNAVAILABLE")
-    if request["method"] != "LIME":
-        raise ExplanationError("EXPLANATION_UNAVAILABLE")
     profile = verified_profile(request, predictor, contract)
     manifest = predictor.manifest
     assert manifest is not None
@@ -173,11 +180,12 @@ def calculate_lime(request: dict, predictor: CatBoostPredictor, contract: Featur
     classes = profile["classes"]
     mapped = [manifest.label_mapping.get(label, label) for label in classes]
     target = identity["targetClass"]
+    target_class_index = int(identity["targetClassIndex"])
     if (
         int(identity["predictionId"]) > 2**63 - 1
         or target != identity["predictedClass"]
         or mapped.count(target) != 1
-        or mapped.index(target) != identity["targetClassIndex"]
+        or mapped.index(target) != target_class_index
     ):
         raise ExplanationError("FEATURES_UNAVAILABLE")
 
@@ -201,6 +209,81 @@ def calculate_lime(request: dict, predictor: CatBoostPredictor, contract: Featur
         or (expected["confidence"] is not None and not close(prediction.confidence, expected["confidence"]))
     ):
         raise ExplanationError("FEATURES_UNAVAILABLE")
+
+    return profile, observation, target, target_class_index
+
+
+def calculate_shap(
+    request: dict,
+    predictor: CatBoostPredictor,
+    contract: FeatureSchemaContract,
+    *,
+    preprocessor: FlowPreprocessor | None = None,
+) -> dict:
+    """Compute a verified WIT-58 individual SHAP explanation."""
+    if not validator("InternalRequest").is_valid(request):
+        raise ExplanationError("FEATURES_UNAVAILABLE")
+    if request["method"] != "SHAP":
+        raise ExplanationError("EXPLANATION_UNAVAILABLE")
+    _, observation, target, target_class_index = _verify_and_predict_observation(
+        request, predictor, contract
+    )
+    manifest = predictor.manifest
+    assert manifest is not None
+
+    service = ShapTreeExplainerService.from_predictor(predictor)
+    result = service.explain_observation(
+        predictor,
+        observation,
+        expected_model_version=manifest.model_version,
+        explained_class=target,
+        target_class_index=target_class_index,
+        preprocessor=preprocessor,
+        timeout_seconds=request["timeoutMs"] / 1000,
+    )
+    response = {
+        "contractVersion": request["contractVersion"],
+        "identity": request["identity"],
+        "method": "SHAP",
+        "methodVersion": result.shap_version,
+        "outputSpace": result.output_space,
+        "features": request["features"],
+        "provenance": request["provenance"],
+        "calculation": {
+            "computedAt": datetime.now(timezone.utc).isoformat().replace("+00:00", "Z"),
+            "durationMs": 0,  # Parent records the complete worker wall time.
+            "implementationVersion": SHAP_IMPLEMENTATION_VERSION,
+            "referenceData": None,
+        },
+        "shap": {
+            "baseline": result.base_value,
+            "modelOutput": result.model_output,
+            "contributions": [
+                {"featureName": name, "value": result.contributions[name]}
+                for name in manifest.feature_schema
+            ],
+            "absoluteTolerance": result.absolute_tolerance,
+            "relativeTolerance": result.relative_tolerance,
+            "additivityResidual": result.additivity_residual,
+            "additivityValidated": result.additivity_validated,
+            "featurePerturbation": result.feature_perturbation,
+            "approximate": result.approximate,
+        },
+    }
+    if not validator("ShapResponse").is_valid(response):
+        raise ExplanationError("ENGINE_INVALID_RESPONSE")
+    return response
+
+
+def calculate_lime(request: dict, predictor: CatBoostPredictor, contract: FeatureSchemaContract) -> dict:
+    if not validator("InternalRequest").is_valid(request):
+        raise ExplanationError("FEATURES_UNAVAILABLE")
+    if request["method"] != "LIME":
+        raise ExplanationError("EXPLANATION_UNAVAILABLE")
+    profile, observation, target, _ = _verify_and_predict_observation(request, predictor, contract)
+    manifest = predictor.manifest
+    assert manifest is not None
+    identity = request["identity"]
 
     frame, reference = load_reference(profile, manifest.feature_schema)
     result = LimeExplanationService(
@@ -261,7 +344,17 @@ async def run(request: dict) -> dict:
             raise ExplanationError("HISTORICAL_MODEL_UNAVAILABLE") from exc
         if engine.analysis_preprocessor is None:
             raise ExplanationError("HISTORICAL_MODEL_UNAVAILABLE")
-        return calculate_lime(request, engine.predictor, engine.analysis_preprocessor.contract)
+        method = request.get("method") if isinstance(request, dict) else None
+        if method == "SHAP":
+            return calculate_shap(
+                request,
+                engine.predictor,
+                engine.analysis_preprocessor.contract,
+                preprocessor=engine.analysis_preprocessor,
+            )
+        if method == "LIME":
+            return calculate_lime(request, engine.predictor, engine.analysis_preprocessor.contract)
+        raise ExplanationError("EXPLANATION_UNAVAILABLE")
 
 
 def main() -> None:
@@ -277,9 +370,14 @@ def main() -> None:
         envelope = {"error": {
             "MODEL_VERSION_MISMATCH": "MODEL_VERSION_MISMATCH",
             "SCHEMA_MISMATCH": "FEATURE_SCHEMA_INCOMPATIBLE",
+            "MODEL_COMPATIBILITY_ERROR": "FEATURE_SCHEMA_INCOMPATIBLE",
             "INVALID_REFERENCE": "EXPLANATION_UNAVAILABLE",
+            "EXPLANATION_UNAVAILABLE": "EXPLANATION_UNAVAILABLE",
             "EXPLANATION_TIMEOUT": "EXPLANATION_TIMEOUT",
             "EXPLAINED_CLASS_MISMATCH": "FEATURES_UNAVAILABLE",
+            "INVALID_OBSERVATIONS": "FEATURES_UNAVAILABLE",
+            "ADDITIVITY_FAILED": "ENGINE_INVALID_RESPONSE",
+            "EXPLANATION_FAILED": "ENGINE_INVALID_RESPONSE",
         }.get(exc.code, "ENGINE_INVALID_RESPONSE")}
     except Exception:
         envelope = {"error": "ENGINE_INVALID_RESPONSE"}

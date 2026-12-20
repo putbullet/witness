@@ -800,7 +800,7 @@ def classify_observations(
 @app.post(
     "/internal/explanations",
     tags=["Explanations"],
-    summary="Explain a verified observation using LIME",
+    summary="Explain a verified observation using SHAP or LIME",
     dependencies=[Depends(internal_bearer)],
     response_class=JSONResponse,
     openapi_extra={
@@ -809,8 +809,8 @@ def classify_observations(
             "content": {"application/json": {"schema": openapi_schema("InternalRequest")}},
         },
         "responses": {
-            "200": {"description": "Complete LIME explanation", "content": {
-                "application/json": {"schema": openapi_schema("LimeResponse")}
+            "200": {"description": "Complete SHAP or LIME explanation", "content": {
+                "application/json": {"schema": openapi_schema("ExplanationResponse")}
             }},
             "422": {"description": "Invalid or incompatible request", "content": {
                 "application/json": {"schema": {"oneOf": [
