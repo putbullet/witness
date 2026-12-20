@@ -1,0 +1,217 @@
+.explanation-comparison {
+  margin-top: 1.5rem;
+  padding-top: 1.4rem;
+  border-top: 1px solid var(--color-border);
+}
+
+.explanation-comparison__heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.explanation-comparison__heading > div {
+  flex: 1 1 22rem;
+}
+
+.explanation-comparison h3,
+.explanation-comparison h4,
+.explanation-comparison h5 {
+  margin: 0;
+  color: var(--color-ink);
+}
+
+.explanation-comparison h3 {
+  font-size: 1.1rem;
+}
+
+.explanation-comparison__heading p {
+  max-width: 68ch;
+  margin: 0.4rem 0 0;
+  font-size: 0.88rem;
+}
+
+.explanation-comparison__identity {
+  margin: 1.1rem 0 0.7rem;
+  color: var(--color-ink);
+  font-size: 0.83rem;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.explanation-comparison__grid {
+  display: grid;
+  gap: 0.9rem;
+}
+
+.explanation-comparison__method {
+  min-width: 0;
+}
+
+.explanation-comparison__method > h4 {
+  margin-bottom: 0.45rem;
+  font-size: 0.9rem;
+}
+
+.explanation-comparison__method .shap-chart {
+  margin-top: 0;
+}
+
+.explanation-comparison__metadata {
+  margin: 0.45rem 0 0;
+  font-size: 0.8rem;
+  overflow-wrap: anywhere;
+}
+
+.explanation-comparison__state,
+.explanation-comparison__lime {
+  min-height: 10rem;
+  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+  color: var(--color-muted);
+}
+
+.explanation-comparison__state .capture-button {
+  margin-left: 0.5rem;
+}
+
+.explanation-comparison__state--error {
+  border-color: color-mix(in srgb, var(--color-danger) 30%, white);
+}
+
+.explanation-comparison__state--error p {
+  margin: 0 0 0.75rem;
+  color: var(--color-danger);
+}
+
+.explanation-comparison__eyebrow {
+  margin: 0 0 0.25rem;
+  color: var(--color-brand);
+  font-size: 0.77rem;
+  font-weight: 700;
+}
+
+.explanation-comparison__lime h5 {
+  font-size: 1.1rem;
+}
+
+.explanation-comparison__lime p {
+  font-size: 0.83rem;
+}
+
+.explanation-comparison__lime ol {
+  display: grid;
+  gap: 0;
+  margin: 1rem 0;
+  padding: 0;
+  list-style: none;
+}
+
+.explanation-comparison__lime li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.2rem 0.75rem;
+  padding: 0.6rem 0;
+  border-bottom: 1px solid var(--color-border);
+  font-size: 0.83rem;
+}
+
+.explanation-comparison__lime li strong {
+  color: var(--color-ink);
+}
+
+.explanation-comparison__lime li span {
+  grid-row: 2;
+  color: var(--color-muted);
+  overflow-wrap: anywhere;
+}
+
+.explanation-comparison__lime li b {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  color: var(--color-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.explanation-comparison__all-conditions {
+  margin: 0.8rem 0;
+}
+
+.explanation-comparison__all-conditions summary {
+  width: fit-content;
+  color: var(--color-brand);
+  font-size: 0.83rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.explanation-comparison__incompatible {
+  margin: 1rem 0 0;
+  padding: 0.8rem;
+  color: var(--color-danger);
+  background: var(--color-surface);
+  border: 1px solid color-mix(in srgb, var(--color-danger) 30%, white);
+  border-radius: 0.5rem;
+}
+
+.explanation-comparison__aligned {
+  margin-top: 1.4rem;
+  padding: 1rem;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 0.75rem;
+}
+
+.explanation-comparison__aligned > p {
+  max-width: 78ch;
+  margin: 0.45rem 0 0.9rem;
+  font-size: 0.83rem;
+}
+
+.explanation-comparison__table-scroll {
+  max-height: 30rem;
+  overflow: auto;
+}
+
+.explanation-comparison__table-scroll table {
+  min-width: 40rem;
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 0.82rem;
+}
+
+.explanation-comparison__table-scroll caption {
+  padding: 0.5rem 0;
+  color: var(--color-muted);
+  text-align: left;
+}
+
+.explanation-comparison__table-scroll thead {
+  position: sticky;
+  top: 0;
+  background: var(--color-surface-quiet);
+}
+
+.explanation-comparison__table-scroll th,
+.explanation-comparison__table-scroll td {
+  padding: 0.65rem 0.75rem;
+  border-bottom: 1px solid var(--color-border);
+  text-align: left;
+  vertical-align: top;
+  overflow-wrap: anywhere;
+}
+
+.explanation-comparison__table-scroll td:nth-child(2),
+.explanation-comparison__table-scroll td:nth-child(3) {
+  font-variant-numeric: tabular-nums;
+}
+
+@media (min-width: 1050px) {
+  .explanation-comparison__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { requestExplanation } from '../services/explanationService.js';
+import ExplanationComparison from './ExplanationComparison.jsx';
 import ShapContributionChart from './ShapContributionChart.jsx';
 import './ExplanationPanel.css';
 
@@ -91,6 +92,8 @@ export default function ExplanationPanel({ results }) {
           <p>Reference data: {result.calculation.referenceData?.id || 'No separate reference dataset'}</p>
         </details>
       </>}
+      {results.predictions.length > 0 && <ExplanationComparison
+        key={`${results.analysisId}:${observationId}`} results={results} observationId={observationId} />}
     </section>
   );
 }
