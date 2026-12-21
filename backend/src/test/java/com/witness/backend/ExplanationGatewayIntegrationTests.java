@@ -83,7 +83,20 @@ class ExplanationGatewayIntegrationTests {
                     try { output = (ObjectNode)fixture(input.get("method").asText().equals("SHAP") ? "shap-success" : "lime-success"); }
                     catch (Exception e) { throw new java.io.IOException(e); }
                     for (String field : List.of("identity", "features", "provenance")) output.set(field, input.get(field));
-                    if (mode.equals("tampered")) ((ObjectNode)output.get("features").get(0)).put("value", 999);
+                    switch (mode) {
+                        case "tampered" -> ((ObjectNode)output.get("features").get(0)).put("value", 999);
+                        case "wrong-analysis" -> ((ObjectNode)output.get("identity")).put("analysisId", UUID.randomUUID().toString());
+                        case "wrong-prediction" -> ((ObjectNode)output.get("identity")).put("predictionId", "999999");
+                        case "wrong-observation" -> ((ObjectNode)output.get("identity")).put("observationId", "flow-other");
+                        case "wrong-method" -> output.put("method", "LIME");
+                        case "wrong-class" -> ((ObjectNode)output.get("identity")).put("targetClass", "BENIGN");
+                        case "wrong-model" -> ((ObjectNode)output.get("identity")).put("modelVersion", "other-model-v2");
+                        case "wrong-artifact" -> ((ObjectNode)output.get("provenance")).put("artifactSha256", "f".repeat(64));
+                        case "wrong-schema" -> ((ObjectNode)output.get("identity")).put("featureSchemaVersion", "other-schema-v2");
+                        case "non-finite" -> ((ObjectNode)output.get("shap")).put("modelOutput", Double.NaN);
+                        case "missing-field" -> output.remove("calculation");
+                        case "wrong-output-space" -> output.put("outputSpace", "PROBABILITY");
+                    }
                 }
                 byte[] response = JSON.bytes(output);
                 exchange.getResponseHeaders().set("Content-Type", "application/json");
@@ -163,8 +176,13 @@ class ExplanationGatewayIntegrationTests {
             browser.get(path + "?observationId=flow-000000").status(400);
             browser.get(read + "&method=LIME").status(400);
             browser.get(read.replace("SHAP", "unsupported")).status(400);
-            mode = "tampered"; browser.post(path, body, true).status(502).code("ENGINE_INVALID_RESPONSE");
-            assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM shap_explanations", Integer.class));
+            for (String invalidMode : List.of("tampered", "wrong-analysis", "wrong-prediction", "wrong-observation",
+                    "wrong-method", "wrong-class", "wrong-model", "wrong-artifact", "wrong-schema", "non-finite",
+                    "missing-field", "wrong-output-space")) {
+                mode = invalidMode;
+                browser.post(path, body, true).status(502).code("ENGINE_INVALID_RESPONSE");
+                assertEquals(0, jdbc.queryForObject("SELECT count(*) FROM shap_explanations", Integer.class), invalidMode);
+            }
             mode = "unavailable"; Reply unavailable = browser.post(path, body, true).status(503).code("EXPLANATION_UNAVAILABLE");
             assertFalse(unavailable.http().body().contains("private")); mode = "valid";
             duringEngine = () -> assertEquals(0, jdbc.queryForObject(
