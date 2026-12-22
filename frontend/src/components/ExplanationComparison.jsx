@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router';
 import { requestExplanation } from '../services/explanationService.js';
 import { comparisonProblem, comparisonRows } from '../services/explanationComparison.js';
 import ShapContributionChart from './ShapContributionChart.jsx';
+import ExplanationContext from './ExplanationContext.jsx';
 import './ExplanationComparison.css';
 
 const methods = ['SHAP', 'LIME'];
@@ -34,7 +35,6 @@ function LimeCard({ explanation }) {
     </details>}
     <p>Model probability: {explanation.lime.modelOutput} · Surrogate output: {explanation.lime.surrogateOutput}</p>
     <p>Local fidelity R²: {explanation.lime.localFidelityR2 ?? 'Unavailable'} · Random seed: {explanation.lime.randomSeed}</p>
-    <p>Method version: {explanation.methodVersion} · Reference: {explanation.calculation.referenceData?.id || 'No separate reference dataset'}</p>
   </div>;
 }
 
@@ -155,10 +155,10 @@ export default function ExplanationComparison({ results, observationId }) {
             <button className="capture-button capture-button--outline capture-button--compact" type="button"
               disabled={methods.some((name) => slots[name].status === 'loading')} onClick={() => load(method)}>Retry {method}</button>
           </div>}
-          {slots[method].status === 'success' && (method === 'SHAP'
-            ? <><ShapContributionChart explanation={shap} compact />
-              <p className="explanation-comparison__metadata">Method version: {shap.methodVersion} · Reference: {shap.calculation.referenceData?.id || 'No separate reference dataset'}</p></>
-            : <LimeCard explanation={lime} />)}
+          {slots[method].status === 'success' && <>
+            {method === 'SHAP' ? <ShapContributionChart explanation={shap} compact /> : <LimeCard explanation={lime} />}
+            <ExplanationContext explanation={slots[method].data} />
+          </>}
         </div>)}
       </div>
       {problem && <p className="explanation-comparison__incompatible" role="alert">Comparison unavailable: {problem} Both explanations are shown separately.</p>}

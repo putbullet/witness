@@ -25,7 +25,7 @@ describe('minimal explanation interaction', () => {
     expect(screen.getByRole('list', { name: 'Largest absolute SHAP contributions' })).toBeVisible();
     expect(screen.getByText('SHAP · RAW')).toBeVisible();
     expect(screen.getByText(/RAW margin, not a probability/)).toBeVisible();
-    expect(screen.getByText(/do not establish causality/)).toBeVisible();
+    expect(screen.getByText(/Explanations describe model behavior and do not establish causality/)).toBeVisible();
     expect(requestExplanation).toHaveBeenCalledTimes(1);
   });
 

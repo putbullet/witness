@@ -1,4 +1,5 @@
 import { useId } from 'react';
+import ExplanationContext from './ExplanationContext.jsx';
 import './ShapContributionChart.css';
 
 const VISIBLE_FEATURES = 8;
@@ -117,6 +118,7 @@ function GlobalImportanceView({ globalImportance, compact, titleId }) {
               </table>
             </div>
           </details>
+          <ExplanationContext globalImportance={globalImportance} />
         </>
       )}
     </section>

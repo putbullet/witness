@@ -185,5 +185,5 @@ it('displays model version, network flow metadata, malicious probability, and th
   expect(screen.getByText('91.4%')).toBeInTheDocument();
   expect(screen.getByRole('heading', { name: 'Prediction explanation' })).toBeInTheDocument();
   expect(screen.getByRole('button', { name: 'Explain prediction' })).toBeInTheDocument();
-  expect(screen.getByText(/do not establish causality/i)).toBeInTheDocument();
+  expect(screen.getByText(/Explanations describe model behavior and do not establish causality/i)).toBeInTheDocument();
 });

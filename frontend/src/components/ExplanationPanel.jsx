@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { requestExplanation, retrieveExplanation } from '../services/explanationService.js';
 import ExplanationComparison from './ExplanationComparison.jsx';
+import ExplanationContext from './ExplanationContext.jsx';
 import ShapContributionChart from './ShapContributionChart.jsx';
 import './ExplanationPanel.css';
 
@@ -108,16 +109,7 @@ export default function ExplanationPanel({ results }) {
           <p>Local surrogate weights use a different scale from SHAP RAW contributions.</p>
           <ul>{result.lime.conditions.map((f) => <li key={f.featureName}>{f.condition}: {f.weight}</li>)}</ul>
         </>}
-        <details className="explanation-panel__provenance"><summary>Feature inputs and provenance</summary>
-          <ul>{result.features.map((f) => <li key={f.name}>{f.name}: {f.value} {f.unit}</li>)}</ul>
-          <p>Observation: {result.identity.observationId} · Target: {result.identity.targetClass} · Method: {result.method} {result.methodVersion}</p>
-          <p>Model: {result.identity.modelVersion} · Schema: {result.identity.featureSchemaVersion}</p>
-          <p>Pipeline: <code>{result.provenance.pipelineRevision}</code></p>
-          <p>Manifest SHA-256: <code>{result.provenance.manifestSha256}</code></p>
-          <p>Artifact SHA-256: <code>{result.provenance.artifactSha256}</code></p>
-          <p>Calculated: {result.calculation.computedAt} · Duration: {result.calculation.durationMs} ms</p>
-          <p>Reference data: {result.calculation.referenceData?.id || 'No separate reference dataset'}</p>
-        </details>
+        <ExplanationContext explanation={result} />
       </>}
       {results.predictions.length > 0 && <ExplanationComparison
         key={`${results.analysisId}:${observationId}`} results={results} observationId={observationId} />}

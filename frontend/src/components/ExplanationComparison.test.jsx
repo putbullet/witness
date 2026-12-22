@@ -22,7 +22,7 @@ describe('SHAP and LIME comparison', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Load both explanations' }));
     const table = await screen.findByRole('table', { name: /SHAP RAW contributions and LIME probability-space/ });
     expect(requestExplanation.mock.calls.map(([expected]) => expected.method)).toEqual(['SHAP', 'LIME']);
-    expect(screen.getByText(/different scales/)).toBeVisible();
+    expect(screen.getByText(/Compare feature presence, rank and direction for the same prediction/)).toBeVisible();
     expect(screen.getAllByText('SHAP · RAW')).toHaveLength(2);
     expect(await screen.findByText('LIME · PROBABILITY local surrogate')).toBeVisible();
     const firstRow = within(table).getByRole('rowheader', { name: 'Flow Duration' }).closest('tr');

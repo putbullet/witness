@@ -75,7 +75,7 @@ describe('SHAP contribution display', () => {
     expect(screen.getByText('Which features matter most overall?')).toBeVisible();
     expect(screen.getByText('SHAP · RAW · MEAN_ABSOLUTE_SHAP')).toBeVisible();
     expect(screen.getByText('ALL_FLOWS')).toBeVisible();
-    expect(screen.getByText(/25 of 100/)).toBeVisible();
+    expect(screen.getByText('25 of 100')).toBeVisible();
     expect(screen.getByText(/UNIFORM_DETERMINISTIC, seed 42/)).toBeVisible();
     expect(screen.getByText(/not causal evidence/i)).toBeVisible();
 
