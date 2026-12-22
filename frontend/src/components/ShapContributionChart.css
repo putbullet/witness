@@ -214,6 +214,18 @@
   background: var(--color-surface-quiet);
 }
 
+.shap-chart__track--global {
+  background: color-mix(in srgb, var(--color-brand) 8%, white);
+}
+
+.shap-chart__track--global::after {
+  display: none;
+}
+
+.shap-chart__zero--global {
+  left: 0;
+}
+
 .shap-chart--compact .shap-chart__axis {
   padding: 0;
 }

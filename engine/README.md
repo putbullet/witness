@@ -11,6 +11,7 @@ GET /internal/analysis-readiness
 POST /internal/captures/{server-generated-key}/observations
 POST /internal/predictions/classify
 POST /internal/explanations
+POST /internal/explanations/global
 ```
 
 The engine port is not published outside the Compose network, and internal routes
@@ -82,6 +83,16 @@ observation input that produced the persisted prediction.
 - **Non-causality & semantics:** Signed SHAP contributions explain local model behavior
   in RAW log-odds/logit units; they are **not** probabilities, percentages, or causal
   proof of an attack. See [WIT-15 implementation & WIT-16 handoff](../docs/testing/wit-15-individual-shap-explanation.md).
+
+## Global Feature Importance (WIT-17)
+
+`app.services.global_importance` computes bounded, reproducible global SHAP rankings
+using **mean absolute SHAP** (`(1/N) * sum(|SHAP_{i,j}|)`) in `RAW` space from verified
+WIT-15 `ShapTreeExplainerService` explanations, exposed internally via Bearer-authenticated
+`POST /internal/explanations/global` and formatted strictly to the `WIT-58` `GlobalImportance`
+schema (`docs/api/xai/v1/schemas.json`). Empty populations, missing/reordered features,
+mixed model versions, mixed explained classes, non-`RAW` spaces, duplicate observation IDs,
+non-finite values, or failed additivity records fail closed. See [WIT-17 global SHAP documentation](../docs/testing/wit-17-global-feature-importance.md).
 
 ### Operator provisioning
 

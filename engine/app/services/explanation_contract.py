@@ -75,21 +75,119 @@ def definitions() -> dict:
 
 @lru_cache(maxsize=None)
 def validator(name: str) -> Draft7Validator:
+    defs = definitions()
+    if name == "GlobalInternalRequest":
+        feature_catalog_item = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "name": {"type": "string", "minLength": 1, "maxLength": 160},
+                "unit": {"type": "string", "minLength": 1, "maxLength": 80},
+            },
+            "required": ["name", "unit"],
+        }
+        obs_schema = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "observationId": {"type": "string", "minLength": 1, "maxLength": 255, "pattern": "\\S"},
+                "flowIndex": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+                "values": {
+                    "type": "array",
+                    "items": {"type": "number"},
+                    "minItems": 1,
+                    "maxItems": 256,
+                },
+                "expectedPrediction": {
+                    "type": "object",
+                    "additionalProperties": False,
+                    "properties": {
+                        "predictedClass": {"type": "string", "minLength": 1, "maxLength": 160},
+                        "canonicalLabel": {"type": "string", "enum": ["BENIGN", "MALICIOUS"]},
+                        "maliciousProbability": {"type": "number", "minimum": 0, "maximum": 1},
+                        "confidence": {
+                            "anyOf": [
+                                {"type": "number", "minimum": 0, "maximum": 1},
+                                {"type": "null"},
+                            ]
+                        },
+                    },
+                    "required": ["predictedClass", "canonicalLabel", "maliciousProbability", "confidence"],
+                },
+            },
+            "required": ["observationId", "flowIndex", "values", "expectedPrediction"],
+        }
+        global_req_schema = {
+            "type": "object",
+            "additionalProperties": False,
+            "properties": {
+                "contractVersion": {"type": "string", "enum": ["1.0.0"]},
+                "analysisId": {"type": "string", "format": "uuid"},
+                "modelVersionId": {"type": "string", "format": "uuid"},
+                "modelVersion": {"type": "string", "minLength": 1, "maxLength": 80},
+                "featureSchemaVersion": {"type": "string", "minLength": 1, "maxLength": 160},
+                "method": {"type": "string", "enum": ["SHAP"]},
+                "scope": {"type": "string", "enum": ["ALL_FLOWS", "MALICIOUS_FLOWS"]},
+                "targetClass": {"type": "string", "minLength": 1, "maxLength": 160},
+                "targetClassIndex": {"type": "integer", "minimum": 0, "maximum": 9007199254740991},
+                "requestedSampleSize": {"type": "integer", "minimum": 1, "maximum": 500},
+                "samplingStrategy": {
+                    "type": "string",
+                    "enum": ["AUTO", "ALL", "UNIFORM_DETERMINISTIC", "FIRST_N"],
+                },
+                "seed": {
+                    "anyOf": [
+                        {"type": "integer", "minimum": 0, "maximum": 4294967295},
+                        {"type": "null"},
+                    ]
+                },
+                "timeoutMs": {"type": "integer", "minimum": 1, "maximum": MAX_TIMEOUT_MS},
+                "featureCatalog": {
+                    "type": "array",
+                    "items": feature_catalog_item,
+                    "minItems": 1,
+                    "maxItems": 256,
+                },
+                "provenance": {"$ref": "#/definitions/Provenance"},
+                "observations": {
+                    "type": "array",
+                    "items": obs_schema,
+                    "minItems": 1,
+                    "maxItems": 500,
+                },
+            },
+            "required": [
+                "contractVersion", "analysisId", "modelVersionId", "modelVersion",
+                "featureSchemaVersion", "method", "scope", "targetClass", "targetClassIndex",
+                "requestedSampleSize", "samplingStrategy", "seed", "timeoutMs",
+                "featureCatalog", "provenance", "observations",
+            ],
+        }
+        return Draft7Validator(
+            {**global_req_schema, "definitions": defs},
+            format_checker=FormatChecker(),
+        )
     return Draft7Validator(
-        {"$ref": f"#/definitions/{name}", "definitions": definitions()},
+        {"$ref": f"#/definitions/{name}", "definitions": defs},
         format_checker=FormatChecker(),
     )
 
 
 def openapi_schema(name: str) -> dict:
     """Inline the shared, acyclic wire schema for FastAPI's generated OpenAPI."""
+    defs = definitions()
+    if name == "GlobalInternalRequest":
+        base = validator("GlobalInternalRequest").schema
+    else:
+        base = defs[name]
+
     def expand(value: Any) -> Any:
         if isinstance(value, dict):
             if "$ref" in value:
-                return expand(definitions()[value["$ref"].split("/")[-1]])
-            return {key: expand(item) for key, item in value.items()}
+                return expand(defs[value["$ref"].split("/")[-1]])
+            return {key: expand(item) for key, item in value.items() if key != "definitions"}
         if isinstance(value, list):
             return [expand(item) for item in value]
         return value
 
-    return expand(definitions()[name])
+    return expand(base)

@@ -33,7 +33,7 @@ from app.services.predictor import (
     ModelNotReadyError,
     ObservationInput,
 )
-from app.services.explanation_api import explain_request
+from app.services.explanation_api import explain_global_request, explain_request
 from app.services.explanation_contract import openapi_schema
 from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, _installed_extractor_version
 from app.services.schemas import (
@@ -795,6 +795,54 @@ def classify_observations(
             for pred in batch.predictions
         ],
     )
+
+
+@app.post(
+    "/internal/explanations/global",
+    tags=["Explanations"],
+    summary="Compute WIT-17 global SHAP feature importance for a verified population",
+    dependencies=[Depends(internal_bearer)],
+    response_class=JSONResponse,
+    openapi_extra={
+        "requestBody": {
+            "required": True,
+            "content": {"application/json": {"schema": openapi_schema("GlobalInternalRequest")}},
+        },
+        "responses": {
+            "200": {"description": "Complete WIT-58 GlobalImportance response", "content": {
+                "application/json": {"schema": openapi_schema("GlobalImportance")}
+            }},
+            "422": {"description": "Invalid or incompatible request", "content": {
+                "application/json": {"schema": {"oneOf": [
+                    openapi_schema("InternalValidationError"), openapi_schema("InternalError")
+                ]}}
+            }},
+            **{
+                str(status): {"description": message, "content": {
+                    "application/json": {"schema": openapi_schema("InternalError")}
+                }}
+                for status, message in [
+                    (409, "Unavailable features"), (413, "Limit exceeded"), (429, "Busy"),
+                    (500, "Invalid result"), (504, "Calculation timeout")
+                ]
+            },
+            "401": {"description": "Internal authentication required", "content": {
+                "application/json": {"schema": openapi_schema("InternalAuthenticationError")}
+            }},
+            "503": {"description": "Global explanation unavailable", "content": {
+                "application/json": {"schema": {"oneOf": [
+                    openapi_schema("InternalError"), openapi_schema("InternalAuthenticationError")
+                ]}}
+            }},
+        },
+    },
+)
+async def explain_global_importance(
+    request: Request,
+    authorization: str | None = Header(default=None, include_in_schema=False),
+) -> JSONResponse:
+    _require_internal_access(authorization)
+    return await explain_global_request(request, predictor)
 
 
 @app.post(
