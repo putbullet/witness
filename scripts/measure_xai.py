@@ -193,8 +193,29 @@ def measure(origin: str, analysis_id: str, observation_id: str, expected_model_v
     identities = {}
     for method in ("SHAP", "LIME"):
         samples = []
+        first_payload = None
         method_report = {"status": "UNAVAILABLE", "samples": samples}
         report["methods"][method] = method_report
+        stored_path = (f"/api/analyses/{analysis_id}/explanations?"
+                       f"{urlencode({'observationId': observation_id, 'method': method})}")
+        try:
+            before_read = time.perf_counter_ns()
+            previous, previous_bytes = request_json(opener, origin, stored_path, timeout)
+            read_done = time.perf_counter_ns()
+            if previous is not None:
+                validate_explanation(previous, method, results, row)
+            method_report["storedBefore"] = {"status": "PRESENT" if previous is not None else "ABSENT",
+                                             "getMs": round((read_done - before_read) / 1e6, 3),
+                                             "responseBytes": previous_bytes}
+        except ApiError as error:
+            method_report.update({"status": "HTTP_ERROR", "httpStatus": error.status, "code": error.code})
+            continue
+        except (ValueError, TypeError, KeyError, AttributeError):
+            method_report["status"] = "INVALID_STORED_RESPONSE"
+            continue
+        except (URLError, TimeoutError):
+            method_report["status"] = "TRANSPORT_ERROR"
+            continue
         for index in range(warmups + runs):
             try:
                 start = time.perf_counter_ns()
@@ -207,12 +228,28 @@ def measure(origin: str, analysis_id: str, observation_id: str, expected_model_v
                 end = time.perf_counter_ns()
                 meta = validate_explanation(payload, method, results, row)
                 identities[method] = meta
+                timing = {"csrfMs": round((before_post - start) / 1e6, 3),
+                          "postMs": round((end - before_post) / 1e6, 3),
+                          "totalMs": round((end - start) / 1e6, 3),
+                          "responseBytes": response_bytes,
+                          "reportedCalculationMs": meta["reportedCalculationMs"]}
+                if index == 0:
+                    if previous is not None and payload != previous:
+                        raise ValueError("POST changed a previously stored explanation.")
+                    first_payload = payload
+                    method_report["firstPost"] = timing
+                    before_replay = time.perf_counter_ns()
+                    replay, replay_bytes = request_json(opener, origin, stored_path, timeout)
+                    replay_done = time.perf_counter_ns()
+                    if replay is None or replay != payload:
+                        raise ValueError("The stored explanation differs from the POST result.")
+                    method_report["storedAfterFirstPost"] = {
+                        "status": "PRESENT", "getMs": round((replay_done - before_replay) / 1e6, 3),
+                        "responseBytes": replay_bytes, "matchesPost": True}
+                elif payload != first_payload:
+                    raise ValueError("A repeated POST changed the saved explanation.")
                 if index >= warmups:
-                    samples.append({"csrfMs": round((before_post - start) / 1e6, 3),
-                                    "postMs": round((end - before_post) / 1e6, 3),
-                                    "totalMs": round((end - start) / 1e6, 3),
-                                    "responseBytes": response_bytes,
-                                    "reportedCalculationMs": meta["reportedCalculationMs"]})
+                    samples.append(timing)
             except ApiError as error:
                 method_report.update({"status": "HTTP_ERROR", "httpStatus": error.status, "code": error.code})
                 break
@@ -226,6 +263,7 @@ def measure(origin: str, analysis_id: str, observation_id: str, expected_model_v
             method_report.update({"status": "COMPLETE", "outputSpace": meta["outputSpace"],
                                   "methodVersion": meta["methodVersion"], "featureCount": meta["featureCount"],
                                   "itemCount": meta["itemCount"], "parameters": meta["parameters"],
+                                  "postPopulation": "includes-first-post" if warmups == 0 else "cache-first-posts",
                                   "post": summarize(samples, "postMs"), "total": summarize(samples, "totalMs"),
                                   "reportedCalculation": summarize(samples, "reportedCalculationMs")})
     if all(result["status"] == "COMPLETE" for result in report["methods"].values()):

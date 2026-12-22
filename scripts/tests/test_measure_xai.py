@@ -8,6 +8,7 @@ from pathlib import Path
 import sys
 import threading
 import unittest
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / "scripts"))
@@ -24,6 +25,8 @@ class FixtureHandler(BaseHTTPRequestHandler):
     shap_status = 200
     lime_prediction_id = LIME["identity"]["predictionId"]
     explanation_calls = []
+    stored = {}
+    mutate_repeated_shap = False
 
     def log_message(self, *_args):
         pass
@@ -55,6 +58,13 @@ class FixtureHandler(BaseHTTPRequestHandler):
                                  "modelVersion": SHAP["identity"]["modelVersion"],
                                  "predictions": [{"observationId": "flow-000000", "flowIndex": 0,
                                                   "predictedClass": "ATTACK"}]})
+        elif urlsplit(self.path).path == f"/api/analyses/{ANALYSIS_ID}/explanations":
+            if not self.authorized():
+                self.send_json(401, {})
+                return
+            parameters = parse_qs(urlsplit(self.path).query)
+            method = parameters.get("method", [""])[0]
+            self.send_json(200, self.stored[method]) if method in self.stored else self.send_json(204)
         else:
             self.send_json(404, {})
 
@@ -69,14 +79,23 @@ class FixtureHandler(BaseHTTPRequestHandler):
         if self.path == f"/api/analyses/{ANALYSIS_ID}/explanations":
             request = json.loads(body)
             self.explanation_calls.append(request["method"])
+            if request["method"] in self.stored:
+                payload = self.stored[request["method"]]
+                if request["method"] == "SHAP" and self.mutate_repeated_shap:
+                    payload = json.loads(json.dumps(payload))
+                    payload["shap"]["contributions"][0]["value"] += 0.1
+                self.send_json(200, payload)
+                return
             if request["method"] == "SHAP":
                 if self.shap_status != 200:
                     self.send_json(self.shap_status, {"code": "EXPLANATION_UNAVAILABLE"})
                 else:
+                    self.stored["SHAP"] = SHAP
                     self.send_json(200, SHAP)
             else:
                 payload = json.loads(json.dumps(LIME))
                 payload["identity"]["predictionId"] = self.lime_prediction_id
+                self.stored["LIME"] = payload
                 self.send_json(200, payload)
             return
         self.send_json(404, {})
@@ -87,6 +106,8 @@ class MeasureXaiTests(unittest.TestCase):
         FixtureHandler.shap_status = 200
         FixtureHandler.lime_prediction_id = LIME["identity"]["predictionId"]
         FixtureHandler.explanation_calls = []
+        FixtureHandler.stored = {}
+        FixtureHandler.mutate_repeated_shap = False
         self.server = ThreadingHTTPServer(("127.0.0.1", 0), FixtureHandler)
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
@@ -109,6 +130,9 @@ class MeasureXaiTests(unittest.TestCase):
         self.assertEqual(report["methods"]["LIME"]["total"]["count"], 2)
         self.assertIsNone(report["methods"]["SHAP"]["post"]["p95Ms"])
         self.assertEqual(report["methods"]["SHAP"]["featureCount"], 2)
+        self.assertEqual(report["methods"]["SHAP"]["storedBefore"]["status"], "ABSENT")
+        self.assertTrue(report["methods"]["SHAP"]["storedAfterFirstPost"]["matchesPost"])
+        self.assertEqual(report["methods"]["SHAP"]["postPopulation"], "cache-first-posts")
         self.assertNotIn("synthetic-password", json.dumps(report))
         self.assertNotIn("synthetic-csrf", json.dumps(report))
 
@@ -119,6 +143,21 @@ class MeasureXaiTests(unittest.TestCase):
         self.assertEqual(report["methods"]["SHAP"]["httpStatus"], 503)
         self.assertEqual(report["methods"]["SHAP"]["code"], "EXPLANATION_UNAVAILABLE")
         self.assertEqual(report["methods"]["SHAP"]["samples"], [])
+        self.assertEqual(report["methods"]["LIME"]["status"], "COMPLETE")
+
+    def test_existing_snapshot_is_identified_before_measuring_cache_first_posts(self):
+        FixtureHandler.stored = {"SHAP": SHAP, "LIME": LIME}
+        report = self.run_measurement()
+        self.assertEqual(report["status"], "COMPLETE")
+        self.assertEqual(report["methods"]["SHAP"]["storedBefore"]["status"], "PRESENT")
+        self.assertEqual(report["methods"]["LIME"]["storedBefore"]["status"], "PRESENT")
+        self.assertTrue(report["methods"]["LIME"]["storedAfterFirstPost"]["matchesPost"])
+
+    def test_changed_cached_values_are_not_reported_as_success(self):
+        FixtureHandler.mutate_repeated_shap = True
+        report = self.run_measurement()
+        self.assertEqual(report["status"], "PARTIAL")
+        self.assertEqual(report["methods"]["SHAP"]["status"], "INVALID_RESPONSE")
         self.assertEqual(report["methods"]["LIME"]["status"], "COMPLETE")
 
     def test_mismatched_prediction_is_never_reported_complete(self):
