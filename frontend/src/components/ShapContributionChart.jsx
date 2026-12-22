@@ -13,8 +13,121 @@ function direction(value) {
   return 'No change';
 }
 
-export default function ShapContributionChart({ explanation, compact = false }) {
+function GlobalImportanceView({ globalImportance, compact, titleId }) {
+  const rawEntries = Array.isArray(globalImportance.importance) ? globalImportance.importance : [];
+  const valid = rawEntries.every((entry) => Number.isFinite(entry.value) && entry.value >= 0);
+  const ranked = valid
+    ? rawEntries
+      .map((entry, index) => ({ ...entry, index }))
+      .sort((a, b) => b.value - a.value || a.index - b.index)
+    : [];
+  const visible = ranked.slice(0, VISIBLE_FEATURES);
+  const maxMagnitude = Math.max(0, ...ranked.map(({ value }) => value));
+  const sampling = globalImportance.samplingDetails || {};
+  const seedText = sampling.seed === null || sampling.seed === undefined ? '' : `, seed ${sampling.seed}`;
+
+  return (
+    <section className={`shap-chart${compact ? ' shap-chart--compact' : ''}`} aria-labelledby={titleId}>
+      <div className="shap-chart__heading">
+        <div>
+          <p className="shap-chart__eyebrow">Global feature importance</p>
+          <h3 id={titleId}>Which features matter most overall?</h3>
+        </div>
+        <span className="shap-chart__space">
+          SHAP · {globalImportance.outputSpace} · {globalImportance.aggregation}
+        </span>
+      </div>
+      <p className="shap-chart__context">
+        Scope <strong>{globalImportance.scope}</strong> · Sample{' '}
+        <strong>{globalImportance.sampleSize} of {sampling.populationSize}</strong>{' '}
+        ({sampling.strategy}{seedText}) · Target class{' '}
+        <strong>{globalImportance.targetClass}</strong> · Model{' '}
+        <strong>{globalImportance.modelVersion}</strong>
+      </p>
+      <p className="shap-chart__intro">
+        Mean absolute SHAP values summarize feature magnitude across the sampled population in{' '}
+        {globalImportance.outputSpace} units without direction. They are descriptive, not causal evidence,
+        and do not explain any individual flow.
+      </p>
+      {ranked.length === 0 ? (
+        <p className="shap-chart__empty">
+          {valid ? 'No global feature importance values were returned for this analysis.'
+            : 'Global feature importance contained invalid negative or non-finite values.'}
+        </p>
+      ) : (
+        <>
+          <div className="shap-chart__axis shap-chart__axis--global" aria-hidden="true">
+            <span>0 (no mean magnitude)</span>
+            <span>Higher mean |SHAP|</span>
+          </div>
+          <ol className="shap-chart__list" aria-label="Largest mean absolute SHAP feature importances">
+            {visible.map(({ featureName, value }) => {
+              const width = maxMagnitude === 0 ? 0 : (value / maxMagnitude) * 100;
+              return (
+                <li className="shap-chart__row" key={featureName}>
+                  <span className="shap-chart__feature">{featureName}</span>
+                  <span className="shap-chart__track shap-chart__track--global" aria-hidden="true">
+                    {value === 0 ? <span className="shap-chart__zero shap-chart__zero--global" /> : (
+                      <span
+                        className="shap-chart__bar shap-chart__bar--positive"
+                        style={{ left: '0%', width: `${width}%` }}
+                      />
+                    )}
+                  </span>
+                  <span className="shap-chart__reading">
+                    <strong>{String(value)}</strong>
+                    <small>Mean |SHAP|</small>
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          <p className="shap-chart__count">
+            Showing {visible.length} of {ranked.length} features, ordered by mean absolute SHAP importance.
+          </p>
+          <details className="shap-chart__details">
+            <summary>View all {ranked.length} global feature importances</summary>
+            <div
+              className="shap-chart__table-scroll"
+              role="region"
+              aria-label="All global SHAP feature importances"
+              tabIndex={0}
+            >
+              <table>
+                <caption>
+                  Mean absolute SHAP ranking across {globalImportance.sampleSize} flows ({globalImportance.scope}) in{' '}
+                  {globalImportance.outputSpace} units.
+                </caption>
+                <thead>
+                  <tr>
+                    <th scope="col">Rank</th>
+                    <th scope="col">Feature</th>
+                    <th scope="col">Mean |SHAP|</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {ranked.map(({ featureName, value }, idx) => (
+                    <tr key={featureName}>
+                      <td>{idx + 1}</td>
+                      <th scope="row">{featureName}</th>
+                      <td>{String(value)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </details>
+        </>
+      )}
+    </section>
+  );
+}
+
+export default function ShapContributionChart({ explanation, globalImportance = null, compact = false }) {
   const titleId = useId();
+  if (globalImportance) {
+    return <GlobalImportanceView globalImportance={globalImportance} compact={compact} titleId={titleId} />;
+  }
   const contributions = explanation.shap.contributions;
   const ranked = contributions.map((entry, index) => ({ ...entry, index }))
     .sort((a, b) => Math.abs(b.value) - Math.abs(a.value) || a.index - b.index);

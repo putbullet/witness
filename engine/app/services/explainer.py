@@ -358,6 +358,7 @@ class ShapTreeExplainerService:
         target_class_index: int | None = None,
         preprocessor: FlowPreprocessor | None = None,
         timeout_seconds: float | None = None,
+        require_predicted_class_match: bool = True,
     ) -> FlowShapExplanation:
         """Validate version, preprocessing, and prediction agreement before explaining."""
         manifest = predictor.manifest
@@ -440,7 +441,7 @@ class ShapTreeExplainerService:
             expected_model_version=expected_model_version,
         ).predictions[0]
         check_deadline()
-        if prediction.predicted_class != explained_class:
+        if require_predicted_class_match and prediction.predicted_class != explained_class:
             raise ClassificationError(
                 "EXPLAINED_CLASS_MISMATCH",
                 "Requested class differs from the reproduced prediction.",

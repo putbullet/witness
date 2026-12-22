@@ -73,3 +73,17 @@ export function validExplanation(value, expected) {
     && l.conditions.length <= names.length && l.conditions.every((f) => names.includes(f.featureName))
     && new Set(l.conditions.map((f) => f.featureName)).size === l.conditions.length;
 }
+
+export function validGlobalImportance(value, expected = {}) {
+  if (!validContractShape('GlobalImportance', value)) return false;
+  if (expected.analysisId && value.analysisId !== expected.analysisId) return false;
+  if (expected.modelVersion && value.modelVersion !== expected.modelVersion) return false;
+  if (expected.modelVersionId && value.modelVersionId !== expected.modelVersionId) return false;
+  if (value.sampleSize > value.samplingDetails.populationSize) return false;
+  const seen = new Set();
+  for (const entry of value.importance) {
+    if (!Number.isFinite(entry.value) || entry.value < 0 || seen.has(entry.featureName)) return false;
+    seen.add(entry.featureName);
+  }
+  return true;
+}

@@ -2,6 +2,7 @@ import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
 import ShapContributionChart from './ShapContributionChart.jsx';
 import fixture from '../../../docs/api/xai/v1/fixtures/shap-success.json';
+import globalFixture from '../../../docs/api/xai/v1/fixtures/global-importance.json';
 
 describe('SHAP contribution display', () => {
   it('keeps the API signs and precision, and labels the observation and output space', () => {
@@ -53,5 +54,50 @@ describe('SHAP contribution display', () => {
     render(<ShapContributionChart explanation={explanation} />);
     expect(screen.getByText('No feature contributions were returned for this prediction.')).toBeVisible();
     expect(screen.queryByRole('list', { name: 'Largest absolute SHAP contributions' })).toBeNull();
+  });
+
+  it('renders global mean absolute SHAP importance in descending non-negative order without causality claims', () => {
+    const global = structuredClone(globalFixture);
+    global.importance = [
+      { featureName: 'LowFeature', value: 0.05 },
+      { featureName: 'TopFeature', value: 1.85 },
+      { featureName: 'ZeroFeature', value: 0 },
+    ];
+    global.sampleSize = 25;
+    global.samplingDetails = {
+      ...global.samplingDetails,
+      populationSize: 100,
+      strategy: 'UNIFORM_DETERMINISTIC',
+      seed: 42,
+    };
+    render(<ShapContributionChart globalImportance={global} />);
+
+    expect(screen.getByText('Which features matter most overall?')).toBeVisible();
+    expect(screen.getByText('SHAP · RAW · MEAN_ABSOLUTE_SHAP')).toBeVisible();
+    expect(screen.getByText('ALL_FLOWS')).toBeVisible();
+    expect(screen.getByText(/25 of 100/)).toBeVisible();
+    expect(screen.getByText(/UNIFORM_DETERMINISTIC, seed 42/)).toBeVisible();
+    expect(screen.getByText(/not causal evidence/i)).toBeVisible();
+
+    const list = screen.getByRole('list', { name: 'Largest mean absolute SHAP feature importances' });
+    const items = within(list).getAllByRole('listitem');
+    expect(items).toHaveLength(3);
+    expect(items[0]).toHaveTextContent('TopFeature');
+    expect(items[0]).toHaveTextContent('1.85');
+    expect(items[1]).toHaveTextContent('LowFeature');
+    expect(items[2]).toHaveTextContent('ZeroFeature');
+    expect(within(list).queryByText(/Increases target output|Decreases target output/)).toBeNull();
+
+    fireEvent.click(screen.getByText('View all 3 global feature importances'));
+    const table = screen.getByRole('table', { name: /Mean absolute SHAP ranking across 25 flows/ });
+    expect(within(table).getAllByRole('row')).toHaveLength(4);
+  });
+
+  it('rejects negative global feature importance values cleanly', () => {
+    const invalidGlobal = structuredClone(globalFixture);
+    invalidGlobal.importance[0].value = -0.5;
+    render(<ShapContributionChart globalImportance={invalidGlobal} />);
+    expect(screen.getByText('Global feature importance contained invalid negative or non-finite values.')).toBeVisible();
+    expect(screen.queryByRole('list', { name: 'Largest mean absolute SHAP feature importances' })).toBeNull();
   });
 });

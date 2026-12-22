@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { requestExplanation, retrieveExplanation } from './explanationService.js';
-import { validContractShape, validExplanation } from './explanationContract.js';
+import { validContractShape, validExplanation, validGlobalImportance } from './explanationContract.js';
 import request from '../../../docs/api/xai/v1/fixtures/internal-request.json';
 import shap from '../../../docs/api/xai/v1/fixtures/shap-success.json';
 import lime from '../../../docs/api/xai/v1/fixtures/lime-success.json';
@@ -109,5 +109,15 @@ describe('secure explanation service', () => {
     const fetch = vi.fn().mockResolvedValueOnce(csrf()); vi.stubGlobal('fetch', fetch);
     await expect(requestExplanation(expected, { signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
     expect(fetch).toHaveBeenCalledTimes(1);
+  });
+
+  it('validates WIT-58 GlobalImportance payloads and rejects negative or invalid counts', () => {
+    expect(validGlobalImportance(globalImportance)).toBe(true);
+    const badSample = structuredClone(globalImportance);
+    badSample.sampleSize = badSample.samplingDetails.populationSize + 1;
+    expect(validGlobalImportance(badSample)).toBe(false);
+    const badNegative = structuredClone(globalImportance);
+    badNegative.importance[0].value = -0.1;
+    expect(validGlobalImportance(badNegative)).toBe(false);
   });
 });

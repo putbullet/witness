@@ -20,6 +20,10 @@ from app.services.explainer import (
     SHAP_IMPLEMENTATION_VERSION,
     ShapTreeExplainerService,
 )
+from app.services.global_importance import (
+    GlobalObservationCandidate,
+    compute_global_shap_from_observations,
+)
 from app.services.explanation_contract import (
     MAX_BODY_BYTES,
     ExplanationError,
@@ -70,13 +74,21 @@ def verified_bytes(
         raise ExplanationError(error_code) from exc
 
 
-def verified_profile(request: dict, predictor: CatBoostPredictor, contract: FeatureSchemaContract) -> dict:
+def _verify_approved_profile(
+    *,
+    model_version_id: str,
+    model_version: str,
+    feature_schema_version: str,
+    provenance: dict,
+    catalog_units: list[dict],
+    predictor: CatBoostPredictor,
+    contract: FeatureSchemaContract,
+) -> dict:
     manifest = predictor.manifest
     model = predictor.model
     if manifest is None or model is None:
         raise ExplanationError("HISTORICAL_MODEL_UNAVAILABLE")
-    identity, provenance = request["identity"], request["provenance"]
-    if identity["modelVersion"] != manifest.model_version:
+    if model_version != manifest.model_version:
         raise ExplanationError("MODEL_VERSION_MISMATCH")
 
     try:
@@ -90,7 +102,7 @@ def verified_profile(request: dict, predictor: CatBoostPredictor, contract: Feat
             raise ValueError("Invalid profile envelope")
         matching = [
             item for item in profiles["models"]
-            if item["modelVersionId"] == identity["modelVersionId"]
+            if item["modelVersionId"] == model_version_id
         ]
         if len(matching) != 1:
             raise ValueError("Missing or ambiguous approved model profile")
@@ -111,7 +123,7 @@ def verified_profile(request: dict, predictor: CatBoostPredictor, contract: Feat
             or profile["provenance"] != actual_provenance
             or profile["modelVersion"] != manifest.model_version
             or profile["featureSchemaVersion"] != contract.schema_version
-            or identity["featureSchemaVersion"] != contract.schema_version
+            or feature_schema_version != contract.schema_version
             or isinstance(profile["decisionThreshold"], bool)
             or profile["decisionThreshold"] != manifest.decision_threshold
             or profile["classes"] != [str(label) for label in model.classes_]
@@ -128,7 +140,7 @@ def verified_profile(request: dict, predictor: CatBoostPredictor, contract: Feat
         if (
             units != profile["features"]
             or tuple(item["name"] for item in units) != manifest.feature_schema
-            or [{"name": item["name"], "unit": item["unit"]} for item in request["features"]] != units
+            or catalog_units != units
         ):
             raise ValueError("Incompatible feature order or units")
         references = profile["references"]
@@ -142,6 +154,19 @@ def verified_profile(request: dict, predictor: CatBoostPredictor, contract: Feat
     except (ValueError, TypeError, KeyError, AttributeError) as exc:
         raise ExplanationError("FEATURE_SCHEMA_INCOMPATIBLE") from exc
     return profile
+
+
+def verified_profile(request: dict, predictor: CatBoostPredictor, contract: FeatureSchemaContract) -> dict:
+    identity = request["identity"]
+    return _verify_approved_profile(
+        model_version_id=identity["modelVersionId"],
+        model_version=identity["modelVersion"],
+        feature_schema_version=identity["featureSchemaVersion"],
+        provenance=request["provenance"],
+        catalog_units=[{"name": item["name"], "unit": item["unit"]} for item in request["features"]],
+        predictor=predictor,
+        contract=contract,
+    )
 
 
 def load_reference(profile: dict, feature_names: tuple[str, ...]) -> tuple[pd.DataFrame, dict]:
@@ -332,6 +357,106 @@ def calculate_lime(request: dict, predictor: CatBoostPredictor, contract: Featur
     return response
 
 
+def calculate_global_shap(
+    request: dict,
+    predictor: CatBoostPredictor,
+    contract: FeatureSchemaContract,
+    *,
+    preprocessor: FlowPreprocessor | None = None,
+) -> dict:
+    """Compute a verified WIT-58 GlobalImportance response via WIT-15 TreeSHAP."""
+    if not validator("GlobalInternalRequest").is_valid(request):
+        raise ExplanationError("FEATURES_UNAVAILABLE")
+    profile = _verify_approved_profile(
+        model_version_id=request["modelVersionId"],
+        model_version=request["modelVersion"],
+        feature_schema_version=request["featureSchemaVersion"],
+        provenance=request["provenance"],
+        catalog_units=request["featureCatalog"],
+        predictor=predictor,
+        contract=contract,
+    )
+    manifest = predictor.manifest
+    assert manifest is not None
+    classes = profile["classes"]
+    mapped = [manifest.label_mapping.get(label, label) for label in classes]
+    target = request["targetClass"]
+    target_class_index = int(request["targetClassIndex"])
+    if mapped.count(target) != 1 or mapped.index(target) != target_class_index:
+        raise ExplanationError("FEATURES_UNAVAILABLE")
+
+    feature_names = manifest.feature_schema
+    raw_observations = request["observations"]
+    candidates: list[GlobalObservationCandidate] = []
+    expected_by_id: dict[str, dict] = {}
+    for item in raw_observations:
+        values = item["values"]
+        if len(values) != len(feature_names) or any(
+            isinstance(v, bool) or not math.isfinite(float(v)) for v in values
+        ):
+            raise ExplanationError("FEATURE_SCHEMA_INCOMPATIBLE")
+        obs = ObservationInput(
+            observation_id=item["observationId"],
+            flow_index=int(item["flowIndex"]),
+            features={name: float(val) for name, val in zip(feature_names, values, strict=True)},
+        )
+        expected = item["expectedPrediction"]
+        expected_by_id[obs.observation_id] = expected
+        candidates.append(
+            GlobalObservationCandidate(
+                observation=obs,
+                predicted_class=str(expected["predictedClass"]),
+                canonical_label=str(expected["canonicalLabel"]),
+                malicious_probability=float(expected["maliciousProbability"]),
+                confidence=float(expected["confidence"]) if expected["confidence"] is not None else None,
+            )
+        )
+
+    batch = predictor.predict_observations(
+        [item.observation for item in candidates],
+        expected_model_version=manifest.model_version,
+    )
+
+    def close(actual: float, persisted: float) -> bool:
+        return math.isfinite(actual) and abs(actual - persisted) <= 1e-8 + 1e-6 * abs(persisted)
+
+    for pred in batch.predictions:
+        expected = expected_by_id[pred.observation_id]
+        if (
+            pred.predicted_class != expected["predictedClass"]
+            or pred.canonical_label != expected["canonicalLabel"]
+            or not close(pred.malicious_probability, expected["maliciousProbability"])
+            or (expected["confidence"] is not None and not close(pred.confidence, expected["confidence"]))
+        ):
+            raise ExplanationError("FEATURES_UNAVAILABLE")
+
+    result = compute_global_shap_from_observations(
+        predictor,
+        candidates,
+        scope=request["scope"],
+        explained_class=target,
+        target_class_index=target_class_index,
+        requested_sample_size=int(request["requestedSampleSize"]),
+        strategy=request["samplingStrategy"],
+        seed=request["seed"],
+        preprocessor=preprocessor,
+        model_version_id=request["modelVersionId"],
+        feature_schema_version=request["featureSchemaVersion"],
+        provenance=request["provenance"],
+        timeout_seconds=request["timeoutMs"] / 1000,
+    )
+    response = result.to_wit58_dict(
+        analysis_id=request["analysisId"],
+        model_version_id=request["modelVersionId"],
+        feature_schema_version=request["featureSchemaVersion"],
+        provenance=request["provenance"],
+        duration_ms=0,
+    )
+    if not validator("GlobalImportance").is_valid(response):
+        raise ExplanationError("ENGINE_INVALID_RESPONSE")
+    return response
+
+
 async def run(request: dict) -> dict:
     # Reuse the same startup verification and preprocessing contract as inference.
     # A fresh process can be killed without interrupting the serving model.
@@ -344,6 +469,13 @@ async def run(request: dict) -> dict:
             raise ExplanationError("HISTORICAL_MODEL_UNAVAILABLE") from exc
         if engine.analysis_preprocessor is None:
             raise ExplanationError("HISTORICAL_MODEL_UNAVAILABLE")
+        if isinstance(request, dict) and "observations" in request and "scope" in request:
+            return calculate_global_shap(
+                request,
+                engine.predictor,
+                engine.analysis_preprocessor.contract,
+                preprocessor=engine.analysis_preprocessor,
+            )
         method = request.get("method") if isinstance(request, dict) else None
         if method == "SHAP":
             return calculate_shap(
