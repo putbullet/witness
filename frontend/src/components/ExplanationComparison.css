@@ -59,12 +59,6 @@
   margin-top: 0;
 }
 
-.explanation-comparison__metadata {
-  margin: 0.45rem 0 0;
-  font-size: 0.8rem;
-  overflow-wrap: anywhere;
-}
-
 .explanation-comparison__state,
 .explanation-comparison__lime {
   min-height: 10rem;
