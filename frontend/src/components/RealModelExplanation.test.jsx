@@ -58,7 +58,7 @@ describe('registered v1.2.0 model with the synthetic reference capture', () => {
     expect(requestExplanation.mock.calls.map(([expected]) => expected.method)).toEqual(['SHAP', 'LIME']);
     expect(screen.getByText('LIME · PROBABILITY local surrogate')).toBeVisible();
     expect(within(table).getAllByRole('row')).toHaveLength(59);
-    expect(screen.getByText(/different scales/)).toBeVisible();
+    expect(screen.getByText(/Compare feature presence, rank and direction for the same prediction/)).toBeVisible();
     expect(screen.queryByText(/Comparison unavailable/)).toBeNull();
   });
 });

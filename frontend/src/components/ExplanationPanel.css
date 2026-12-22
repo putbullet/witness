@@ -70,20 +70,3 @@
   margin: 0.8rem 0 0;
   font-size: 0.88rem;
 }
-
-.explanation-panel__provenance {
-  margin-top: 1.25rem;
-  color: var(--color-muted);
-  font-size: 0.86rem;
-}
-
-.explanation-panel__provenance summary {
-  width: fit-content;
-  color: var(--color-brand);
-  font-weight: 600;
-  cursor: pointer;
-}
-
-.explanation-panel__provenance code {
-  overflow-wrap: anywhere;
-}

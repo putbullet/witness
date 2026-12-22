@@ -1,0 +1,42 @@
+.explanation-context {
+  margin-top: 1rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.5rem;
+  background: var(--color-surface);
+  color: var(--color-ink);
+  font-size: 0.875rem;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.explanation-context summary {
+  padding: 0.75rem;
+  color: var(--color-brand);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.explanation-context summary:focus-visible,
+.explanation-context a:focus-visible {
+  outline: 2px solid var(--color-brand);
+  outline-offset: 2px;
+}
+
+.explanation-context__content { padding: 0 0.85rem 0.85rem; }
+.explanation-context__content h4 { margin: 1rem 0 0.35rem; font-size: 0.9rem; }
+.explanation-context__content p { margin: 0.4rem 0; }
+.explanation-context__fidelity { border-inline-start: 3px solid var(--color-border-strong); padding-inline-start: 0.65rem; }
+.explanation-context__metadata {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 13rem), 1fr));
+  gap: 0.3rem 1rem;
+  margin-bottom: 0.85rem;
+}
+.explanation-context__metadata p { margin: 0; min-width: 0; }
+.explanation-context__metadata code { overflow-wrap: anywhere; }
+.explanation-context__features { margin: 0; }
+.explanation-context__features > div { padding: 0.55rem 0; border-bottom: 1px solid var(--color-border); }
+.explanation-context__features dt { font-weight: 600; }
+.explanation-context__features dd { margin: 0.2rem 0 0; }
+.explanation-context__feature-unit { color: var(--color-muted); }
+.explanation-context__remaining summary { padding: 0.65rem 0; }
