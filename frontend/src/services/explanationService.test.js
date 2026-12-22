@@ -1,9 +1,21 @@
 import { describe, expect, it, vi, afterEach } from 'vitest';
 import { requestExplanation, retrieveExplanation } from './explanationService.js';
-import { validExplanation } from './explanationContract.js';
+import { validContractShape, validExplanation } from './explanationContract.js';
 import request from '../../../docs/api/xai/v1/fixtures/internal-request.json';
 import shap from '../../../docs/api/xai/v1/fixtures/shap-success.json';
 import lime from '../../../docs/api/xai/v1/fixtures/lime-success.json';
+import contractCases from '../../../docs/api/xai/v1/contract-test-cases.json';
+import globalImportance from '../../../docs/api/xai/v1/fixtures/global-importance.json';
+import publicRequest from '../../../docs/api/xai/v1/fixtures/public-request.json';
+import modelMismatch from '../../../docs/api/xai/v1/fixtures/model-mismatch.json';
+import internalMismatch from '../../../docs/api/xai/v1/fixtures/internal-model-mismatch.json';
+
+const samples = {
+  'shap-success.json': shap, 'lime-success.json': lime,
+  'internal-request.json': request, 'public-request.json': publicRequest,
+  'global-importance.json': globalImportance, 'model-mismatch.json': modelMismatch,
+  'internal-model-mismatch.json': internalMismatch,
+};
 
 const expected = { ...request.identity, method: 'SHAP', confidence: request.expectedPrediction.confidence };
 const csrf = () => new Response(JSON.stringify({ headerName: 'X-CSRF-TOKEN', token: 'synthetic-csrf' }), { status: 200 });
@@ -29,6 +41,20 @@ describe('secure explanation service', () => {
     await expect(retrieveExplanation(expected)).rejects.toMatchObject({ status: 502 });
     vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify({ code: 'STORED_EXPLANATION_INVALID' }), { status: 409 })));
     await expect(retrieveExplanation(expected)).rejects.toThrow('invalid or incomplete');
+  });
+
+  it.each(contractCases.cases)('matches shared contract case: $name', (testCase) => {
+    const sample = structuredClone(samples[testCase.fixture]);
+    if (testCase.path) {
+      const parent = testCase.path.slice(0, -1).reduce((node, key) => node[key], sample);
+      const key = testCase.path.at(-1);
+      if (testCase.remove) delete parent[key]; else parent[key] = testCase.value;
+    }
+    expect(validContractShape(testCase.schema, sample)).toBe(testCase.valid);
+    if (testCase.schema === 'ExplanationResponse') {
+      expect(validExplanation(sample, { ...expected, method: testCase.fixture === 'lime-success.json' ? 'LIME' : 'SHAP' }))
+        .toBe(testCase.valid);
+    }
   });
   it('sends only observation and method with current CSRF, cookies and cancellation', async () => {
     const fetch = vi.fn().mockResolvedValueOnce(csrf()).mockResolvedValueOnce(success(shap));

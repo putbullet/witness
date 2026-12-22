@@ -89,6 +89,16 @@ class ExplanationGatewayTests {
         } finally { gateway.close(); }
     }
 
+    @Test void completedRequestsReleaseWorkerBeforeReturning() throws Exception {
+        var gateway = setup();
+        try {
+            for (int i = 0; i < 100; i++) {
+                assertNull(gateway.retrieve(id, "flow-000000", "LIME", user));
+            }
+            verifyNoInteractions(inputs, engine, admission);
+        } finally { gateway.close(); }
+    }
+
     @Test void storageFailureIsSanitizedWithoutAnEngineFallback() throws Exception {
         var gateway = setup();
         when(persistence.find(snapshot, "SHAP")).thenThrow(new org.springframework.dao.DataAccessResourceFailureException("private database detail"));

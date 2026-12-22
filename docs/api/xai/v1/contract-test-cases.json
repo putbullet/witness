@@ -1,0 +1,28 @@
+{
+  "description": "Synthetic mutations of WIT-58 fixtures for contract tests in each layer. Paths are JSON object keys or array indexes.",
+  "cases": [
+    { "name": "SHAP response", "fixture": "shap-success.json", "schema": "ExplanationResponse", "valid": true },
+    { "name": "LIME response", "fixture": "lime-success.json", "schema": "ExplanationResponse", "valid": true },
+    { "name": "global importance", "fixture": "global-importance.json", "schema": "GlobalImportance", "valid": true },
+    { "name": "public error", "fixture": "model-mismatch.json", "schema": "Error", "valid": true },
+    { "name": "internal error", "fixture": "internal-model-mismatch.json", "schema": "InternalError", "valid": true },
+    { "name": "public request", "fixture": "public-request.json", "schema": "PublicRequest", "valid": true },
+    { "name": "internal request", "fixture": "internal-request.json", "schema": "InternalRequest", "valid": true },
+    { "name": "missing method", "fixture": "public-request.json", "schema": "PublicRequest", "path": ["method"], "remove": true, "valid": false },
+    { "name": "wrong method case", "fixture": "public-request.json", "schema": "PublicRequest", "path": ["method"], "value": "lime", "valid": false },
+    { "name": "blank observation", "fixture": "public-request.json", "schema": "PublicRequest", "path": ["observationId"], "value": " ", "valid": false },
+    { "name": "browser supplied features", "fixture": "public-request.json", "schema": "PublicRequest", "path": ["features"], "value": [], "valid": false },
+    { "name": "missing version", "fixture": "internal-request.json", "schema": "InternalRequest", "path": ["contractVersion"], "remove": true, "valid": false },
+    { "name": "incompatible version", "fixture": "internal-request.json", "schema": "InternalRequest", "path": ["contractVersion"], "value": "2.0.0", "valid": false },
+    { "name": "numeric prediction ID", "fixture": "internal-request.json", "schema": "InternalRequest", "path": ["identity", "predictionId"], "value": 42, "valid": false },
+    { "name": "wrong analysis ID type", "fixture": "internal-request.json", "schema": "InternalRequest", "path": ["identity", "analysisId"], "value": 7, "valid": false },
+    { "name": "nonfinite feature value", "fixture": "internal-request.json", "schema": "InternalRequest", "path": ["features", 0, "value"], "value": "NaN", "valid": false },
+    { "name": "missing class", "fixture": "shap-success.json", "schema": "ExplanationResponse", "path": ["identity", "targetClass"], "remove": true, "valid": false },
+    { "name": "method payload mismatch", "fixture": "shap-success.json", "schema": "ExplanationResponse", "path": ["method"], "value": "LIME", "valid": false },
+    { "name": "unknown response field", "fixture": "shap-success.json", "schema": "ExplanationResponse", "path": ["unknown"], "value": true, "valid": false },
+    { "name": "null SHAP baseline", "fixture": "shap-success.json", "schema": "ExplanationResponse", "path": ["shap", "baseline"], "value": null, "valid": false },
+    { "name": "LIME missing reference", "fixture": "lime-success.json", "schema": "ExplanationResponse", "path": ["calculation", "referenceData"], "remove": true, "valid": false },
+    { "name": "global missing sample", "fixture": "global-importance.json", "schema": "GlobalImportance", "path": ["sampleSize"], "remove": true, "valid": false },
+    { "name": "error code type", "fixture": "model-mismatch.json", "schema": "Error", "path": ["code"], "value": 409, "valid": false }
+  ]
+}
