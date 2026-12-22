@@ -1,0 +1,47 @@
+# WIT-62 (T28) — Scientific limitations of SHAP and LIME
+
+This note interprets the explanations evaluated in [WIT-48](wit-48-model-and-xai-reliability.md) and provides the wording for WIT-69. The numerical evidence comes from the merged [WIT-48 report](wit-48-model-and-xai-reliability.md) (§§5–11) and its [machine-readable evidence](evidence/wit-48-validation.json). It does not establish a new validation result.
+
+## Model and explanation context
+
+The evaluated artifact is `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0` (CatBoost 1.2.10, `witness-scan-no-win-58-v1`, `median-imputer-v1`, binary ATTACK/BENIGN, threshold 0.54, no calibration). The [artifact manifest](../../engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/manifest.json) and [feature catalog](../../engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/feature_catalog.json) identify the evaluated features and preprocessing. Explanations apply to the original prepared observation, prediction class, model and reference configuration recorded by the [WIT-58 contract](../api/xai/v1/README.md).
+
+| Method | Meaning and scale | Limits |
+|---|---|---|
+| Individual SHAP (`shap` 0.54.1, `witness-shap-tree-v1`) | Exact tree-path-dependent TreeSHAP (`approximate=false`). Contributions sum with the baseline (expected tree-path output) to the independently evaluated class RAW margin. For this binary model the margin is dimensionless log-odds. Class 0 requires negating the native class-1 margin, baseline and contributions together. | Positive/negative contributions move the explained class's margin up/down. RAW values cannot be read as percentages. The baseline depends on the reference convention and tree path counts. Correlated features can share or redistribute attribution. Exact additivity checks accounting, not causal validity or model accuracy. |
+| Individual LIME (`lime` 0.2.0.1, `witness-lime-v1`) | Local weighted linear ridge surrogate for the target class's model probability. Quartile discretization, Euclidean distance, no feature selection (58 features), kernel width `0.75 × sqrt(58) ≈ 5.7118`, default seed 42 and 2,000 samples. Signed weights refer to the encoded local conditions. | Local fit depends on the reference population, perturbations, seed, discretization and kernel. Weighted local R² describes fit in the sampled neighborhood (may be negative or undefined), not classification accuracy. A linear surrogate may output values outside [0,1]; its intercept is a surrogate intercept. The true model output is retained separately from the surrogate. |
+| Global importance (WIT-17) | Mean absolute SHAP in RAW space over the declared analysis scope, common target/model and sampled observations. | Absolute values discard direction. The ranking depends on the population and sampling, and correlated features may share credit. It summarizes the selected analysis; it neither explains a particular observation nor establishes causal or universal importance. |
+
+For probability-space LIME, the target probability is the model's uncalibrated score. A high score or strong attribution does not provide a calibrated probability that an attack occurred. SHAP RAW contributions and LIME probability-space weights have different units and meanings. Rankings/signs can be compared for a common, compatible observation and target, but numerical magnitudes must not be equated.
+
+## What WIT-48 measured
+
+WIT-48 independently replayed the frozen model on the disjoint held-out test split (28,823 flows, 89.21% ATTACK). Its macro F1 was 0.74503, attack recall 0.82895 (4,398 missed attacks), and benign false-positive rate 0.00482 (15 false positives). The validation split was 95.93% benign and had FPR 0.22065. Test ECE was 0.199209 with no calibration. These differences and the prevalence imbalance limit generalization to other traffic. The model is scoped to IPv4 TCP/UDP flows; external capture tests reproduced high false alarms on some benign web and IoT traffic, and low recall on some stealth malware. Some external capture results were checked only against existing reports. An explanation can faithfully account for an incorrect prediction and cannot recover excluded traffic or missing payload context.
+
+The XAI experiment used the **approved, frozen model** on 10 common observations: four synthetic WIT-57 fixture vectors and six actual held-out flows (two true positives, two true negatives, one false positive and one false negative). Two LIME reference matrices were studied separately: eight synthetic WIT-57 rows, and 500 prepared training-split rows (250 per class, sampled with seed 42 without validation/test leakage). These are distinct from a deployed operator-approved reference. No production reliability rate can be inferred from ten observations.
+
+| Measurement | Observed result and interpretation |
+|---|---|
+| SHAP additivity | 10/10 passed against independent `RawFormulaVal`; maximum absolute residual 8.88e-15, repeat-run variance 0. Baselines were about ±1.58958 for the two target orientations. This supports arithmetic consistency for these cases. |
+| LIME reproducibility | Seed 42 repeated exactly on both references. Across five seeds (42, 7, 99, 1234, 2026), using 2,000 samples and the 500 training rows, weighted local R² ranged 0.2294–0.4796 over the ten cases. The eight-row synthetic background produced R² 0.2520–0.7037; it cannot substitute for an authorized representative background. |
+| LIME error and stability | On synthetic `xai-normal-https-02`, the surrogate differed from the real target score by up to 0.5494; on synthetic `xai-suspicious-syn-scan-01`, surrogate outputs above 1 were observed (1.1624 on training rows, 1.1929–1.2877 on synthetic rows). On the held-out `test-ctu13-neris-tp-01`, cross-seed top-five Jaccard fell to 0.43. Increasing samples to 5,000 did not solve the modest fit (R² 0.2685–0.4636). Discretization ties on sparse/zero-inflated features and local linear approximation limit interpretation. |
+| Cross-method comparison | Using the 500-row training reference, the common-observation top-five feature Jaccard ranged 0.25–0.67; 13–25 nonzero features had opposite signs, and absolute-rank Spearman ranged 0.226–0.524. The held-out `test-ctu13-neris-tp-01` showed opposing contributions for `Fwd Packet Length Min`. Correlations, different reference assumptions, scales and representations can explain disagreement. Neither direction establishes causal influence. |
+
+Treat LIME with particular caution when reported local R² is below 0.5, the provisional interpretation threshold suggested by WIT-48; this is a warning, not a validated acceptance cutoff or a guarantee above it. If fidelity is undefined, display it as unavailable. Preserve actual surrogate output even outside [0,1] and distinguish it from the model score. Production LIME reference provisioning and broader representative reliability evaluation remain open in WIT-48; WIT-62 does not infer those missing results. Global importance has its own scope and computation contract; WIT-48 does not independently measure its population-level reliability.
+
+## User-facing wording for WIT-69
+
+Use the following short explanations with the actual method, target, model, version, output space, computation date and applicable feature definitions from the response/catalog. Show missing or unknown metadata explicitly.
+
+- **General:** Explanations describe how the model used the available features. They do not establish causality or confirm an attack. Related features may share attribution, and the model can make mistakes.
+- **SHAP:** SHAP shows how features move the explained class's RAW score away from a baseline, the reference model output. RAW values are log-odds or logits, not percentages or probabilities. Contributions add up to the model's RAW output; a valid sum does not prove that the prediction is correct.
+- **LIME:** LIME approximates the model's target-class probability score near one observation. Its weights depend on the reference data, sampling seed and feature conditions. Local R² describes how well the approximation fits nearby model outputs. A low or unavailable R² warrants caution. The surrogate can fall outside the probability range; the model score is shown separately.
+- **Comparing methods:** SHAP and LIME use different scales and may disagree about rankings or directions. Compare feature presence, rank and direction for the same model and target; their numerical weights are not directly comparable.
+- **Global importance:** Mean absolute SHAP summarizes feature importance over the selected analysis and sample. It drops direction and depends on the sampled population and target class.
+- **Model score:** The evaluated model's probability scores are uncalibrated. A score does not establish the real-world likelihood of an attack.
+
+## Review and references
+
+- [WIT-48 report and limitations handoff](wit-48-model-and-xai-reliability.md#14-wit-62-scientific-limitations-handoff-actionable-evidence--do-not-mark-wit-62-done), [evidence JSON](evidence/wit-48-validation.json), and [WIT-57 training and reference fixture report](../model-training/WIT-57-IMPLEMENTATION-REPORT.md).
+- [WIT-58 technical exchange contract](../api/xai/v1/README.md) (SHAP, LIME, and global importance), [engine provisioning/parameters](../../engine/README.md) and [model limitations](../../README.md#honest-known-limitations-v120).
+- Scientific review and WIT-69 wording review by the WIT-48 owner and a peer are pending.
