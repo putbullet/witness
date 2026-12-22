@@ -18,12 +18,13 @@
 .shap-chart__eyebrow {
   margin: 0 0 0.2rem;
   color: var(--color-brand);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 700;
   letter-spacing: 0.08em;
 }
 
-.shap-chart h3 {
+.shap-chart h3,
+.shap-chart h5 {
   margin: 0;
   font-size: clamp(1.2rem, 2vw, 1.5rem);
   letter-spacing: -0.025em;
@@ -67,7 +68,7 @@
   padding-left: clamp(8rem, 25%, 14rem);
   padding-right: 10rem;
   color: var(--color-muted);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
   font-weight: 600;
 }
 
@@ -162,7 +163,7 @@
 
 .shap-chart__reading small {
   color: var(--color-muted);
-  font-size: 0.68rem;
+  font-size: 0.75rem;
 }
 
 .shap-chart__count {
@@ -182,6 +183,12 @@
   cursor: pointer;
 }
 
+.shap-chart__table-hint {
+  margin: 0.75rem 0 0;
+  color: var(--color-muted);
+  font-size: 0.8rem;
+}
+
 .shap-chart__table-scroll {
   max-height: 26rem;
   margin-top: 0.8rem;
@@ -189,9 +196,16 @@
 }
 
 .shap-chart__details table {
+  min-width: 32rem;
   width: 100%;
   border-collapse: collapse;
   font-size: 0.82rem;
+}
+
+.shap-chart__details summary:focus-visible,
+.shap-chart__table-scroll:focus-visible {
+  outline: 3px solid var(--color-brand);
+  outline-offset: 3px;
 }
 
 .shap-chart__details caption {
@@ -263,5 +277,31 @@
   .shap-chart__reading {
     grid-column: 2;
     grid-row: 1;
+  }
+}
+
+@media (max-width: 400px) {
+  .shap-chart__row,
+  .shap-chart--compact .shap-chart__row {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0.25rem;
+  }
+
+  .shap-chart__feature {
+    overflow-wrap: normal;
+  }
+
+  .shap-chart__reading,
+  .shap-chart--compact .shap-chart__reading {
+    grid-column: 1;
+    grid-row: 2;
+    align-items: flex-start;
+    text-align: left;
+  }
+
+  .shap-chart__track,
+  .shap-chart--compact .shap-chart__track {
+    grid-column: 1;
+    grid-row: 3;
   }
 }

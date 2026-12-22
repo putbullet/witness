@@ -15,6 +15,7 @@ function direction(value) {
 }
 
 function GlobalImportanceView({ globalImportance, compact, titleId }) {
+  const Heading = compact ? 'h5' : 'h3';
   const rawEntries = Array.isArray(globalImportance.importance) ? globalImportance.importance : [];
   const valid = rawEntries.every((entry) => Number.isFinite(entry.value) && entry.value >= 0);
   const ranked = valid
@@ -32,7 +33,7 @@ function GlobalImportanceView({ globalImportance, compact, titleId }) {
       <div className="shap-chart__heading">
         <div>
           <p className="shap-chart__eyebrow">Global feature importance</p>
-          <h3 id={titleId}>Which features matter most overall?</h3>
+          <Heading id={titleId}>Which features matter most overall?</Heading>
         </div>
         <span className="shap-chart__space">
           SHAP · {globalImportance.outputSpace} · {globalImportance.aggregation}
@@ -88,6 +89,7 @@ function GlobalImportanceView({ globalImportance, compact, titleId }) {
           </p>
           <details className="shap-chart__details">
             <summary>View all {ranked.length} global feature importances</summary>
+            <p className="shap-chart__table-hint">Scroll the table sideways to read every column.</p>
             <div
               className="shap-chart__table-scroll"
               role="region"
@@ -127,6 +129,7 @@ function GlobalImportanceView({ globalImportance, compact, titleId }) {
 
 export default function ShapContributionChart({ explanation, globalImportance = null, compact = false }) {
   const titleId = useId();
+  const Heading = compact ? 'h5' : 'h3';
   if (globalImportance) {
     return <GlobalImportanceView globalImportance={globalImportance} compact={compact} titleId={titleId} />;
   }
@@ -143,7 +146,7 @@ export default function ShapContributionChart({ explanation, globalImportance = 
       <div className="shap-chart__heading">
         <div>
           <p className="shap-chart__eyebrow">Local feature influence</p>
-          <h3 id={titleId}>What moved this prediction?</h3>
+          <Heading id={titleId}>What moved this prediction?</Heading>
         </div>
         <span className="shap-chart__space">SHAP · {outputSpace}</span>
       </div>
@@ -189,6 +192,7 @@ export default function ShapContributionChart({ explanation, globalImportance = 
           </p>
           <details className="shap-chart__details">
             <summary>View all {contributions.length} contributions and feature inputs</summary>
+            <p className="shap-chart__table-hint">Scroll the table sideways to read every column.</p>
             <div className="shap-chart__table-scroll" role="region" aria-label="All SHAP feature contributions" tabIndex={0}>
               <table>
                 <caption>All features in model order; contributions are in {outputSpace} units.</caption>

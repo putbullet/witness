@@ -15,6 +15,7 @@ describe('SHAP contribution display', () => {
     expect(screen.getByText(/synthetic-contract-model-v1/)).toBeVisible();
     expect(screen.getByText('SHAP · RAW')).toBeVisible();
     const ranked = screen.getByRole('list', { name: 'Largest absolute SHAP contributions' });
+    expect(screen.getByRole('heading', { name: 'What moved this prediction?', level: 3 })).toBeVisible();
     expect(within(ranked).getByText('+1.23456789')).toBeVisible();
     expect(within(ranked).getByText('−1.2e-7')).toBeVisible();
     expect(within(ranked).getByText('Increases target output')).toBeVisible();
@@ -38,6 +39,8 @@ describe('SHAP contribution display', () => {
     expect(screen.getByText('Showing 8 of 10 features, ordered by absolute contribution.')).toBeVisible();
 
     fireEvent.click(screen.getByText('View all 10 contributions and feature inputs'));
+    expect(screen.getByText('Scroll the table sideways to read every column.')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'All SHAP feature contributions' })).toHaveAttribute('tabindex', '0');
     const table = screen.getByRole('table', { name: /All features in model order/ });
     expect(within(table).getAllByRole('row')).toHaveLength(11);
     const zeroRow = within(table).getByRole('rowheader', { name: 'Feature 0' }).closest('tr');
@@ -72,6 +75,7 @@ describe('SHAP contribution display', () => {
     };
     render(<ShapContributionChart globalImportance={global} />);
 
+    expect(screen.getByRole('heading', { name: 'Which features matter most overall?', level: 3 })).toBeVisible();
     expect(screen.getByText('Which features matter most overall?')).toBeVisible();
     expect(screen.getByText('SHAP · RAW · MEAN_ABSOLUTE_SHAP')).toBeVisible();
     expect(screen.getByText('ALL_FLOWS')).toBeVisible();
@@ -89,6 +93,7 @@ describe('SHAP contribution display', () => {
     expect(within(list).queryByText(/Increases target output|Decreases target output/)).toBeNull();
 
     fireEvent.click(screen.getByText('View all 3 global feature importances'));
+    expect(screen.getByRole('region', { name: 'All global SHAP feature importances' })).toHaveAttribute('tabindex', '0');
     const table = screen.getByRole('table', { name: /Mean absolute SHAP ranking across 25 flows/ });
     expect(within(table).getAllByRole('row')).toHaveLength(4);
   });
@@ -99,5 +104,10 @@ describe('SHAP contribution display', () => {
     render(<ShapContributionChart globalImportance={invalidGlobal} />);
     expect(screen.getByText('Global feature importance contained invalid negative or non-finite values.')).toBeVisible();
     expect(screen.queryByRole('list', { name: 'Largest mean absolute SHAP feature importances' })).toBeNull();
+  });
+
+  it('uses a nested heading for global importance inside a comparison', () => {
+    render(<ShapContributionChart globalImportance={globalFixture} compact />);
+    expect(screen.getByRole('heading', { name: 'Which features matter most overall?', level: 5 })).toBeVisible();
   });
 });
