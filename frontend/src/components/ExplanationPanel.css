@@ -42,9 +42,13 @@
   padding: 0.55rem 0.7rem;
   color: var(--color-ink);
   background: var(--color-surface);
-  border: 1px solid var(--color-border-strong);
+  border: 1px solid var(--color-muted);
   border-radius: 0.5rem;
   font: inherit;
+}
+
+.explanation-panel .capture-button--outline {
+  border-color: var(--color-muted);
 }
 
 .explanation-panel__message {

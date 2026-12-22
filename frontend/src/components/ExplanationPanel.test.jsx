@@ -37,6 +37,9 @@ describe('minimal explanation interaction', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Explain prediction' }));
     await screen.findByText(/Local fidelity R²: Unavailable/);
     expect(screen.getByText(/<img src=x onerror=alert\(1\)>/)).toBeVisible();
+    const conditions = screen.getByRole('list', { name: 'LIME local surrogate conditions' });
+    expect(conditions).toHaveTextContent('Increases target surrogate');
+    expect(conditions).toHaveTextContent('Decreases target surrogate');
     expect(document.querySelector('img')).toBeNull();
     expect(screen.queryByText(/Baseline:/)).toBeNull();
   });

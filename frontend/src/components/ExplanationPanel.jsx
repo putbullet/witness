@@ -6,6 +6,17 @@ import ExplanationContext from './ExplanationContext.jsx';
 import ShapContributionChart from './ShapContributionChart.jsx';
 import './ExplanationPanel.css';
 
+function signedWeight(value) {
+  if (value === 0) return '0';
+  return `${value > 0 ? '+' : '−'}${String(Math.abs(value))}`;
+}
+
+function limeDirection(value) {
+  if (value > 0) return 'Increases target surrogate';
+  if (value < 0) return 'Decreases target surrogate';
+  return 'No local effect';
+}
+
 export default function ExplanationPanel({ results }) {
   const navigate = useNavigate();
   const [observationId, setObservation] = useState(results.predictions[0]?.observationId || '');
@@ -107,7 +118,9 @@ export default function ExplanationPanel({ results }) {
           <p>Model probability: {result.lime.modelOutput} · Local surrogate output: {result.lime.surrogateOutput}</p>
           <p>Local fidelity R²: {result.lime.localFidelityR2 ?? 'Unavailable'} · Random seed: {result.lime.randomSeed}</p>
           <p>Local surrogate weights use a different scale from SHAP RAW contributions.</p>
-          <ul>{result.lime.conditions.map((f) => <li key={f.featureName}>{f.condition}: {f.weight}</li>)}</ul>
+          <ul aria-label="LIME local surrogate conditions">{result.lime.conditions.map((f) => <li key={f.featureName}>
+            {f.condition}: <strong>{signedWeight(f.weight)}</strong> ({limeDirection(f.weight)})
+          </li>)}</ul>
         </>}
         <ExplanationContext explanation={result} />
       </>}

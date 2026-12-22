@@ -25,6 +25,15 @@ describe('SHAP and LIME comparison', () => {
     expect(screen.getByText(/Compare feature presence, rank and direction for the same prediction/)).toBeVisible();
     expect(screen.getAllByText('SHAP · RAW')).toHaveLength(2);
     expect(await screen.findByText('LIME · PROBABILITY local surrogate')).toBeVisible();
+    const shapRegion = screen.getByRole('region', { name: 'SHAP' });
+    const limeRegion = screen.getByRole('region', { name: 'LIME' });
+    expect(within(shapRegion).getByRole('heading', { name: 'What moved this prediction?', level: 5 })).toBeVisible();
+    expect(within(limeRegion).getByRole('heading', { name: 'Conditions around this prediction', level: 5 })).toBeVisible();
+    const conditions = within(limeRegion).getByRole('list', { name: 'LIME local surrogate conditions' });
+    expect(within(conditions).getByText('Increases target surrogate')).toBeVisible();
+    expect(within(conditions).getByText('Decreases target surrogate')).toBeVisible();
+    expect(screen.getByRole('region', { name: 'Aligned SHAP and LIME features' })).toHaveAttribute('tabindex', '0');
+    expect(screen.getAllByText('Scroll the table sideways to read every column.')).toHaveLength(2);
     const firstRow = within(table).getByRole('rowheader', { name: 'Flow Duration' }).closest('tr');
     expect(firstRow).toHaveTextContent('+1.2 · rank 1');
     expect(firstRow).toHaveTextContent('+0.2 · rank 1 of 2');
@@ -71,6 +80,7 @@ describe('SHAP and LIME comparison', () => {
     expect(await screen.findByRole('alert')).toHaveTextContent('SHAP unavailable');
     fireEvent.click(await screen.findByText('View all 9 LIME conditions'));
     expect(screen.getByText('Feature 0 > 0')).toBeVisible();
+    expect(screen.getByText('No local effect')).toBeVisible();
   });
 
   it('refuses an aligned comparison for a mismatched prediction', async () => {
