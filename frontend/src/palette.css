@@ -1,0 +1,33 @@
+@font-face {
+  font-family: Inter;
+  src: url('/InterVariable.woff2') format('woff2');
+  font-style: normal;
+  font-weight: 100 900;
+  font-display: swap;
+}
+html:root {
+  color-scheme: light;
+  font-family: Inter, system-ui, sans-serif;
+  --color-page: light-dark(#f5f7fa,#101820);
+  --color-surface: light-dark(#fff,#182430);
+  --color-surface-quiet: light-dark(#edf2f6,#203040);
+  --color-border: light-dark(#dce3eb,#304253);
+  --color-border-strong: light-dark(#a9bbcb,#52697d);
+  --color-ink: light-dark(#172b4d,#e8eef5);
+  --color-muted: light-dark(#53657a,#a6b7ca);
+  --color-brand: light-dark(#067581,#30c4b0);
+  --color-brand-hover: light-dark(#035966,#61dfca);
+  --on-brand: light-dark(#fff,#062720);
+  --color-danger: light-dark(#ab293d,#ff93a1);
+  --color-success: light-dark(#08724f,#5dd3a1);
+  --warning: light-dark(#895000,#ffc06e);
+  --negative: light-dark(#644fc2,#afa3ff);
+  --well: light-dark(#f6f8fb,#13202c);
+  --navy: #102137;
+  --elevation: 0 1px 2px #0a193509;
+  background: var(--color-page);
+  color: var(--color-ink);
+}
+@media (prefers-color-scheme: dark) { html:root:not([data-theme]) { color-scheme: dark; } }
+html[data-theme="light"] { color-scheme: light; }
+html[data-theme="dark"] { color-scheme: dark; }

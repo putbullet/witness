@@ -1,3 +1,4 @@
+import PasswordInput from './PasswordInput.jsx';
 import { useRef, useState } from 'react';
 import { createUser } from '../services/sessionService.js';
 
@@ -203,11 +204,10 @@ export default function CreateUserForm({ onCreated, onCancel, onBusyChange, onSe
 
         <div className="form-field">
           <label htmlFor="new-user-password">Initial password</label>
-          <input
+          <PasswordInput
             ref={passwordRef}
             id="new-user-password"
             name="password"
-            type="password"
             autoComplete="new-password"
             required
             minLength={8}

@@ -1,4 +1,5 @@
-import { apiRequest } from './sessionService.js';
+import { displayPage } from './displayPages.js';
+import { searchRequest } from './searchRequest.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const isCount = (value) => Number.isSafeInteger(value) && value >= 0;
@@ -24,20 +25,29 @@ const isOptionalPort = (value) =>
 const isOptionalProbability = (value) =>
   value === undefined || value === null || (Number.isFinite(value) && value >= 0 && value <= 1);
 
-export async function getAnalysisResults({ analysisId, captureId, page, filter = 'all', signal }) {
+export async function getAnalysisResults({ analysisId, captureId, page, filter = 'all', signal, term, tenRows = false, blocks }) {
+  if (tenRows) {
+    return displayPage({
+      page, serverSize: 50, field: 'predictions', signal,
+      blocks,
+      load: index => getAnalysisResults({ analysisId, captureId, filter, page: index, term, signal }),
+    });
+  }
   if (!FILTERS.includes(filter)) throw new Error('The requested results filter is invalid.');
   const path = analysisId
     ? `/analyses/${encodeURIComponent(analysisId)}/results`
     : `/analyses/captures/${encodeURIComponent(captureId)}/latest-results`;
   const query = new URLSearchParams({ page: String(page) });
   if (filter !== 'all') query.set('filter', filter);
-  const response = await apiRequest(`${path}?${query}`, { signal });
+  const response = await searchRequest(`${path}?${query}`, term, { signal });
 
   if (!response.ok) {
     throw resultsError(response.status);
   }
 
   const results = await response.json();
+  const filteredCount = filter === 'normal' ? results?.benignFlows
+    : filter === 'suspicious' ? results?.maliciousFlows : results?.totalFlows;
   if (!results || !UUID_PATTERN.test(results.analysisId) || !UUID_PATTERN.test(results.captureId)
     || (analysisId && results.analysisId.toLowerCase() !== analysisId.toLowerCase())
     || (captureId && results.captureId.toLowerCase() !== captureId.toLowerCase())
@@ -47,8 +57,7 @@ export async function getAnalysisResults({ analysisId, captureId, page, filter =
     || !isCount(results.maliciousFlows) || !isCount(results.totalElements)
     || results.benignFlows > results.totalFlows
     || results.totalFlows - results.benignFlows !== results.maliciousFlows
-    || results.totalElements !== (filter === 'normal' ? results.benignFlows
-      : filter === 'suspicious' ? results.maliciousFlows : results.totalFlows)
+    || (term ? results.totalElements > filteredCount : results.totalElements !== filteredCount)
     || results.totalPages !== Math.ceil(results.totalElements / 50)
     || !isOptionalString(results.modelVersion)
     || !Array.isArray(results.predictions)
@@ -73,14 +82,14 @@ export async function getAnalysisResults({ analysisId, captureId, page, filter =
   return results;
 }
 
-export async function getAnalysisResultsCsv({ analysisId, filter, signal }) {
+export async function getAnalysisResultsCsv({ analysisId, filter, signal, term }) {
   if (!UUID_PATTERN.test(analysisId) || !FILTERS.includes(filter)) {
     throw new Error('The requested results filter is invalid.');
   }
   const query = filter === 'all' ? '' : `?filter=${filter}`;
-  const response = await apiRequest(
+  const response = await searchRequest(
     `/analyses/${encodeURIComponent(analysisId)}/results/export.csv${query}`,
-    { signal, headers: { Accept: 'text/csv' } },
+    term, { signal, headers: { Accept: 'text/csv' } },
   );
   if (!response.ok) throw resultsError(response.status);
   if (!response.headers?.get('content-type')?.toLowerCase().startsWith('text/csv')) {

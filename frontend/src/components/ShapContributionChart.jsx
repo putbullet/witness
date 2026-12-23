@@ -163,6 +163,7 @@ export default function ShapContributionChart({ explanation, globalImportance = 
         <p className="shap-chart__empty">No feature contributions were returned for this prediction.</p>
       ) : (
         <>
+          <p className="scale-caption">Zero at center · contribution range ±{maxMagnitude} {outputSpace}</p>
           <div className="shap-chart__axis" aria-hidden="true">
             <span>Decreases target output</span>
             <span>Increases target output</span>

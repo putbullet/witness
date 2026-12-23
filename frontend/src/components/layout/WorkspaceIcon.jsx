@@ -1,4 +1,7 @@
 const iconShapes = {
+  search: <><circle cx="10.5" cy="10.5" r="7" /><path d="m16 16 5 5" /></>,
+  trash: <path d="M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4-7v7" />,
+  back: <path d="M20 12H4m7-7-7 7 7 7" />,
   overview: (
     <>
       <rect x="3.75" y="3.75" width="6.25" height="6.25" rx="1.2" />

@@ -112,3 +112,17 @@ describe('CreateUserForm', () => {
       .toBeEnabled();
   });
 });
+
+it('reveals and masks the initial password without losing its value or autocomplete', () => {
+  render(<CreateUserForm />);
+  const input = screen.getByLabelText('Initial password');
+  fireEvent.change(input, { target: { value: 'sample-value' } });
+  input.focus();
+  fireEvent.click(screen.getByRole('button', { name: 'Show password' }));
+  expect(input).toHaveAttribute('type', 'text');
+  expect(input).toHaveFocus();
+  fireEvent.click(screen.getByRole('button', { name: 'Hide password' }));
+  expect(input).toHaveAttribute('type', 'password');
+  expect(input).toHaveValue('sample-value');
+  expect(input).toHaveAttribute('autocomplete', 'new-password');
+});

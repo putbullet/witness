@@ -1,3 +1,5 @@
+import Distribution from '../components/Distribution.jsx';
+import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import DashboardLayout from '../components/layout/DashboardLayout.jsx';
@@ -18,6 +20,10 @@ export default function AdminDashboard(props) {
       .catch((error) => { if (controller.signal.aborted) return; if (error.status === 401) navigate('/login', { replace: true }); else setState({ users: null, error: error.message }); });
     return () => controller.abort();
   }, [navigate]);
+  const users = state.users || [];
+  const active = users.filter(user => user.active).length;
+  const recent = users.filter(user => Number.isFinite(Date.parse(user.createdAt)))
+    .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 5);
   return (
     <DashboardLayout
       {...props}
@@ -25,13 +31,35 @@ export default function AdminDashboard(props) {
       navigation={navigation}
       title="Admin dashboard"
       description="Manage access to your Witness workspace."
-      action={{ href: '/admin/users', label: 'Manage users', icon: 'users' }}
+      action={{ href: '/admin/users', label: 'Create user', icon: 'userPlus', state: { create: true } }}
     >
-      <section className="workspace-panel">
-        <h2>Managed user accounts</h2><p>Accounts with the USER role that you can manage.</p>
-        {state.error ? <p role="alert">{state.error}</p> : !state.users ? <p role="status">Loading accounts…</p> : <dl className="workspace-stats"><div><dt>Total users</dt><dd>{state.users.length}</dd></div><div><dt>Active</dt><dd>{state.users.filter((user) => user.active).length}</dd></div><div><dt>Inactive</dt><dd>{state.users.filter((user) => !user.active).length}</dd></div></dl>}
-        <Link to="/admin/users">Go to user management</Link>
-      </section>
+      {state.error ? <p role="alert">{state.error}</p> : !state.users ? <p role="status">Loading accounts…</p> : <>
+        <dl className="metric-strip">
+          <div><dt>Total users</dt><dd>{users.length}</dd></div>
+          <div><dt>Active</dt><dd>{active}</dd></div>
+          <div><dt>Inactive</dt><dd>{users.length - active}</dd></div>
+        </dl>
+        <div className="overview-grid">
+          <Distribution title="Account status" scope="All managed USER accounts" segments={[
+            ['Active', active, 'var(--color-success)'], ['Inactive', users.length - active, '#8c9fb9'],
+          ]}>
+            <Link to="/admin/users" className="dashboard-primary-action">
+              <WorkspaceIcon name="users" />Manage users
+            </Link>
+          </Distribution>
+          <section className="insight">
+            <h2>Recent accounts</h2><p>Latest registrations with a creation date</p>
+            {!recent.length && <p>No dated accounts available.</p>}
+            {recent.map(user => <div className="record" key={user.id}>
+              <span className="initials" aria-hidden="true">{user.firstName[0]}{user.lastName[0]}</span>
+              <div><strong>{user.firstName} {user.lastName}</strong><small>{user.email}</small></div>
+              <time>{new Date(user.createdAt).toLocaleDateString()}</time>
+              <span className={`account-status ${user.active ? 'is-active' : ''}`}>{user.active ? 'Active' : 'Inactive'}</span>
+            </div>)}
+            <Link to="/admin/users">Go to user management →</Link>
+          </section>
+        </div>
+      </>}
     </DashboardLayout>
   );
 }

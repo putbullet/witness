@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import ThemeSelect from '../ThemeSelect.jsx';
+import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router';
 import WitnessBrand from './WitnessBrand.jsx';
 import WorkspaceIcon from './WorkspaceIcon.jsx';
@@ -25,15 +26,17 @@ export default function DashboardLayout({
   const role = account.role === 'ADMIN' ? 'Administrator' : 'User';
   const location = useLocation();
   const [activeSection, setActiveSection] = useState(navigation[0].href);
-  const [collapsed, setCollapsed] = useState(false);
-  const [mobileOpen, setMobileOpen] = useState(false);
+  const [collapsed, setCollapsed] = useState(() => sessionStorage.getItem('witness.sidebar') === 'compact');
+  const drawer = useRef(null);
+
+  useEffect(() => { document.title = `${title} | WITNESS`; }, [title]);
 
   const currentHref = navigation.filter((item) => item.href.startsWith('/') && (location.pathname === item.href || location.pathname.startsWith(`${item.href}/`))).sort ( (a, b) => b.href.length - a.href.length)[0]?.href || activeSection;
 
   const isRouteHref = (href) => href.startsWith('/');
 
   return (
-    <div className={`dashboard-shell${collapsed ? ' is-collapsed' : ''}${mobileOpen ? ' is-mobile-open' : ''}`}>
+    <div className={`dashboard-shell${collapsed ? ' is-collapsed' : ''}`}>
       <aside className="dashboard-sidebar" aria-label="Main navigation">
         {location.pathname === '/admin' || location.pathname === '/espace' ? (
           <a className="dashboard-brand-link" href="#overview" aria-label="Witness overview">
@@ -49,7 +52,7 @@ export default function DashboardLayout({
           <span>{workspace}</span>
         </div>
         <nav className="dashboard-navigation" aria-label="Dashboard sections">
-          <p className="dashboard-navigation__label">WORKSPACE</p>
+
           {navigation.map((item) => {
             const isCurrent = currentHref === item.href;
             const className = `dashboard-navigation__item${isCurrent ? ' is-current' : ''}`;
@@ -60,16 +63,20 @@ export default function DashboardLayout({
               </>
             );
             return isRouteHref(item.href) ? (
+              <div className="nav-entry" key={item.href}>
+              {(item === navigation[0] || item === navigation[1]) && <p className="dashboard-navigation__label">
+                {item === navigation[0] ? 'Workspace' : account.role === 'ADMIN' ? 'Access control' : 'Traffic analysis'}
+              </p>}
               <Link
                 key={item.href}
                 className={className}
                 to={item.href}
-                aria-label={item.label}
-                onClick={() => setMobileOpen(false)}
+                title={item.label} aria-label={item.label}
+
                 aria-current={isCurrent ? 'page' : undefined}
               >
                 {content}
-              </Link>
+              </Link></div>
             ) : (
               <a
                 key={item.href}
@@ -83,27 +90,33 @@ export default function DashboardLayout({
             );
           })}
         </nav>
-        <div className="dashboard-sidebar__footer">
-          <AccountMenu account={account} fullName={fullName} initials={initials} role={role} isLoggingOut={isLoggingOut} onLogout={onLogout} />
+        <div className="sidebar-context"><WorkspaceIcon name="shield" className="action-icon" />
+          <span>{account.role === 'ADMIN' ? 'Identity & access' : 'Network detection'}</span>
         </div>
       </aside>
+      <dialog ref={drawer} className="mobile-drawer" aria-label="Workspace navigation">
+        <button type="button" onClick={() => drawer.current.close()} className="navigation-toggle">
+          <WorkspaceIcon name="close" className="action-icon" /> Close
+        </button>
+        <nav>{navigation.map(item => <Link key={item.href} className="dashboard-navigation__item"
+          to={item.href} aria-current={currentHref === item.href ? 'page' : undefined}
+          onClick={() => drawer.current.close()}><WorkspaceIcon name={item.icon} />{item.label}</Link>)}</nav>
+      </dialog>
       <div className="dashboard-main">
         <header className="dashboard-topbar">
-          <button type="button" className="navigation-toggle navigation-toggle--desktop" onClick={() => setCollapsed((value) => !value)} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}><WorkspaceIcon name="menu" className="action-icon" /></button>
-          <button type="button" className="navigation-toggle navigation-toggle--mobile" onClick={() => setMobileOpen((value) => !value)} aria-label="Toggle navigation" aria-expanded={mobileOpen}><WorkspaceIcon name="menu" className="action-icon" /></button>
+          <button type="button" className="navigation-toggle navigation-toggle--desktop" onClick={() => {
+            sessionStorage.setItem('witness.sidebar', collapsed ? 'full' : 'compact');
+            setCollapsed(!collapsed);
+          }} aria-label={collapsed ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!collapsed}><WorkspaceIcon name="menu" className="action-icon" /></button>
+          <button type="button" className="navigation-toggle navigation-toggle--mobile" onClick={() => drawer.current.showModal()} aria-label="Toggle navigation" aria-haspopup="dialog"><WorkspaceIcon name="menu" className="action-icon" /></button>
           <div className="dashboard-topbar__breadcrumb">
-            <span>Witness</span>
+            <span>{workspace}</span>
             <span aria-hidden="true">/</span>
-            <strong>{workspace}</strong>
+            <strong>{title}</strong>
           </div>
+          <ThemeSelect />
           <div className="dashboard-topbar__account">
-            <span className="dashboard-topbar__account-copy">
-              <strong>{fullName}</strong>
-              <small>{role === 'Administrator' ? 'Workspace administrator' : account.email}</small>
-            </span>
-            <span className="dashboard-avatar" role="img" aria-label={`Signed in as ${fullName}`}>
-              {initials}
-            </span>
+            <AccountMenu account={account} fullName={fullName} initials={initials} role={role} isLoggingOut={isLoggingOut} onLogout={onLogout} />
           </div>
         </header>
         <main className="dashboard-content" aria-labelledby={titleId}>
@@ -113,8 +126,12 @@ export default function DashboardLayout({
               <h1 id={titleId} ref={headingRef} tabIndex={-1}>{title}</h1>
               <p className="dashboard-intro__description">{description}</p>
             </div>
-            {action && (isRouteHref(action.href) ? (
-              <Link className="dashboard-primary-action" to={action.href}>
+            {action?.onClick ? (
+              <button type="button" className="dashboard-primary-action" onClick={action.onClick}>
+                <WorkspaceIcon name={action.icon} />{action.label}
+              </button>
+            ) : action && (isRouteHref(action.href) ? (
+              <Link className="dashboard-primary-action" to={action.href} state={action.state}>
                 <WorkspaceIcon name={action.icon} />
                 <span>{action.label}</span>
               </Link>

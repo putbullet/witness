@@ -1,4 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import WorkspaceIcon from './layout/WorkspaceIcon.jsx';
+import WeightBar from './WeightBar.jsx';
+import { useEffect, useImperativeHandle, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { requestExplanation, retrieveExplanation } from '../services/explanationService.js';
 import ExplanationComparison from './ExplanationComparison.jsx';
@@ -17,7 +19,7 @@ function limeDirection(value) {
   return 'No local effect';
 }
 
-export default function ExplanationPanel({ results }) {
+export default function ExplanationPanel({ results, ref }) {
   const navigate = useNavigate();
   const [observationId, setObservation] = useState(results.predictions[0]?.observationId || '');
   const [method, setMethod] = useState('SHAP');
@@ -57,6 +59,17 @@ export default function ExplanationPanel({ results }) {
     setLoading(false); setResult(null); setError(''); setRetrieved(false);
   }
 
+  useImperativeHandle(ref, () => ({
+    select(id) {
+      if (id !== observationId) {
+        clear();
+        setLoading('retrieving');
+        setObservation(id);
+      }
+      document.getElementById('explanation-observation')?.focus();
+    },
+  }));
+
   async function explain() {
     if (pending.current && loading !== 'retrieving') return;
     pending.current?.abort();
@@ -83,6 +96,7 @@ export default function ExplanationPanel({ results }) {
     }
   }
 
+  const maximumWeight = result?.lime ? Math.max(0, ...result.lime.conditions.map(item => Math.abs(item.weight))) : 0;
   return (
     <section className="explanation-panel" aria-labelledby="explanation-title">
       <h2 id="explanation-title">Prediction explanation</h2>
@@ -101,7 +115,7 @@ export default function ExplanationPanel({ results }) {
               <option value="SHAP">SHAP</option><option value="LIME">LIME</option>
             </select>
           </div>
-          <button className="capture-button capture-button--primary" type="button" disabled={loading === 'calculating' || !observationId} onClick={explain}>Explain prediction</button>
+          <button className="capture-button capture-button--primary" type="button" disabled={loading === 'calculating' || !observationId} onClick={explain}><WorkspaceIcon name="view" className="action-icon" />Explain prediction</button>
         </div>
       </>}
       {loading && <div className="explanation-panel__message" role="status">{loading === 'retrieving' ? 'Loading saved explanation…' : 'Calculating explanation…'} <button className="capture-button capture-button--outline capture-button--compact" type="button" onClick={() => { clear(); setError('Explanation request cancelled. You can request it again.'); }}>Cancel explanation</button></div>}
@@ -118,8 +132,10 @@ export default function ExplanationPanel({ results }) {
           <p>Model probability: {result.lime.modelOutput} · Local surrogate output: {result.lime.surrogateOutput}</p>
           <p>Local fidelity R²: {result.lime.localFidelityR2 ?? 'Unavailable'} · Random seed: {result.lime.randomSeed}</p>
           <p>Local surrogate weights use a different scale from SHAP RAW contributions.</p>
-          <ul aria-label="LIME local surrogate conditions">{result.lime.conditions.map((f) => <li key={f.featureName}>
+          <p className="scale-caption">Local weights · zero at center · bars scaled to ±{maximumWeight}</p>
+          <ul className="lime-list" aria-label="LIME local surrogate conditions">{result.lime.conditions.map((f) => <li key={f.featureName}>
             {f.condition}: <strong>{signedWeight(f.weight)}</strong> ({limeDirection(f.weight)})
+            <WeightBar value={f.weight} maximum={maximumWeight} />
           </li>)}</ul>
         </>}
         <ExplanationContext explanation={result} />

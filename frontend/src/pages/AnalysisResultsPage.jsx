@@ -1,4 +1,8 @@
-import { useEffect, useState } from 'react';
+import SearchField from '../components/SearchField.jsx';
+import useServerSearch from '../components/useServerSearch.js';
+import { PAGE_SIZE } from '../services/displayPages.js';
+import Pagination from '../components/Pagination.jsx';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router';
 import UserPageShell from '../components/layout/UserPageShell.jsx';
 import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
@@ -19,7 +23,8 @@ const PROTOCOL_NAMES = {
 
 function formatFlowEndpoint(row) {
   const { sourceIp, destinationIp, sourcePort, destinationPort, protocolNumber } = row;
-  if (!sourceIp && !destinationIp) return '—';
+  if (!sourceIp && !destinationIp) return Number.isSafeInteger(protocolNumber)
+    ? PROTOCOL_NAMES[protocolNumber] || `Proto ${protocolNumber}` : '—';
   const source = sourceIp ? (sourcePort !== null && sourcePort !== undefined ? `${sourceIp}:${sourcePort}` : sourceIp) : '—';
   const destination = destinationIp
     ? (destinationPort !== null && destinationPort !== undefined ? `${destinationIp}:${destinationPort}` : destinationIp)
@@ -37,7 +42,7 @@ function formatProbability(value) {
   return `${new Intl.NumberFormat('en-US', { maximumFractionDigits: 1 }).format(value * 100)}%`;
 }
 
-function AnalysisSummary({ results, firstPagePath, returnState }) {
+function AnalysisSummary({ results, firstPagePath, returnState, children }) {
   const { totalFlows, benignFlows, maliciousFlows, modelVersion } = results;
   const normalPercent = totalFlows === 0 ? 0 : (benignFlows / totalFlows) * 100;
   const suspiciousPercent = totalFlows === 0 ? 0 : (maliciousFlows / totalFlows) * 100;
@@ -45,9 +50,14 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
 
   return (
     <section className="analysis-results__summary" aria-labelledby="analysis-summary-title">
-      <h2 id="analysis-summary-title">Analysis summary</h2>
+      <div className="summary-heading"><h2 id="analysis-summary-title">Analysis summary</h2>{children}</div>
+      <div className="result-meta">
+        <strong>{returnState?.captureName || 'Capture name unavailable'}</strong>
+        <span>{returnState?.createdAt ? 'Requested ' + new Date(returnState.createdAt).toLocaleString() : 'Request time unavailable'}</span>
+        {!modelVersion && <span>Model version unavailable</span>}
+      </div>
       <p>
-        Completed analysis <code>{results.analysisId}</code>
+        <span className="account-status is-active">Completed analysis</span> <code>{results.analysisId}</code>
         {results.captureId && <> · Capture <code>{results.captureId}</code></>}
         {modelVersion && (
           <>
@@ -59,23 +69,31 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
         <div className="analysis-results__card">
           <span>Total observations</span>
           <strong>{totalFlows.toLocaleString('en-US')}</strong>
+          <span>Entire analysis</span>
         </div>
         <div className="analysis-results__card">
           <span>Normal observations</span>
           <strong>{benignFlows.toLocaleString('en-US')}</strong>
-          <span>{percent(normalPercent)} of total</span>
+          <span>{totalFlows ? percent(normalPercent) + ' of total' : 'Share unavailable'}</span>
         </div>
         <div className="analysis-results__card">
           <span>Suspicious observations</span>
           <strong>{maliciousFlows.toLocaleString('en-US')}</strong>
-          <span>{percent(suspiciousPercent)} of total</span>
+          <span>{totalFlows ? percent(suspiciousPercent) + ' of total' : 'Share unavailable'}</span>
+        </div>
+        <div className="analysis-results__card share">
+          <span>Suspicious share</span>
+          <strong>{totalFlows ? percent(suspiciousPercent) : '—'}</strong>
+          <span>Entire analysis</span>
         </div>
       </div>
       {totalFlows > 0 && (
+        <div className="flow-distribution">
+        <div className="distribution-key"><span>Normal · {benignFlows.toLocaleString()}</span><span>Suspicious · {maliciousFlows.toLocaleString()}</span></div>
         <div className="analysis-results__distribution" role="img"
           aria-label={`${percent(normalPercent)} normal and ${percent(suspiciousPercent)} suspicious observations`}>
           <span style={{ width: `${normalPercent}%` }} />
-        </div>
+        </div></div>
       )}
       <p>Suspicious observations are model predictions, not confirmed attacks.</p>
       <a href="#analysis-details">View detailed results</a>
@@ -85,8 +103,9 @@ function AnalysisSummary({ results, firstPagePath, returnState }) {
 }
 
 
-function Results({ analysisId, captureId, page, filter, onFilterChange, returnState }) {
+function Results({ blocks, analysisId, captureId, page, filter, term, returnState }) {
   const navigate = useNavigate();
+  const panel = useRef(null);
   const [results, setResults] = useState(null);
   const [errorMessage, setErrorMessage] = useState('');
   const [exportError, setExportError] = useState('');
@@ -96,7 +115,7 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
     const controller = new AbortController();
     if (page === null) return undefined;
 
-    getAnalysisResults({ analysisId, captureId, page, filter, signal: controller.signal })
+    getAnalysisResults({ analysisId, captureId, page, filter, term, tenRows: true, blocks, signal: controller.signal })
       .then((response) => {
         if (!controller.signal.aborted) setResults(response);
       })
@@ -111,13 +130,13 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
         }
       });
     return () => controller.abort();
-  }, [analysisId, captureId, page, filter, navigate]);
+  }, [analysisId, captureId, page, filter, navigate, blocks, term]);
 
   async function exportCsv() {
     setExportError('');
     setExporting(true);
     try {
-      const file = await getAnalysisResultsCsv({ analysisId: results.analysisId, filter });
+      const file = await getAnalysisResultsCsv({ analysisId: results.analysisId, filter, ...(term && { term }) });
       const url = URL.createObjectURL(file);
       const link = document.createElement('a');
       link.href = url;
@@ -154,27 +173,25 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
   };
   return (
     <>
-      <AnalysisSummary results={results} firstPagePath={pagePath(0)} returnState={returnState} />
-      <ExplanationPanel key={`${results.analysisId}:${page}:${filter}`} results={results} />
-      <section id="analysis-details" aria-labelledby="analysis-details-title">
-        <h2 id="analysis-details-title">Detailed results</h2>
-        <div className="analysis-results__controls">
-          <label htmlFor="results-filter">Filter observations</label>
-          <select id="results-filter" value={filter} onChange={onFilterChange}>
-            <option value="all">All</option>
-            <option value="normal">Normal</option>
-            <option value="suspicious">Suspicious</option>
-          </select>
-          <button type="button" className="action-with-icon" onClick={exportCsv} disabled={exporting}>
+      <AnalysisSummary results={results} firstPagePath={pagePath(0)} returnState={returnState}>
+        <div className="export-filter">
+          <span>Filter · {filter}</span>
+          <button type="button" className="capture-button capture-button--primary" onClick={exportCsv} disabled={exporting}>
             <WorkspaceIcon name="download" className="action-icon" />
             {exporting ? 'Preparing CSV…' : 'Export CSV'}
           </button>
         </div>
-        <p>{results.totalElements.toLocaleString('en-US')} observations match this filter.</p>
-        {exportError && <p role="alert">{exportError}</p>}
+      </AnalysisSummary>
+      {exportError && <p role="alert">{exportError}</p>}
+      <section id="analysis-details" aria-labelledby="analysis-details-title">
+        <h2 id="analysis-details-title">Detailed results</h2>
+        <div className="analysis-results__controls">
+          <p>{results.totalElements.toLocaleString('en-US')} observations match this filter.</p>
+        </div>
+
         {results.predictions.length === 0 ? (
           <p>{results.totalElements === 0
-            ? filter === 'all' ? 'No observations were recorded.' : `No ${filter} observations were found.`
+            ? term ? 'No observations match your search.' : filter === 'all' ? 'No observations were recorded.' : `No ${filter} observations were found.`
             : 'This page has no observations.'}</p>
         ) : (
           <>
@@ -189,6 +206,7 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
                     <th scope="col">Predicted class</th>
                     <th scope="col">Model score</th>
                     <th scope="col">Suspicious probability</th>
+                    <th scope="col">Explanation</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -200,10 +218,16 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
                       <tr key={observationId}>
                         <th scope="row">{observationId}</th>
                         <td>{formatFlowEndpoint(row)}</td>
-                        <td>{canonicalLabel === 'BENIGN' ? 'Normal' : 'Suspicious'}</td>
+                        <td><span className={canonicalLabel === 'BENIGN' ? 'verdict normal' : 'verdict suspicious'}>
+                          {canonicalLabel === 'BENIGN' ? 'Normal' : 'Suspicious'}
+                        </span></td>
                         <td>{label || 'Unavailable'}</td>
-                        <td>{hasScore ? confidence.toString() : 'Unavailable'}</td>
+                        <td className="score">{hasScore && <span aria-hidden="true" style={{ width: `${confidence * 100}%` }} />}{hasScore ? confidence.toString() : 'Unavailable'}</td>
                         <td>{formatProbability(maliciousProbability)}</td>
+                        <td><button type="button" className="capture-button capture-button--outline capture-button--compact"
+                          aria-label={`Explain observation ${observationId}`} onClick={() => panel.current.select(observationId)}>
+                          <WorkspaceIcon name="view" className="action-icon" />Explain
+                        </button></td>
                       </tr>
                     );
                   })}
@@ -212,16 +236,15 @@ function Results({ analysisId, captureId, page, filter, onFilterChange, returnSt
             </div>
           </>
         )}
-        {results.totalPages > 1 && (
-          <nav className="analysis-results__pagination" aria-label="Result pages">
-            {page > 0 && <Link to={pagePath(page - 1)} state={returnState}>Previous</Link>}
-            <span>Page {page + 1} of {results.totalPages}</span>
-            {page + 1 < results.totalPages && (
-              <Link to={pagePath(page + 1)} state={returnState}>Next</Link>
-            )}
-          </nav>
-        )}
+        <Pagination label="Result pages" page={page} size={PAGE_SIZE} count={results.predictions.length}
+          total={results.totalElements} path={pagePath} state={returnState} />
       </section>
+      <details className="importance-note">
+        <summary>Global feature importance</summary>
+        <p>Unavailable. No aggregate SHAP ranking is supplied for this analysis. Local contributions describe one observation only.</p>
+      </details>
+      <ExplanationPanel ref={panel} key={`${results.analysisId}:${page}:${filter}`} results={results} />
+
     </>
   );
 }
@@ -230,6 +253,7 @@ export default function AnalysisResultsPage() {
   const { analysisId, captureId } = useParams();
   const [search, setSearch] = useSearchParams();
   const { state } = useLocation();
+  const query = useServerSearch();
   const historyPage = state?.historyPage;
   const fromHistory = analysisId && Number.isSafeInteger(historyPage) && historyPage >= 0;
   const pageParam = search.get('page') ?? '0';
@@ -237,33 +261,48 @@ export default function AnalysisResultsPage() {
     ? Number(pageParam)
     : null;
   const filter = search.get('filter') ?? 'all';
+  const blocks = useMemo(() => {
+    // Never cache a moving latest-results alias.
+    if (captureId || !analysisId || !filter || query.term) return undefined;
+    return new Map();
+  }, [captureId, analysisId, filter, query.term]);
   const validFilter = ['all', 'normal', 'suspicious'].includes(filter);
 
   const changeFilter = (event) => {
     const next = new URLSearchParams();
     if (event.target.value !== 'all') next.set('filter', event.target.value);
-    setSearch(next, { state });
+    setSearch(next, { state: { ...state, term: query.value.trim() } });
   };
 
   return (
     <UserPageShell
       title="Analysis results"
       titleId="analysis-results-title"
-      description="Inspect persisted flow classifications, filter predictions, and export CSV reports."
+      description="Flow classifications and observation-level explanations."
       action={{ href: '/espace/analyses', label: 'Analysis history', icon: 'history' }}
       fallbackClassName="analysis-results"
       backLink={fromHistory
-        ? <Link to={`/espace/analyses?page=${historyPage}`}>Back to analysis history</Link>
-        : <Link to="/espace/captures">Back to captures</Link>}
+        ? <Link className="action-link" state={{ term: state.historyTerm }} to={`/espace/analyses?page=${historyPage}`}><WorkspaceIcon name="back" className="action-icon" />Back to analysis history</Link>
+        : <Link className="action-link" to="/espace/captures"><WorkspaceIcon name="back" className="action-icon" />Back to captures</Link>}
     >
-      {validFilter ? <Results
+      <div className="workspace-toolbar">
+        <SearchField label="Search observations" placeholder="Observation ID or IP address" value={query.value} onChange={query.change} />
+        <label>Filter observations<select id="results-filter" value={filter} onChange={changeFilter}>
+          <option value="all">All</option>
+          <option value="normal">Normal</option>
+          <option value="suspicious">Suspicious</option>
+        </select></label>
+        {(query.value || filter !== 'all') && <button className="capture-button capture-button--secondary" onClick={query.reset}>Reset filters</button>}
+      </div>
+      {query.pending ? <p role="status">Searching…</p> : validFilter ? <Results
         key={`${analysisId ? 'analysis' : 'capture'}:${analysisId ?? captureId}:${page}:${filter}`}
+        blocks={blocks}
         analysisId={analysisId}
         captureId={captureId}
         page={page}
         filter={filter}
-        onFilterChange={changeFilter}
-        returnState={fromHistory ? { historyPage } : undefined}
+        term={query.term}
+        returnState={state}
       /> : <p role="alert">The requested results filter is invalid.</p>}
     </UserPageShell>
   );

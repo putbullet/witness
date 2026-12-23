@@ -1,3 +1,4 @@
+import WeightBar from './WeightBar.jsx';
 import { useEffect, useId, useRef, useState } from 'react';
 import { useNavigate } from 'react-router';
 import { requestExplanation } from '../services/explanationService.js';
@@ -26,10 +27,12 @@ function LimeCard({ explanation }) {
     <p className="explanation-comparison__eyebrow">LIME · {explanation.outputSpace} local surrogate</p>
     <h5>Conditions around this prediction</h5>
     <p>Weights describe a local approximation for the target class. They are not SHAP contributions.</p>
+    {conditions.length > 0 && <p className="scale-caption">Local weights · zero at center · bars scaled to ±{Math.abs(conditions[0].weight)}</p>}
     <ol aria-label="LIME local surrogate conditions">
       {conditions.slice(0, 8).map((entry) => <li key={entry.featureName}>
         <strong>{entry.featureName}</strong>
         <span>{entry.condition}</span>
+        <WeightBar value={entry.weight} maximum={Math.abs(conditions[0].weight)} />
         <b>{signed(entry.weight)}<small>{limeDirection(entry.weight)}</small></b>
       </li>)}
     </ol>
@@ -178,8 +181,8 @@ export default function ExplanationComparison({ results, observationId }) {
           <table>
             <caption>SHAP RAW contributions and LIME probability-space local weights for the same prediction.</caption>
             <thead><tr><th scope="col">Feature</th><th scope="col">SHAP · RAW</th><th scope="col">LIME · local surrogate</th><th scope="col">Direction</th></tr></thead>
-            <tbody>{rows.map((row) => <tr key={row.featureName}>
-              <th scope="row">{row.featureName}</th>
+            <tbody>{rows.map((row) => <tr key={row.featureName} className={row.shapEntry && row.limeEntry ? "shared-feature" : "partial-feature"}>
+              <th scope="row" aria-label={row.featureName}>{row.featureName}<small>{row.shapEntry && row.limeEntry ? "Both methods" : "One method"}</small></th>
               <td>{row.shapEntry ? `${signed(row.shapEntry.value)} · rank ${row.shapRank}` : 'Not listed'}</td>
               <td>{row.limeEntry ? <>{row.limeEntry.condition}<br />{signed(row.limeEntry.weight)} · rank {row.limeRank} of {lime.lime.conditions.length}</> : 'Not listed'}</td>
               <td>{row.direction}</td>

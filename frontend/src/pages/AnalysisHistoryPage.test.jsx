@@ -67,11 +67,11 @@ it('shows an empty state for a new account', async () => {
 
 it('loads the next page when the user chooses older analyses', async () => {
   getAnalysisHistory.mockResolvedValueOnce({
-    page: 0, hasNext: true, analyses: Array.from({ length: 25 }, (_, index) => entry(index)),
-  }).mockResolvedValueOnce({ page: 1, hasNext: false, analyses: [entry(25)] });
+    page: 0, hasNext: true, analyses: Array.from({ length: 10 }, (_, index) => entry(index)),
+  }).mockResolvedValueOnce({ page: 1, hasNext: false, analyses: [entry(10)] });
   show();
   fireEvent.click(await screen.findByRole('link', { name: 'Older analyses' }));
-  expect(await screen.findByRole('rowheader', { name: 'capture-25.pcap' })).toBeInTheDocument();
+  expect(await screen.findByRole('rowheader', { name: 'capture-10.pcap' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Newer analyses' })).toHaveAttribute('href', '/espace/analyses?page=0');
   expect(getAnalysisHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1 }));
 });
@@ -131,4 +131,25 @@ it('renders inside the Witness dashboard shell when account context is present',
   expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Analysis history' }))
     .toHaveAttribute('aria-current', 'page');
+});
+
+it('debounces global filename search, cancels stale requests and resets the page', async () => {
+  vi.useFakeTimers();
+  try {
+    getAnalysisHistory.mockResolvedValue({ analyses: [], hasNext: false });
+    show('/espace/analyses?page=2');
+    await act(async () => { await Promise.resolve(); });
+    const input = screen.getByRole('searchbox');
+    fireEvent.change(input, { target: { value: 'tra' } });
+    fireEvent.change(input, { target: { value: ' trace ' } });
+    expect(getAnalysisHistory.mock.calls[0][0].signal.aborted).toBe(true);
+    await act(async () => { await vi.advanceTimersByTimeAsync(299); });
+    expect(getAnalysisHistory).toHaveBeenCalledTimes(1);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(getAnalysisHistory).toHaveBeenCalledTimes(2);
+    expect(getAnalysisHistory).toHaveBeenLastCalledWith(expect.objectContaining({ page: 0, term: 'trace' }));
+    expect(screen.getByText('No analyses match this capture name.')).toBeInTheDocument();
+  } finally {
+    vi.useRealTimers();
+  }
 });

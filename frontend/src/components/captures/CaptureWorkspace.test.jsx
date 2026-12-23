@@ -396,6 +396,7 @@ describe('CaptureWorkspace', () => {
     renderWorkspace();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm analysis' }));
 
     expect(await screen.findByText('Analysis queued')).toBeInTheDocument();
     expect(screen.getByText('11111111-1111-4111-8111-111111111111')).toBeInTheDocument();
@@ -414,6 +415,8 @@ describe('CaptureWorkspace', () => {
 
     const button = await screen.findByRole('button', { name: 'Analyze capture' });
     fireEvent.click(button);
+    expect(submitAnalysis).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm analysis' }));
 
     const pendingButton = screen.getByRole('button', { name: 'Starting analysis…' });
     expect(pendingButton).toBeDisabled();
@@ -441,6 +444,7 @@ describe('CaptureWorkspace', () => {
     renderWorkspace();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm analysis' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       /No validated ML model is active right now/i,
@@ -459,6 +463,7 @@ describe('CaptureWorkspace', () => {
     renderWorkspace();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm analysis' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
       'An analysis is already queued or running for this capture.',
@@ -475,6 +480,7 @@ describe('CaptureWorkspace', () => {
     renderWorkspace();
 
     fireEvent.click(await screen.findByRole('button', { name: 'Analyze capture' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Confirm analysis' }));
 
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });

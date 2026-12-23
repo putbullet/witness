@@ -1,3 +1,7 @@
+import SearchField from '../components/SearchField.jsx';
+import useServerSearch from '../components/useServerSearch.js';
+import { PAGE_SIZE } from '../services/displayPages.js';
+import Pagination from '../components/Pagination.jsx';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router';
 import UserPageShell from '../components/layout/UserPageShell.jsx';
@@ -15,7 +19,7 @@ const statusLabels = {
 const dateTime = new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' });
 const historyPath = '/espace/analyses';
 
-function History({ page }) {
+function History({ page, term }) {
   const navigate = useNavigate();
   const [history, setHistory] = useState(null);
   const [error, setError] = useState('');
@@ -25,7 +29,7 @@ function History({ page }) {
     const controller = new AbortController();
     let timeoutId;
     const load = () => {
-      getAnalysisHistory({ page, signal: controller.signal })
+      getAnalysisHistory({ page, term, tenRows: true, signal: controller.signal })
         .then((response) => {
           if (!controller.signal.aborted) {
             setError('');
@@ -50,7 +54,7 @@ function History({ page }) {
       controller.abort();
       window.clearTimeout(timeoutId);
     };
-  }, [page, navigate, attempt]);
+  }, [page, navigate, attempt, term]);
 
   const hasActiveAnalysis = Boolean(
     history?.analyses?.some(({ status }) => status === 'PENDING' || status === 'RUNNING'),
@@ -60,7 +64,7 @@ function History({ page }) {
     return (
       <div>
         <p role="alert">{error}</p>
-        <button type="button" onClick={() => {
+        <button className="capture-button capture-button--secondary" type="button" onClick={() => {
           setError('');
           setAttempt((current) => current + 1);
         }}>
@@ -71,13 +75,15 @@ function History({ page }) {
   }
   if (!history) return <p role="status">Loading analyses…</p>;
   if (history.analyses.length === 0) {
+    if (term && page === 0) return <p className="empty-search">No analyses match this capture name.</p>;
     return page === 0
-      ? <p>No analyses yet. Your analyses will appear here after you start one.</p>
+      ? <p className="capture-empty"><WorkspaceIcon name="history" />No analyses yet. Your analyses will appear here after you start one. <Link to="/espace/captures">Import a capture</Link></p>
       : <p>This page has no analyses. <Link to={historyPath}>Go to the first page</Link></p>;
   }
 
   return (
     <>
+      <div className="section-label">Analysis jobs <span>{history.analyses.length} on this page</span></div>
       <div className="analysis-history__toolbar">
         {hasActiveAnalysis && (
           <p className="analysis-history__hint" role="status">
@@ -108,7 +114,7 @@ function History({ page }) {
               const requestedAt = dateTime.format(new Date(createdAt));
               return (
                 <tr key={id}>
-                  <th scope="row">{name}</th>
+                  <th scope="row"><WorkspaceIcon name="files" className="action-icon" />{name}</th>
                   <td><time dateTime={createdAt}>{requestedAt}</time></td>
                   <td>
                     <span className={`analysis-history__status analysis-history__status--${status.toLowerCase()}`}>
@@ -117,10 +123,10 @@ function History({ page }) {
                   </td>
                   <td>
                     {status === 'COMPLETED' ? (
-                      <Link to={`${historyPath}/${encodeURIComponent(id)}/results`}
-                        state={{ historyPage: page }}
+                      <Link className="action-link" to={`${historyPath}/${encodeURIComponent(id)}/results`}
+                        state={{ historyPage: page, historyTerm: term, captureName, createdAt }}
                         aria-label={`View results for ${name}, requested ${requestedAt}`}>
-                        View results
+                        <WorkspaceIcon name="view" className="action-icon" />View results
                       </Link>
                     ) : status === 'FAILED' ? (
                       <span className="analysis-history__status-note">Execution did not complete</span>
@@ -134,18 +140,15 @@ function History({ page }) {
           </tbody>
         </table>
       </div>
-      {(page > 0 || history.hasNext) && (
-        <nav className="analysis-history__pagination" aria-label="History pages">
-          {page > 0 && <Link to={`${historyPath}?page=${page - 1}`}>Newer analyses</Link>}
-          <span>Page {page + 1}</span>
-          {history.hasNext && <Link to={`${historyPath}?page=${page + 1}`}>Older analyses</Link>}
-        </nav>
-      )}
+      <Pagination label="History pages" page={page} size={PAGE_SIZE} count={history.analyses.length}
+        state={{ term }} hasNext={history.hasNext} path={target => `${historyPath}?page=${target}`}
+        previous="Newer analyses" next="Older analyses" />
     </>
   );
 }
 
 export default function AnalysisHistoryPage() {
+  const query = useServerSearch();
   const [search] = useSearchParams();
   const pageParam = search.get('page') ?? '0';
   const page = Number(pageParam);
@@ -158,9 +161,13 @@ export default function AnalysisHistoryPage() {
       description="Track queued, running, completed, and failed analyses for your captures."
       action={{ href: '/espace/captures', label: 'My captures', icon: 'files' }}
       fallbackClassName="analysis-history"
-      backLink={<Link to="/espace">Back to workspace</Link>}
+      backLink={<Link className="action-link" to="/espace"><WorkspaceIcon name="back" className="action-icon" />Back to workspace</Link>}
     >
-      {validPage ? <History key={page} page={page} /> : <p role="alert">The requested history page is invalid.</p>}
+      <div className="workspace-toolbar">
+        <SearchField label="Search history" placeholder="Capture filename" value={query.value} onChange={query.change} />
+        {query.value && <button className="capture-button capture-button--secondary" onClick={query.reset}>Reset filters</button>}
+      </div>
+      {query.pending ? <p role="status">Searching…</p> : validPage ? <History key={page} page={page} term={query.term} /> : <p role="alert">The requested history page is invalid.</p>}
     </UserPageShell>
   );
 }

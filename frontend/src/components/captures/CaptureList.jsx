@@ -7,6 +7,7 @@ import {
   validationMessageForCapture,
 } from '../../services/captureService.js';
 import { submitAnalysis } from '../../services/analysisService.js';
+import ModalDialog from '../ModalDialog.jsx';
 import WorkspaceIcon from '../layout/WorkspaceIcon.jsx';
 
 const STATUS_LABELS = {
@@ -41,6 +42,8 @@ export default function CaptureList({ captures, onSessionExpired }) {
   const [submittingAnalysisId, setSubmittingAnalysisId] = useState('');
   const [queuedAnalysesByCapture, setQueuedAnalysesByCapture] = useState({});
   const [analysisErrorsByCapture, setAnalysisErrorsByCapture] = useState({});
+
+  const [candidate, setCandidate] = useState(null);
 
   async function startAnalysis(capture) {
     if (submissions.current.size || queuedAnalysesByCapture[capture.id]) return;
@@ -159,6 +162,16 @@ export default function CaptureList({ captures, onSessionExpired }) {
 
   return (
     <div className="capture-list" aria-labelledby="capture-list-title">
+      {candidate && <ModalDialog title="Analyze capture?" onClose={() => setCandidate(null)}>
+        <p>Queue <strong>{candidate.originalFilename}</strong> for intrusion detection? You can track the job in analysis history.</p>
+        <div className="dialog-actions">
+          <button type="button" className="capture-button capture-button--secondary" onClick={() => setCandidate(null)}>Cancel</button>
+          <button type="button" className="capture-button capture-button--primary" onClick={() => {
+            setCandidate(null);
+            startAnalysis(candidate);
+          }}>Confirm analysis</button>
+        </div>
+      </ModalDialog>}
       <h3 id="capture-list-title">Imported captures</h3>
       <ul className="capture-list__items">
         {captures.map((capture) => {
@@ -171,7 +184,7 @@ export default function CaptureList({ captures, onSessionExpired }) {
             <li className="capture-card" key={capture.id}>
               <div className="capture-card__header">
                 <div className="capture-card__title">
-                  <h4>{capture.originalFilename}</h4>
+                  <h4><WorkspaceIcon name="files" className="action-icon" />{capture.originalFilename}</h4>
                   <span className={`capture-status capture-status--${capture.status.toLowerCase()}`}>
                     {STATUS_LABELS[capture.status] || 'Status unavailable'}
                   </span>
@@ -181,7 +194,7 @@ export default function CaptureList({ captures, onSessionExpired }) {
                     <button
                       type="button"
                       className="capture-button capture-button--primary action-with-icon"
-                      onClick={() => startAnalysis(capture)}
+                      onClick={() => setCandidate(capture)}
                       disabled={Boolean(submittingAnalysisId) || Boolean(queuedAnalysesByCapture[capture.id])}
                       aria-busy={submittingAnalysisId === capture.id}
                     >
@@ -244,10 +257,10 @@ export default function CaptureList({ captures, onSessionExpired }) {
 
               {capture.status === 'AVAILABLE' && (
                 <div className="capture-card__links">
-                  <Link to={`/espace/captures/${encodeURIComponent(capture.id)}/latest-results`}>
-                    View latest analysis results
+                  <Link className="action-link" state={{ captureName: capture.originalFilename }} to={`/espace/captures/${encodeURIComponent(capture.id)}/latest-results`}>
+                    <WorkspaceIcon name="overview" className="action-icon" />View latest analysis results
                   </Link>
-                  <Link to="/espace/analyses">View analysis history</Link>
+                  <Link className="action-link" to="/espace/analyses"><WorkspaceIcon name="history" className="action-icon" />View analysis history</Link>
                 </div>
               )}
 
@@ -346,6 +359,7 @@ function CapturePreview({ id, preview }) {
   const { summary } = preview;
   const numeric = summary.packetLength;
 
+  const protocolTotal = Object.values(summary.protocolDistribution).reduce((sum, count) => sum + count, 0);
   return (
     <section id={id} className="capture-card__preview" aria-label="Capture preview">
       <h5>Packet dataset preview</h5>
@@ -393,9 +407,12 @@ function CapturePreview({ id, preview }) {
         {Object.keys(summary.protocolDistribution).length === 0 ? (
           <p>No protocol values are available.</p>
         ) : (
-          <ul>
-            {Object.entries(summary.protocolDistribution).map(([protocol, count]) => (
-              <li key={protocol}>{protocol}: {count.toLocaleString()}</li>
+          <ul className="protocol-bars">
+            {Object.entries(summary.protocolDistribution).sort((a, b) => b[1] - a[1]).map(([protocol, count]) => (
+              <li key={protocol}>
+                <span>{protocol}: {count.toLocaleString()}</span>
+                <meter aria-label={protocol} value={count} max={protocolTotal || 1} />
+              </li>
             ))}
           </ul>
         )}

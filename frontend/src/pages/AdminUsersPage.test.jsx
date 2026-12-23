@@ -3,10 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { MemoryRouter, Outlet, Route, Routes } from 'react-router';
 import AdminUsersPage from './AdminUsersPage.jsx';
 import { createUser } from '../services/sessionService.js';
-import { activateUser, deactivateUser, listUsers, updateUser } from '../services/userManagementService.js';
+import { activateUser, deactivateUser, deleteUser, listUsers, updateUser } from '../services/userManagementService.js';
 
 vi.mock('../services/sessionService.js', () => ({ createUser: vi.fn(), logout: vi.fn() }));
-vi.mock('../services/userManagementService.js', () => ({ listUsers: vi.fn(), updateUser: vi.fn(), deactivateUser: vi.fn(), activateUser: vi.fn() }));
+vi.mock('../services/userManagementService.js', () => ({ deleteUser: vi.fn(), listUsers: vi.fn(), updateUser: vi.fn(), deactivateUser: vi.fn(), activateUser: vi.fn() }));
 
 const account = { id: '1', email: 'alex@example.org', firstName: 'Alex', lastName: 'Smith', role: 'USER', active: true, createdAt: '2026-01-01T00:00:00Z' };
 function renderPage() {
@@ -86,4 +86,55 @@ describe('user management', () => {
     renderPage();
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument();
   });
+});
+
+it('paginates matching accounts and resets the page on filtering', async () => {
+  listUsers.mockResolvedValue(Array.from({ length: 11 }, (_, id) => ({
+    ...account, id: String(id), email: `user${id}@example.org`,
+  })));
+  renderPage();
+  expect(await screen.findByText('Showing 1–10 of 11')).toBeInTheDocument();
+  fireEvent.click(screen.getByRole('button', { name: 'Next' }));
+  expect(screen.getByText('Showing 11–11 of 11')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Next' })).toBeDisabled();
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: 'user2@' } });
+  expect(screen.getByText('Showing 1–1 of 1')).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Previous' })).toBeDisabled();
+});
+
+it('confirms deletion, refreshes once and returns from an emptied last page', async () => {
+  const accounts = Array.from({ length: 11 }, (_, id) => ({
+    ...account, id: String(id), email: `user${id}@example.org`,
+  }));
+  listUsers.mockResolvedValueOnce(accounts).mockResolvedValue(accounts.slice(0, 10));
+  deleteUser.mockResolvedValue(undefined);
+  renderPage();
+  fireEvent.click(await screen.findByRole('button', { name: 'Next' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  const dialog = screen.getByRole('dialog');
+  expect(dialog).toHaveTextContent('Alex Smith');
+  expect(dialog).toHaveTextContent('user10@example.org');
+  expect(dialog).toHaveTextContent('cannot be undone');
+  expect(deleteUser).not.toHaveBeenCalled();
+  fireEvent.click(within(dialog).getByRole('button', { name: 'Delete user' }));
+  expect(await screen.findByText('Showing 1–10 of 10')).toBeInTheDocument();
+  expect(deleteUser).toHaveBeenCalledWith('10');
+  expect(listUsers).toHaveBeenCalledTimes(2);
+});
+
+it('combines normalized search and status and keeps retention errors in the dialog', async () => {
+  vi.resetAllMocks();
+  listUsers.mockResolvedValue([account]);
+  deleteUser.mockRejectedValue(new Error('Retained records. Deactivate instead.'));
+  renderPage();
+  await screen.findByText(account.email);
+  fireEvent.change(screen.getByRole('searchbox'), { target: { value: '  ALEX   smith ' } });
+  fireEvent.change(screen.getByLabelText('Status'), { target: { value: 'inactive' } });
+  fireEvent.click(screen.getByRole('button', { name: 'Reset filters' }));
+  expect(screen.getByRole('searchbox')).toHaveValue('');
+  fireEvent.click(screen.getByRole('button', { name: 'Delete' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Delete user' }));
+  expect(await screen.findByRole('alert')).toHaveTextContent('Deactivate instead');
+  fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+  expect(listUsers).toHaveBeenCalledTimes(1);
 });

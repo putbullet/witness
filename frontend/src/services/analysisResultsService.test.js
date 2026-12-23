@@ -155,3 +155,15 @@ it('accepts optional WIT-14 network metadata and rejects out-of-range maliciousP
     'The server returned unexpected analysis results.',
   );
 });
+
+it('keeps observation searches out of URLs and checks server support', async () => {
+  const data = valid();
+  data.predictions.pop();
+  data.totalElements = 1;
+  apiRequest.mockResolvedValue({ ok: true, headers: new Headers({ 'X-Witness-Search-Applied': 'true' }), json: async () => data });
+  await expect(getAnalysisResults({ analysisId, page: 0, term: 'obs-0' })).resolves.toEqual(data);
+  expect(apiRequest).toHaveBeenCalledWith(`/analyses/${analysisId}/results?page=0`,
+    expect.objectContaining({ headers: { 'X-Witness-Search': 'obs-0' } }));
+  apiRequest.mockResolvedValue({ ok: true, headers: new Headers() });
+  await expect(getAnalysisResults({ analysisId, page: 0, term: 'obs-0' })).rejects.toThrow(/unavailable/);
+});

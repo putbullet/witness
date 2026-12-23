@@ -53,6 +53,9 @@ it('shows normal and suspicious percentages from the completed summary', async (
   expect(screen.getByText('Normal observations').nextElementSibling).toHaveTextContent('1');
   expect(screen.getByText('Suspicious observations').nextElementSibling).toHaveTextContent('1');
   expect(screen.getAllByText('50% of total')).toHaveLength(2);
+  fireEvent.click(screen.getByRole('button', { name: 'Explain observation obs-1' }));
+  expect(screen.getByLabelText('Observation')).toHaveValue('obs-1');
+  expect(screen.getByLabelText('Observation')).toHaveFocus();
 });
 
 it('shows zero counts and an explicit empty state', async () => {
@@ -63,7 +66,7 @@ it('shows zero counts and an explicit empty state', async () => {
   expect(await screen.findByText('No observations were recorded.')).toBeInTheDocument();
   expect(screen.getByText('Normal observations').nextElementSibling).toHaveTextContent('0');
   expect(screen.getByText('Suspicious observations').nextElementSibling).toHaveTextContent('0');
-  expect(screen.getAllByText('0% of total')).toHaveLength(2);
+  expect(screen.getAllByText('Share unavailable')).toHaveLength(2);
 });
 
 it('names the completed analysis returned for a capture', async () => {
@@ -76,38 +79,41 @@ it('names the completed analysis returned for a capture', async () => {
 
 it('keeps global counts while moving between result pages', async () => {
   // Pagination changes rows, while the summary remains for the whole analysis.
-  const pageOne = result({ page: 1, totalPages: 2, totalFlows: 51,
+  const pageOne = result({ page: 1, totalPages: 6, totalFlows: 51,
     benignFlows: 50, maliciousFlows: 1, totalElements: 51,
-    predictions: [{ flowIndex: 50, observationId: 'obs-50', canonicalLabel: 'MALICIOUS' }] });
-  getAnalysisResults.mockResolvedValueOnce(result({ totalPages: 2, totalFlows: 51, benignFlows: 50,
+    predictions: Array.from({ length: 10 }, (_, i) => ({
+      flowIndex: i + 10, observationId: `obs-${i + 10}`, canonicalLabel: 'BENIGN',
+    })) });
+  getAnalysisResults.mockResolvedValueOnce(result({ totalPages: 6, totalFlows: 51, benignFlows: 50,
     maliciousFlows: 1, totalElements: 51 }));
   getAnalysisResults.mockResolvedValueOnce(pageOne);
   show();
   expect(await screen.findByText('Total observations')).toBeInTheDocument();
   expect(screen.getByText('Total observations').nextElementSibling).toHaveTextContent('51');
   fireEvent.click(screen.getByRole('link', { name: 'Next' }));
-  expect(await screen.findByText('Page 2 of 2')).toBeInTheDocument();
+  expect(await screen.findByText('Page 2 of 6')).toBeInTheDocument();
   expect(screen.getByText('Total observations').nextElementSibling).toHaveTextContent('51');
+  expect(screen.getByText('Showing 11–20 of 51')).toBeInTheDocument();
   expect(getAnalysisResults).toHaveBeenLastCalledWith(expect.objectContaining({ analysisId, page: 1 }));
 });
 
 it('filters from the history result page and resets pagination', async () => {
-  getAnalysisResults.mockResolvedValueOnce(result({ page: 1, totalPages: 2,
+  getAnalysisResults.mockResolvedValueOnce(result({ page: 5, totalPages: 6,
     totalFlows: 51, benignFlows: 50, maliciousFlows: 1, totalElements: 51,
     predictions: [{ flowIndex: 50, observationId: 'obs-50', canonicalLabel: 'MALICIOUS' }] }));
-  getAnalysisResults.mockResolvedValueOnce(result({ filter: 'normal', totalFlows: 51,
+  getAnalysisResults.mockResolvedValueOnce(result({ filter: 'normal', totalPages: 5, totalFlows: 51,
     benignFlows: 50, maliciousFlows: 1, totalElements: 50,
     predictions: [{ flowIndex: 0, observationId: 'obs-0', canonicalLabel: 'BENIGN' }] }));
-  show({ pathname: `/espace/analyses/${analysisId}/results`, search: '?page=1',
+  show({ pathname: `/espace/analyses/${analysisId}/results`, search: '?page=5',
     state: { historyPage: 2 } });
-  await screen.findByText('Page 2 of 2');
+  await screen.findByText('Page 6 of 6');
   fireEvent.change(screen.getByRole('combobox', { name: 'Filter observations' }),
     { target: { value: 'normal' } });
   await screen.findByText('50 observations match this filter.');
   expect(getAnalysisResults).toHaveBeenLastCalledWith(expect.objectContaining({
     analysisId, page: 0, filter: 'normal',
   }));
-  expect(screen.queryByText('Page 2 of 2')).not.toBeInTheDocument();
+  expect(screen.queryByText('Page 6 of 6')).not.toBeInTheDocument();
   expect(screen.getByRole('link', { name: 'Back to analysis history' }))
     .toHaveAttribute('href', '/espace/analyses?page=2');
 });

@@ -1,6 +1,6 @@
 import { beforeEach, expect, it, vi } from 'vitest';
 import { apiRequest, getCsrfHeaders } from './sessionService.js';
-import { activateUser, deactivateUser, listUsers, updateUser } from './userManagementService.js';
+import { activateUser, deactivateUser, deleteUser, listUsers, updateUser } from './userManagementService.js';
 
 vi.mock('./sessionService.js', () => ({ apiRequest: vi.fn(), getCsrfHeaders: vi.fn() }));
 beforeEach(() => { vi.resetAllMocks(); getCsrfHeaders.mockResolvedValue({ 'X-CSRF-TOKEN': 'token' }); });
@@ -28,4 +28,14 @@ it('activates an account with the session CSRF header', async () => {
 it('reports expired sessions when loading accounts', async () => {
   apiRequest.mockResolvedValue({ ok: false, status: 401, json: async () => ({}) });
   await expect(listUsers()).rejects.toMatchObject({ status: 401 });
+});
+
+it('deletes with CSRF, accepts no content and handles retained records', async () => {
+  apiRequest.mockResolvedValueOnce({ ok: true, status: 204 })
+    .mockResolvedValueOnce({ ok: false, status: 409, json: async () => ({}) });
+  await deleteUser('1');
+  expect(apiRequest).toHaveBeenCalledWith('/admin/users/1', {
+    method: 'DELETE', headers: { 'X-CSRF-TOKEN': 'token' },
+  });
+  await expect(deleteUser('2')).rejects.toThrow(/Deactivate/);
 });

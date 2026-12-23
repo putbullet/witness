@@ -1,9 +1,16 @@
-import { apiRequest } from './sessionService.js';
+import { displayPage } from './displayPages.js';
+import { searchRequest } from './searchRequest.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function getAnalysisHistory({ page, signal }) {
-  const response = await apiRequest(`/analyses?page=${page}`, { signal });
+export async function getAnalysisHistory({ page, signal, term, tenRows = false }) {
+  if (tenRows) {
+    return displayPage({
+      page, serverSize: 25, field: 'analyses', signal,
+      load: index => getAnalysisHistory({ page: index, term, signal }),
+    });
+  }
+  const response = await searchRequest(`/analyses?page=${page}`, term, { signal });
   if (!response.ok) {
     const messages = {
       400: 'The requested history page is invalid.',
