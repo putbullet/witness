@@ -20,6 +20,7 @@ import java.util.UUID;
 import org.springframework.context.annotation.Profile;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -120,6 +121,20 @@ public class UserManagementController {
     public ResponseEntity<UserManagementResponse> deactivateUser(
             @Parameter(description = "USER account UUID") @PathVariable UUID id) {
         return ResponseEntity.ok(userManagementService.deactivateUser(id));
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "Permanently delete a USER account without retained records")
+    @ApiResponses({
+            @ApiResponse(responseCode = "204", description = "Account deleted"),
+            @ApiResponse(responseCode = "401", description = "Session required"),
+            @ApiResponse(responseCode = "403", description = "ADMIN role and CSRF required"),
+            @ApiResponse(responseCode = "404", description = "Managed account not found"),
+            @ApiResponse(responseCode = "409", description = "Account has retained records")
+    })
+    public ResponseEntity<Void> deleteUser(@PathVariable UUID id) {
+        userManagementService.deleteUser(id);
+        return ResponseEntity.noContent().build();
     }
 
     /** Restores an existing USER account without restoring its old sessions. */

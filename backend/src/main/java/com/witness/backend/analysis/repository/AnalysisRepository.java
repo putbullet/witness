@@ -17,6 +17,14 @@ public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
 
     Optional<Analysis> findByIdAndRequestedBy(UUID id, UUID requestedBy);
 
+    @Query(value = """
+            select a.* from analyses a
+            join captures c on c.id = a.capture_id and c.owner_id = a.requested_by
+            where a.requested_by = :owner and strpos(lower(c.original_filename), lower(:term)) > 0
+            order by a.created_at desc, a.id desc
+            """, nativeQuery = true)
+    Slice<Analysis> searchHistory(UUID owner, String term, Pageable pageable);
+
     Slice<Analysis> findAllByRequestedByOrderByCreatedAtDescIdDesc(UUID requestedBy, Pageable pageable);
 
     Optional<Analysis> findFirstByCaptureIdAndRequestedByAndStatusOrderByFinishedAtDescIdDesc(

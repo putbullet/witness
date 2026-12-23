@@ -6,6 +6,7 @@ import com.witness.backend.identity.dto.UserManagementResponse;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
+import org.springframework.dao.DataIntegrityViolationException;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -73,6 +74,22 @@ public class UserManagementService {
         user.activate();
         return UserManagementResponse.from(userRepository.saveAndFlush(user));
     }
+
+    public void deleteUser(UUID id) {
+        // Prevent a concurrent foreign-key insert between the retention check and deletion.
+        User account = userRepository.lockManagedAccount(id).orElseThrow(UserNotFoundException::new);
+        if (userRepository.hasRetainedRecords(id)) {
+            throw new AccountInUseException();
+        }
+        try {
+            userRepository.delete(account);
+            userRepository.flush();
+        } catch (DataIntegrityViolationException conflict) {
+            throw new AccountInUseException();
+        }
+    }
+
+    public static final class AccountInUseException extends RuntimeException {}
 
     private User findManageableUser(UUID id) {
         return userRepository.findById(id)

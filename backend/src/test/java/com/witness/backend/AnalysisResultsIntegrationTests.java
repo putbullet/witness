@@ -293,6 +293,28 @@ class AnalysisResultsIntegrationTests {
     }
 
     @Test
+    void searchFiltersBeforePagingAndExport() throws Exception {
+        Fixture fixture = fixture();
+        lifecycle.complete(fixture.claim(), 51, 1, results, response(fixture.version(), 51, 1));
+        historyAnalysis(fixture, "SearchTest.pcap", AnalysisStatus.FAILED);
+        var session = login(fixture.owner());
+        var id = fixture.analysis().getId();
+        mvc.perform(get("/api/analyses").session(session).header("X-Witness-Search", "searchTEST"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.analyses.length()").value(1));
+        mvc.perform(get("/api/analyses").session(session).header("X-Witness-Search", "x".repeat(129)))
+                .andExpect(status().isBadRequest());
+        mvc.perform(get("/api/analyses/{id}/results", id).session(session)
+                        .param("filter", "normal").header("X-Witness-Search", "OBS-5"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.totalFlows").value(52))
+                .andExpect(jsonPath("$.totalElements").value(2))
+                .andExpect(jsonPath("$.predictions[1].observationId").value("obs-50"));
+        String csv = mvc.perform(get("/api/analyses/{id}/results/export.csv", id).session(session)
+                        .param("filter", "normal").header("X-Witness-Search", "OBS-5"))
+                .andExpect(status().isOk()).andReturn().getResponse().getContentAsString();
+        org.assertj.core.api.Assertions.assertThat(csv).contains("obs-50").doesNotContain("obs-51", "obs-0");
+    }
+
+    @Test
     void filteredPagesAndCsvContainExactlyTheSameOwnedPredictions() throws Exception {
         Fixture fixture = fixture();
         lifecycle.complete(fixture.claim(), 51, 1, results, response(fixture.version(), 51, 1));

@@ -68,6 +68,12 @@ public class AnalysisExceptionHandler {
                 "INVALID_ANALYSIS_REQUEST", "The analysis request is invalid."));
     }
 
+    @ExceptionHandler(AnalysisController.InvalidSearch.class)
+    public ResponseEntity<AnalysisErrorResponse> invalidSearch() {
+        return ResponseEntity.badRequest().body(new AnalysisErrorResponse(
+                "INVALID_SEARCH", "Use a search term of up to 128 characters."));
+    }
+
     @ExceptionHandler(ResponseStatusException.class)
     public ResponseEntity<AnalysisErrorResponse> inaccessibleCapture(ResponseStatusException failure) {
         if (failure.getStatusCode().value() == 404) {

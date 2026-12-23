@@ -19,7 +19,11 @@ import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
+import jakarta.servlet.http.HttpServletResponse;
+import java.net.URLDecoder;
+import java.nio.charset.StandardCharsets;
 import java.util.UUID;
+import org.springframework.web.bind.annotation.RequestHeader;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
@@ -63,8 +67,10 @@ public class AnalysisController {
     public AnalysisHistoryResponse history(
             @Parameter(description = "Zero-based page of analysis history")
             @RequestParam(defaultValue = "0") @Min(0) @Max(AnalysisHistoryReader.MAX_PAGE) int page,
+            @RequestHeader(value = "X-Witness-Search", defaultValue = "") String search,
+            HttpServletResponse response,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
-        return history.list(page, user);
+        return history.list(page, searchTerm(search, response), user);
     }
 
     @PostMapping
@@ -110,8 +116,10 @@ public class AnalysisController {
             @Parameter(description = "Analysis UUID") @PathVariable UUID analysisId,
             @Parameter(description = "Zero-based page of 50 predictions") @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "all, normal or suspicious") @RequestParam(defaultValue = "all") String filter,
+            @RequestHeader(value = "X-Witness-Search", defaultValue = "") String search,
+            HttpServletResponse response,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
-        return results.byAnalysis(analysisId, page, filter, user);
+        return results.byAnalysis(analysisId, page, filter, searchTerm(search, response), user);
     }
 
     @GetMapping(value = "/{analysisId}/results/export.csv", produces = "text/csv")
@@ -128,8 +136,10 @@ public class AnalysisController {
     public ResponseEntity<byte[]> exportResults(
             @Parameter(description = "Analysis UUID") @PathVariable UUID analysisId,
             @Parameter(description = "all, normal or suspicious") @RequestParam(defaultValue = "all") String filter,
+            @RequestHeader(value = "X-Witness-Search", defaultValue = "") String search,
+            HttpServletResponse response,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
-        byte[] csv = results.exportCsv(analysisId, filter, user);
+        byte[] csv = results.exportCsv(analysisId, filter, searchTerm(search, response), user);
         return ResponseEntity.ok()
                 .contentType(MediaType.parseMediaType("text/csv;charset=UTF-8"))
                 .header(HttpHeaders.CONTENT_DISPOSITION,
@@ -157,7 +167,28 @@ public class AnalysisController {
             @Parameter(description = "Capture UUID") @PathVariable UUID captureId,
             @Parameter(description = "Zero-based page of 50 predictions") @RequestParam(defaultValue = "0") int page,
             @Parameter(description = "all, normal or suspicious") @RequestParam(defaultValue = "all") String filter,
+            @RequestHeader(value = "X-Witness-Search", defaultValue = "") String search,
+            HttpServletResponse response,
             @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser user) {
-        return results.latestForCapture(captureId, page, filter, user);
+        return results.latestForCapture(captureId, page, filter, searchTerm(search, response), user);
     }
+
+    // Keep potentially sensitive search terms out of request URLs and access logs.
+    private static String searchTerm(String encoded, HttpServletResponse response) {
+        if (encoded.isEmpty()) return "";
+        if (encoded.length() > 1152) throw new InvalidSearch();
+        String term;
+        try {
+            term = URLDecoder.decode(encoded, StandardCharsets.UTF_8).strip();
+        } catch (IllegalArgumentException invalid) {
+            throw new InvalidSearch();
+        }
+        if (term.isEmpty() || term.length() > 128 || term.chars().anyMatch(Character::isISOControl)) {
+            throw new InvalidSearch();
+        }
+        response.setHeader("X-Witness-Search-Applied", "true");
+        return term;
+    }
+
+    static final class InvalidSearch extends RuntimeException {}
 }

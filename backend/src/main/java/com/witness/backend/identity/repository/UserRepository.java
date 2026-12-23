@@ -1,5 +1,6 @@
 package com.witness.backend.identity.repository;
 
+import org.springframework.data.jpa.repository.Query;
 import java.util.Optional;
 import java.util.UUID;
 import com.witness.backend.identity.model.User;
@@ -9,6 +10,16 @@ import com.witness.backend.identity.model.UserRole;
 
 /** Persistence operations for user accounts owned by the identity module. */
 public interface UserRepository extends JpaRepository<User, UUID> {
+
+    @Query(value = "select * from users where id = :id and role = 'USER' for update", nativeQuery = true)
+    Optional<User> lockManagedAccount(UUID id);
+
+    @Query(value = """
+            select exists(select 1 from captures where owner_id = :id)
+                or exists(select 1 from analyses where requested_by = :id)
+                or exists(select 1 from audit_logs where actor_id = :id)
+            """, nativeQuery = true)
+    boolean hasRetainedRecords(UUID id);
 
     /**
      * Finds an account by email without case sensitivity.

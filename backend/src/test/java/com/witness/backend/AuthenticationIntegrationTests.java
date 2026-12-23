@@ -1,6 +1,7 @@
 package com.witness.backend;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.content;
@@ -103,10 +104,80 @@ class AuthenticationIntegrationTests {
     @BeforeEach
     void createTestAccounts() {
         userRepository.deleteAll();
+        userRepository.flush();
 
         user = createAccount(USER_EMAIL, UserRole.USER, true);
         admin = createAccount(ADMIN_EMAIL, UserRole.ADMIN, true);
         createAccount(DISABLED_EMAIL, UserRole.USER, false);
+    }
+
+    @Test
+    void deleteRequiresAdminCsrfAndManagedAccount() throws Exception {
+        var path = "/api/admin/users/" + user.getId();
+        var anonymous = new MockHttpSession();
+        var token = fetchCsrf(anonymous);
+        mockMvc.perform(delete(path).session(anonymous).header(token.headerName(), token.token()))
+                .andExpect(status().isUnauthorized());
+        var ordinary = loginAs(USER_EMAIL);
+        token = fetchCsrf(ordinary);
+        mockMvc.perform(delete(path).session(ordinary).header(token.headerName(), token.token()))
+                .andExpect(status().isForbidden());
+        var manager = loginAs(ADMIN_EMAIL);
+        mockMvc.perform(delete(path).session(manager)).andExpect(status().isForbidden());
+        token = fetchCsrf(manager);
+        mockMvc.perform(delete("/api/admin/users/" + admin.getId()).session(manager)
+                        .header(token.headerName(), token.token())).andExpect(status().isNotFound());
+        assertThat(userRepository.existsById(user.getId())).isTrue();
+        assertThat(userRepository.existsById(admin.getId())).isTrue();
+    }
+
+    @Test
+    void deleteInvalidatesExistingSessionAndRejectsMissingAccount() throws Exception {
+        var oldSession = loginAs(USER_EMAIL);
+        var manager = loginAs(ADMIN_EMAIL);
+        var token = fetchCsrf(manager);
+        var path = "/api/admin/users/" + user.getId();
+        mockMvc.perform(delete(path).session(manager).header(token.headerName(), token.token()))
+                .andExpect(status().isNoContent());
+        assertThat(userRepository.existsById(user.getId())).isFalse();
+        mockMvc.perform(get("/api/auth/me").session(oldSession)).andExpect(status().isUnauthorized());
+        assertThat(oldSession.isInvalid()).isTrue();
+        mockMvc.perform(delete(path).session(manager).header(token.headerName(), token.token()))
+                .andExpect(status().isNotFound());
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void deletePreservesCaptureAndAccount(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) throws Exception {
+        var manager = loginAs(ADMIN_EMAIL);
+        var token = fetchCsrf(manager);
+        jdbc.update("""
+                insert into captures (id, owner_id, original_filename, file_format, storage_key,
+                    size_bytes, sha256, status, created_at)
+                values (?, ?, 'test.pcap', 'PCAP', 'test.pcap', 24, repeat('a',64), 'PENDING_VALIDATION', now())
+                """, java.util.UUID.randomUUID(), user.getId());
+        mockMvc.perform(delete("/api/admin/users/" + user.getId()).session(manager)
+                        .header(token.headerName(), token.token()))
+                .andExpect(status().isConflict())
+                .andExpect(jsonPath("$.message").value(org.hamcrest.Matchers.containsString("Deactivate")));
+        assertThat(jdbc.queryForObject("select count(*) from captures where owner_id = ?", Integer.class,
+                user.getId())).isEqualTo(1);
+        assertThat(userRepository.existsById(user.getId())).isTrue();
+    }
+
+    @Test
+    @org.springframework.transaction.annotation.Transactional
+    void deletePreservesAuditActor(@Autowired org.springframework.jdbc.core.JdbcTemplate jdbc) throws Exception {
+        var manager = loginAs(ADMIN_EMAIL);
+        var token = fetchCsrf(manager);
+        jdbc.update("""
+                insert into audit_logs(actor_id, action, outcome, details, occurred_at)
+                values (?, 'TEST', 'SUCCESS', '{}', now())
+                """, user.getId());
+        mockMvc.perform(delete("/api/admin/users/" + user.getId()).session(manager)
+                        .header(token.headerName(), token.token())).andExpect(status().isConflict());
+        assertThat(jdbc.queryForObject("select count(*) from audit_logs where actor_id = ?", Integer.class,
+                user.getId())).isEqualTo(1);
     }
 
     @Test

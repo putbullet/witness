@@ -60,6 +60,13 @@ public class UserCreationExceptionHandler {
         return duplicateEmailResponse();
     }
 
+    @ExceptionHandler(com.witness.backend.identity.service.UserManagementService.AccountInUseException.class)
+    public ResponseEntity<UserCreationErrorResponse> retainedRecords() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(new UserCreationErrorResponse(
+                "This account has retained security records. Deactivate it instead to preserve its history.",
+                Map.of()));
+    }
+
     @ExceptionHandler(UserNotFoundException.class)
     public ResponseEntity<UserCreationErrorResponse> userNotFound() {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(

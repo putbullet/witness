@@ -41,40 +41,45 @@ public class AnalysisResultsReader {
     }
 
     @Transactional(readOnly = true)
-    public AnalysisResultsResponse byAnalysis(UUID analysisId, int page, String filter, AuthenticatedUser user) {
+    public AnalysisResultsResponse byAnalysis(UUID analysisId, int page, String filter, String term, AuthenticatedUser user) {
         Analysis analysis = analyses.findByIdAndRequestedBy(analysisId, activeUserId(user))
                 .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
         if (analysis.getStatus() != AnalysisStatus.COMPLETED) {
             throw new Failure(Code.RESULTS_NOT_READY);
         }
-        return readPage(analysis, page, Filter.parse(filter));
+        return readPage(analysis, page, Filter.parse(filter), term);
     }
 
     @Transactional(readOnly = true)
-    public AnalysisResultsResponse latestForCapture(UUID captureId, int page, String filter,
+    public AnalysisResultsResponse latestForCapture(UUID captureId, int page, String filter, String term,
             AuthenticatedUser user) {
         Analysis analysis = analyses.findFirstByCaptureIdAndRequestedByAndStatusOrderByFinishedAtDescIdDesc(
                 captureId, activeUserId(user), AnalysisStatus.COMPLETED)
                 .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
-        return readPage(analysis, page, Filter.parse(filter));
+        return readPage(analysis, page, Filter.parse(filter), term);
     }
 
     @Transactional(readOnly = true)
     public byte[] exportCsv(UUID analysisId, String filter, AuthenticatedUser user) {
+        return exportCsv(analysisId, filter, "", user);
+    }
+
+    @Transactional(readOnly = true)
+    public byte[] exportCsv(UUID analysisId, String filter, String term, AuthenticatedUser user) {
         Analysis analysis = analyses.findByIdAndRequestedBy(analysisId, activeUserId(user))
                 .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
         if (analysis.getStatus() != AnalysisStatus.COMPLETED) {
             throw new Failure(Code.RESULTS_NOT_READY);
         }
         Filter selected = Filter.parse(filter);
-        AnalysisResultsResponse first = readPage(analysis, 0, selected);
+        AnalysisResultsResponse first = readPage(analysis, 0, selected, term);
         if (first.totalElements() > maxExportRows) {
             throw new Failure(Code.EXPORT_LIMIT_EXCEEDED);
         }
         StringBuilder csv = new StringBuilder("observation_id,classification,predicted_class,score\r\n");
         appendCsvRows(csv, first.predictions());
         for (int page = 1; page < first.totalPages(); page++) {
-            appendCsvRows(csv, readPage(analysis, page, selected).predictions());
+            appendCsvRows(csv, readPage(analysis, page, selected, term).predictions());
         }
         return csv.toString().getBytes(StandardCharsets.UTF_8);
     }
@@ -86,11 +91,14 @@ public class AnalysisResultsReader {
         return user.getId();
     }
 
-    private AnalysisResultsResponse readPage(Analysis analysis, int page, Filter filter) {
+    private AnalysisResultsResponse readPage(Analysis analysis, int page, Filter filter, String term) {
         if (page < 0 || page > Integer.MAX_VALUE / PAGE_SIZE) {
             throw new Failure(Code.INVALID_RESULTS_PAGE);
         }
-        Page<FlowPrediction> results = filter.label == null
+        Page<FlowPrediction> results = !term.isEmpty()
+                ? predictions.search(analysis.getId(), filter.label == null ? "ALL" : filter.label.name(),
+                        term, PageRequest.of(page, PAGE_SIZE))
+                : filter.label == null
                 ? predictions.findAllByAnalysisIdOrderByFlowIndex(analysis.getId(), PageRequest.of(page, PAGE_SIZE))
                 : predictions.findAllByAnalysisIdAndPredictedLabelOrderByFlowIndex(
                         analysis.getId(), filter.label, PageRequest.of(page, PAGE_SIZE));
@@ -106,7 +114,8 @@ public class AnalysisResultsReader {
                 || analysis.getBenignFlows() > analysis.getTotalFlows()
                 || analysis.getTotalFlows() - analysis.getBenignFlows() != analysis.getMaliciousFlows()
                 || predictions.countByAnalysisId(analysis.getId()) != analysis.getTotalFlows()
-                || results.getTotalElements() != expectedFilteredCount
+                || results.getTotalElements() > expectedFilteredCount
+                || (term.isEmpty() && results.getTotalElements() != expectedFilteredCount)
                 || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.BENIGN)
                     != analysis.getBenignFlows()
                 || predictions.countByAnalysisIdAndPredictedLabel(analysis.getId(), PredictionLabel.MALICIOUS)

@@ -27,12 +27,15 @@ public class AnalysisHistoryReader {
     }
 
     @Transactional(readOnly = true)
-    public AnalysisHistoryResponse list(int page, AuthenticatedUser user) {
+    public AnalysisHistoryResponse list(int page, String term, AuthenticatedUser user) {
         if (user == null || !accounts.isActive(user.getId())) {
             throw new AccessDeniedException("An active account is required.");
         }
         var ownerId = user.getId();
-        var slice = analyses.findAllByRequestedByOrderByCreatedAtDescIdDesc(ownerId, PageRequest.of(page, PAGE_SIZE));
+        var window = PageRequest.of(page, PAGE_SIZE);
+        var slice = term.isEmpty()
+                ? analyses.findAllByRequestedByOrderByCreatedAtDescIdDesc(ownerId, window)
+                : analyses.searchHistory(ownerId, term, window);
         var captureIds = slice.stream().map(Analysis::getCaptureId).distinct().toList();
         var captureNames = captures.findNamesForOwner(ownerId, captureIds);
         var entries = slice.stream()
