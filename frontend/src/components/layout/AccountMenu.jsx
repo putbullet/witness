@@ -34,6 +34,7 @@ export default function AccountMenu({ account, fullName, initials, role, isLoggi
     </button>
     {open && <div className="sidebar-account-menu__panel" id="sidebar-account-menu">
       <div className="sidebar-account-menu__identity"><strong>{fullName}</strong><small>{account.email}</small><small>{role}</small></div>
+      <Link className="sidebar-account-menu__item" to={account.role === 'ADMIN' ? '/admin/profile' : '/espace/profile'} onClick={() => setOpen(false)}><WorkspaceIcon name="person" className="action-icon" />My profile</Link>
       {account.role === 'ADMIN' && <Link className="sidebar-account-menu__item" to="/admin/users" onClick={() => setOpen(false)}><WorkspaceIcon name="users" className="action-icon" />Manage users</Link>}
       <button className="sidebar-account-menu__item sidebar-account-menu__logout" type="button" onClick={onLogout} disabled={isLoggingOut} aria-busy={isLoggingOut}><WorkspaceIcon name="logout" className="action-icon" />{isLoggingOut ? 'Signing out…' : 'Sign out'}</button>
     </div>}

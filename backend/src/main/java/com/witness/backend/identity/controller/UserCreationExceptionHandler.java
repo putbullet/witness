@@ -16,8 +16,8 @@ import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.validation.FieldError;
 import com.witness.backend.identity.service.UserNotFoundException;
 
-/** Returns safe, field-level errors for administrator account creation. */
-@RestControllerAdvice(basePackageClasses = UserManagementController.class)
+/** Returns safe, field-level errors for account updates and creation. */
+@RestControllerAdvice(basePackageClasses = {UserManagementController.class, AuthController.class})
 @Profile("!init")
 public class UserCreationExceptionHandler {
 

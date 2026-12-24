@@ -1,6 +1,6 @@
 import ThemeSelect from '../components/ThemeSelect.jsx';
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router';
+import { useLocation, useNavigate } from 'react-router';
 import LoginForm from '../components/LoginForm.jsx';
 import WitnessBrand from '../components/layout/WitnessBrand.jsx';
 import { getCurrentUser } from '../services/sessionService.js';
@@ -8,6 +8,7 @@ import './LoginPage.css';
 
 export default function LoginPage() {
   const navigate = useNavigate();
+  const location = useLocation();
   const [paused, setPaused] = useState(false);
 
   const [sessionCheck, setSessionCheck] = useState({
@@ -93,6 +94,7 @@ export default function LoginPage() {
             </div>
           )}
 
+          {sessionCheck.status === 'anonymous' && location.state?.profileUpdated && <p className="profile-saved-notice" role="status">Profile saved. Sign in again with your updated email address.</p>}
           {sessionCheck.status === 'anonymous' && <LoginForm />}
           <p className="auth-entry__help">Need an account? Contact your Witness administrator.</p>
         </div>

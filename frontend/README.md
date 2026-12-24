@@ -10,6 +10,10 @@ React application written in JavaScript with Vite. Sign-in uses the Spring Boot 
 - Requests without a session are redirected to `/login`.
 - Accounts with a different role are redirected to the route for their role.
 
+## My profile — US22
+
+Open **My profile** from the account menu on either dashboard. ADMIN and USER can review and edit their own first name, last name, and email address. The account role is displayed but cannot be changed here. After saving, the session ends and the user signs in again with the updated email address. The form requires a CSRF token and reports invalid or duplicate email addresses.
+
 The form checks required fields and email format. The fields and button are disabled while signing in.
 
 Incorrect credentials, unknown accounts, and disabled accounts all show the same message: “Incorrect email address or password.”

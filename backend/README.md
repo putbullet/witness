@@ -67,6 +67,7 @@ The session cookie is HttpOnly and SameSite=Lax. Sessions expire after 30 minute
 | GET | `/api/auth/csrf` | Returns the CSRF token and its header name. |
 | POST | `/api/auth/login` | Returns 204 on success, 401 for invalid credentials or disabled accounts, and 403 for missing or invalid CSRF protection. |
 | GET | `/api/auth/me` | Returns the current account, or 401 when authentication is required. |
+| PUT | `/api/auth/me` | Updates the current ADMIN or USER account's email and name; requires a session and CSRF token. Returns the safe profile and invalidates the session. |
 | POST | `/api/auth/logout` | Returns 204, invalidates the session, clears the `JSESSIONID` cookie, and clears the security context. |
 
 Login requests use `application/x-www-form-urlencoded` with the fields `email` and `password`.

@@ -76,6 +76,16 @@ describe('AccountPage logout', () => {
     },
   );
 
+  it.each([['USER', '/espace/profile'], ['ADMIN', '/admin/profile']])(
+    'links the %s account menu to its profile',
+    async (role, path) => {
+      renderAccount(role);
+      await screen.findByText(role === 'ADMIN' ? 'Total users' : 'Personal captures');
+      fireEvent.click(screen.getByRole('button', { name: 'Account menu for Mina El Amrani' }));
+      expect(screen.getByRole('link', { name: 'My profile' })).toHaveAttribute('href', path);
+    },
+  );
+
   it('shows user management only for ADMIN accounts', async () => {
     const adminView = renderAccount('ADMIN');
     await screen.findByText('Total users');

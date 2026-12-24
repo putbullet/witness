@@ -4,6 +4,8 @@ body:has(.auth-page) #root {
   padding: clamp(1rem, 3vw, 2rem);
 }
 
+.profile-saved-notice { color: #176441; background: #e9f6ef; padding: .75rem; border-radius: .4rem; }
+
 .auth-page {
   display: grid;
   width: min(100%, 68rem);
