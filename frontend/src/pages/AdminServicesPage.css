@@ -1,0 +1,15 @@
+.service-health__heading { display: flex; align-items: start; justify-content: space-between; gap: 1.5rem; margin-bottom: 1.5rem; }
+.service-health__heading h2 { margin: 0 0 .4rem; }
+.service-health__heading p { margin: 0; max-width: 40rem; color: var(--color-muted); line-height: 1.6; }
+.service-health__heading button { flex: none; }
+.service-health__grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1rem; }
+.service-health__card { min-width: 0; padding: 1.25rem; border: 1px solid var(--color-border); border-radius: .7rem; background: var(--color-surface); }
+.service-health__card-top { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: .75rem; }
+.service-health__card h3 { margin: 0; color: var(--color-ink); font-size: 1.1rem; }
+.service-health__card p { color: var(--color-muted); }
+.service-health__badge { display: inline-block; padding: .28rem .65rem; border-radius: 1rem; font-size: .8rem; font-weight: 700; }
+.service-health__badge--up { color: var(--color-success); background: color-mix(in srgb, var(--color-success) 12%, var(--color-surface)); }
+.service-health__badge--down { color: var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); }
+.service-health__badge--unknown { color: var(--color-muted); background: var(--color-surface-quiet); }
+.service-health__time { margin-bottom: 0; font-size: .85rem; }
+@media (max-width: 680px) { .service-health__heading { flex-direction: column; } .service-health__grid { grid-template-columns: 1fr; } }

@@ -14,6 +14,9 @@ import com.jayway.jsonpath.JsonPath;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
+import com.witness.backend.reporting.ServiceAvailabilityResponse;
+import com.witness.backend.reporting.ServiceAvailabilityService;
+import static org.mockito.Mockito.when;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
 import java.net.HttpCookie;
@@ -28,6 +31,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
@@ -97,6 +101,9 @@ class AuthenticationIntegrationTests {
 
     @Autowired
     private PasswordEncoder passwordEncoder;
+
+    @MockitoBean
+    private ServiceAvailabilityService serviceAvailability;
 
     private User user;
     private User admin;
@@ -212,6 +219,35 @@ class AuthenticationIntegrationTests {
         mockMvc.perform(get("/api/admin/auth-test").session(session))
                 .andExpect(status().isOk())
                 .andExpect(content().string("ok"));
+    }
+
+    @Test
+    void onlyAdminCanReadAllowlistedServiceAvailability() throws Exception {
+        mockMvc.perform(get("/api/admin/services/health"))
+                .andExpect(status().isUnauthorized());
+        mockMvc.perform(get("/api/admin/services/health").session(loginAs(USER_EMAIL)))
+                .andExpect(status().isForbidden());
+
+        when(serviceAvailability.snapshot()).thenReturn(new ServiceAvailabilityResponse(java.util.List.of(
+                new ServiceAvailabilityResponse.ServiceCheck("application",
+                        ServiceAvailabilityResponse.State.UP, ServiceAvailabilityResponse.Reason.HEALTHY,
+                        java.time.Instant.parse("2026-12-24T12:00:00Z")),
+                new ServiceAvailabilityResponse.ServiceCheck("engine",
+                        ServiceAvailabilityResponse.State.UNKNOWN, ServiceAvailabilityResponse.Reason.TIMEOUT,
+                        java.time.Instant.parse("2026-12-24T12:00:02Z")))));
+        mockMvc.perform(get("/api/admin/services/health").session(loginAs(ADMIN_EMAIL)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.services[0].service").value("application"))
+                .andExpect(jsonPath("$.services[0].state").value("UP"))
+                .andExpect(jsonPath("$.services[1].reason").value("TIMEOUT"))
+                .andExpect(jsonPath("$.services[1].checkedAt").exists())
+                .andExpect(jsonPath("$.internalUrl").doesNotExist());
+
+        MockHttpSession staleSession = loginAs(ADMIN_EMAIL);
+        admin.deactivate();
+        userRepository.saveAndFlush(admin);
+        mockMvc.perform(get("/api/admin/services/health").session(staleSession))
+                .andExpect(status().isUnauthorized());
     }
 
     @Test

@@ -93,6 +93,7 @@ describe('AccountPage logout', () => {
     expect(
       screen.getByRole('link', { name: 'User accounts' }),
     ).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Service availability' })).toHaveAttribute('href', '/admin/services');
     adminView.unmount();
 
     renderAccount('USER');
@@ -101,6 +102,7 @@ describe('AccountPage logout', () => {
     expect(
       screen.queryByRole('link', { name: 'User accounts' }),
     ).not.toBeInTheDocument();
+    expect(screen.queryByRole('link', { name: 'Service availability' })).not.toBeInTheDocument();
   });
 
   it('shows capture navigation only for USER accounts', async () => {
