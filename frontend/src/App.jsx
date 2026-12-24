@@ -6,6 +6,7 @@ import AnalysisResultsPage from './pages/AnalysisResultsPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import CapturesPage from './pages/CapturesPage.jsx';
+import ProfilePage from './pages/ProfilePage.jsx';
 import './App.css';
 
 export default function App() {
@@ -21,6 +22,7 @@ export default function App() {
       >
         <Route index element={<AccountPage />} />
         <Route path="users" element={<AdminUsersPage />} />
+        <Route path="profile" element={<ProfilePage />} />
       </Route>
 
       <Route
@@ -29,6 +31,7 @@ export default function App() {
       >
         <Route index element={<AccountPage />} />
         <Route path="captures" element={<CapturesPage />} />
+        <Route path="profile" element={<ProfilePage />} />
         <Route path="analyses" element={<AnalysisHistoryPage />} />
         <Route path="analyses/:analysisId/results" element={<AnalysisResultsPage />} />
         <Route path="captures/:captureId/latest-results" element={<AnalysisResultsPage />} />

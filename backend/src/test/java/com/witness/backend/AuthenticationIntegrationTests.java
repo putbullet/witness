@@ -215,6 +215,88 @@ class AuthenticationIntegrationTests {
     }
 
     @Test
+    void userCanUpdateOnlyOwnProfileAndMustSignInAgain() throws Exception {
+        MockHttpSession session = loginAs(USER_EMAIL);
+        CsrfData csrf = fetchCsrf(session);
+        mockMvc.perform(put("/api/auth/me")
+                        .session(session)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"  NEW@WITNESS.TEST  ","firstName":"  Mina  ","lastName":"  Ali  ",
+                                 "role":"ADMIN","passwordHash":"injected","id":"%s"}
+                                """.formatted(admin.getId())))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.id").value(user.getId().toString()))
+                .andExpect(jsonPath("$.email").value("new@witness.test"))
+                .andExpect(jsonPath("$.firstName").value("Mina"))
+                .andExpect(jsonPath("$.lastName").value("Ali"))
+                .andExpect(jsonPath("$.role").value("USER"))
+                .andExpect(jsonPath("$.passwordHash").doesNotExist());
+
+        assertThat(session.isInvalid()).isTrue();
+        User updated = userRepository.findById(user.getId()).orElseThrow();
+        assertThat(updated.getEmail()).isEqualTo("new@witness.test");
+        assertThat(updated.getRole()).isEqualTo(UserRole.USER);
+        assertThat(userRepository.findById(admin.getId()).orElseThrow().getEmail()).isEqualTo(ADMIN_EMAIL);
+        assertCurrentAccount(loginAs("new@witness.test"), updated);
+        assertRejectedLogin(USER_EMAIL, TEST_PASSWORD);
+    }
+
+    @Test
+    void adminCanUpdateOwnProfile() throws Exception {
+        MockHttpSession session = loginAs(ADMIN_EMAIL);
+        CsrfData csrf = fetchCsrf(session);
+        mockMvc.perform(put("/api/auth/me").session(session)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"admin-new@witness.test","firstName":"Ada","lastName":"Admin"}
+                                """))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.role").value("ADMIN"));
+        assertThat(session.isInvalid()).isTrue();
+        assertCurrentAccount(loginAs("admin-new@witness.test"), userRepository.findById(admin.getId()).orElseThrow());
+    }
+
+    @Test
+    void ownProfileUpdateRequiresAuthenticationCsrfAndValidUniqueFields() throws Exception {
+        String valid = """
+                {"email":"another@witness.test","firstName":"Test","lastName":"Account"}
+                """;
+        MockHttpSession anonymous = new MockHttpSession();
+        CsrfData anonymousCsrf = fetchCsrf(anonymous);
+        mockMvc.perform(put("/api/auth/me").session(anonymous)
+                        .header(anonymousCsrf.headerName(), anonymousCsrf.token())
+                        .contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isUnauthorized());
+
+        MockHttpSession session = loginAs(USER_EMAIL);
+        mockMvc.perform(put("/api/auth/me").session(session)
+                        .contentType(MediaType.APPLICATION_JSON).content(valid))
+                .andExpect(status().isForbidden());
+        CsrfData csrf = fetchCsrf(session);
+        mockMvc.perform(put("/api/auth/me").session(session)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"invalid","firstName":" ","lastName":""}
+                                """))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.fieldErrors.email").exists())
+                .andExpect(jsonPath("$.fieldErrors.firstName").exists());
+        mockMvc.perform(put("/api/auth/me").session(session)
+                        .header(csrf.headerName(), csrf.token())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("""
+                                {"email":"ADMIN@WITNESS.TEST","firstName":"Test","lastName":"Account"}
+                                """))
+                .andExpect(status().isConflict());
+        assertThat(session.isInvalid()).isFalse();
+        assertThat(userRepository.findById(user.getId()).orElseThrow().getEmail()).isEqualTo(USER_EMAIL);
+    }
+
+    @Test
     void incorrectPasswordIsRejected() throws Exception {
         assertRejectedLogin(USER_EMAIL, "incorrect");
     }
