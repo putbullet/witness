@@ -9,6 +9,7 @@ import './WorkspacePages.css';
 const navigation = [
   { label: 'Overview', href: '/admin', icon: 'overview' },
   { label: 'User accounts', href: '/admin/users', icon: 'users' },
+  { label: 'Service availability', href: '/admin/services', icon: 'shield' },
 ];
 
 export default function AdminDashboard(props) {

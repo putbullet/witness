@@ -7,6 +7,7 @@ import LoginPage from './pages/LoginPage.jsx';
 import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import CapturesPage from './pages/CapturesPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
+import AdminServicesPage from './pages/AdminServicesPage.jsx';
 import './App.css';
 
 export default function App() {
@@ -23,6 +24,7 @@ export default function App() {
         <Route index element={<AccountPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="profile" element={<ProfilePage />} />
+        <Route path="services" element={<AdminServicesPage />} />
       </Route>
 
       <Route

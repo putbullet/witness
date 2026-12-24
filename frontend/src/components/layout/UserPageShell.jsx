@@ -11,6 +11,7 @@ const USER_SUBPAGE_NAVIGATION = [
 const ADMIN_NAVIGATION = [
   { label: 'Overview', href: '/admin', icon: 'overview' },
   { label: 'User accounts', href: '/admin/users', icon: 'users' },
+  { label: 'Service availability', href: '/admin/services', icon: 'shield' },
 ];
 
 export default function UserPageShell({
