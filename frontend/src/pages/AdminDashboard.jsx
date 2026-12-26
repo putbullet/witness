@@ -5,20 +5,114 @@ import { Link, useNavigate } from 'react-router';
 import DashboardLayout from '../components/layout/DashboardLayout.jsx';
 import { listUsers } from '../services/userManagementService.js';
 import { getAccountStatistics, getAccountStatisticsCsv } from '../services/accountStatisticsService.js';
+import { getStatistics } from '../services/statisticsService.js';
 import './WorkspacePages.css';
+import './AdminDashboard.css';
 
 const navigation = [
   { label: 'Overview', href: '/admin', icon: 'overview' },
   { label: 'User accounts', href: '/admin/users', icon: 'users' },
   { label: 'Analysis history', href: '/admin/analyses', icon: 'history' },
   { label: 'Service availability', href: '/admin/services', icon: 'shield' },
+  { label: 'Action history', href: '/admin/audit', icon: 'history' },
 ];
+
+const groups = [
+  {
+    title: 'Accounts', scope: 'Administrators and users',
+    rows: [['active', 'Active', 'success'], ['inactive', 'Inactive', 'muted']],
+  },
+  {
+    title: 'Model predictions', scope: 'Flows from completed analyses · Suspicious predictions are not confirmed attacks.',
+    rows: [['normal', 'Normal', 'success'], ['suspicious', 'Suspicious', 'warning']],
+  },
+  {
+    title: 'Captures', scope: 'All capture records, including deleted files',
+    rows: [
+      ['waiting', 'Pending validation'], ['validating', 'Validating'],
+      ['available', 'Available', 'success'], ['rejected', 'Rejected', 'danger'],
+      ['validationFailed', 'Validation failed', 'warning'], ['deleted', 'Deleted', 'muted'],
+    ],
+  },
+  {
+    title: 'Analyses', scope: 'All analysis requests',
+    rows: [
+      ['pending', 'Pending'], ['running', 'Running'],
+      ['completed', 'Completed', 'success'], ['failed', 'Failed', 'danger'],
+    ],
+  },
+];
+
+function StatisticsPanel({ group, data }) {
+  const { title, scope, rows } = group;
+  const total = data && rows.reduce((sum, [key]) => sum + data[key], 0);
+  return (
+    <section className="insight admin-stat" aria-label={title}>
+      <h2>{title}</h2>
+      <p>{scope}</p>
+      {!data ? <strong>Data unavailable</strong> : <>
+        <strong className="admin-stat-total">{total.toLocaleString()}</strong>
+        {total === 0 ? <p>No {title.toLowerCase()} recorded.</p> : (
+          <dl>
+            {rows.map(([key, label, tone]) => (
+              <div key={key} data-tone={tone}>
+                <dt>{label}</dt>
+                <dd>
+                  <span aria-hidden="true"><i style={{ width: (100 * data[key] / total) + '%' }} /></span>
+                  {data[key].toLocaleString()}
+                </dd>
+              </div>
+            ))}
+          </dl>
+        )}
+      </>}
+    </section>
+  );
+}
+
+function PlatformStatistics({ retry }) {
+  const navigate = useNavigate();
+  const [state, setState] = useState(null);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const { signal } = controller;
+    getStatistics(signal).then(data => {
+      if (!signal.aborted) setState({ data });
+    }).catch(error => {
+      if (signal.aborted) return;
+      if (error.status === 401) navigate('/login', { replace: true });
+      else setState({ forbidden: error.status === 403 });
+    });
+    return () => controller.abort();
+  }, [navigate]);
+
+  if (!state) return <p role="status">Loading platform statistics…</p>;
+  if (state.forbidden) return <p role="alert">Administrator access is required.</p>;
+  const available = groups.filter(group => group.rows.every(([key]) =>
+    Number.isSafeInteger(state.data?.[key]) && state.data[key] >= 0));
+  return <>
+    {available.length < groups.length && (
+      <div className="admin-stat-error" role="alert">
+        {available.length ? 'Some statistics are unavailable.' : 'Unable to load platform statistics.'}
+        <button type="button" onClick={retry}>Try again</button>
+      </div>
+    )}
+    {available.length > 0 && (
+      <div className="overview-grid balanced">
+        {groups.map(group => <StatisticsPanel key={group.title} group={group}
+          data={available.includes(group) ? state.data : null} />)}
+      </div>
+    )}
+  </>;
+}
 
 export default function AdminDashboard(props) {
   const navigate = useNavigate();
   const [state, setState] = useState({ users: null, statistics: null, error: '' });
   const [exportError, setExportError] = useState('');
   const [exporting, setExporting] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -58,13 +152,14 @@ export default function AdminDashboard(props) {
   const users = state.users || [];
   const recent = users.filter(user => Number.isFinite(Date.parse(user.createdAt)))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 5);
+
   return (
     <DashboardLayout
       {...props}
       workspace="Administration"
       navigation={navigation}
       title="Admin dashboard"
-      description="Manage access to your Witness workspace."
+      description="Manage access to your Witness workspace and review platform status."
       action={{ href: '/admin/users', label: 'Create user', icon: 'userPlus', state: { create: true } }}
     >
       {state.error ? <p role="alert">{state.error}</p> : !state.users ? <p role="status">Loading accounts…</p> : <>
@@ -100,6 +195,7 @@ export default function AdminDashboard(props) {
           </section>
         </div>
       </>}
+      <PlatformStatistics key={attempt} retry={() => setAttempt(value => value + 1)} />
     </DashboardLayout>
   );
 }

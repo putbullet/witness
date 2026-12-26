@@ -1,0 +1,28 @@
+.admin-stat { font-variant-numeric: tabular-nums; }
+.admin-stat-total { font-size: 1.9rem; letter-spacing: -.035em; }
+.admin-stat dl { display: grid; grid-template-columns: 42% 1fr minmax(2ch, max-content); width: 100%; margin: .75rem 0 0; font-size: .875rem; }
+.admin-stat dl div {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: center;
+  border-top: 1px solid var(--color-border);
+  padding: .7rem 0;
+  --bar: var(--color-brand);
+}
+.admin-stat div[data-tone="success"] { --bar: var(--color-success); }
+.admin-stat div[data-tone="muted"] { --bar: var(--color-muted); }
+.admin-stat div[data-tone="danger"] { --bar: var(--color-danger); }
+.admin-stat div[data-tone="warning"] { --bar: var(--warning); }
+.admin-stat dd { display: grid; grid-column: 2 / -1; grid-template-columns: subgrid; align-items: center; text-align: right; margin: 0; font-weight: 650; }
+.admin-stat dd span { margin-inline: .6rem; height: .4rem; background: var(--color-surface-quiet); border-radius: 1rem; }
+.admin-stat dd i { display: block; height: 100%; background: var(--bar); border-radius: inherit; }
+.admin-stat-error { display: flex; flex-wrap: wrap; gap: 1rem; align-items: center; margin-bottom: 1rem; }
+.admin-stat-error button {
+  background: var(--color-surface);
+  color: var(--color-brand);
+  border: 1px solid currentColor;
+  border-radius: .5rem;
+  padding: .65rem 1rem;
+  cursor: pointer;
+}

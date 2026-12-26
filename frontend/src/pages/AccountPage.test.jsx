@@ -19,6 +19,7 @@ vi.mock('../services/userManagementService.js', () => ({ listUsers: () => Promis
 vi.mock('../services/accountStatisticsService.js', () => ({
   getAccountStatistics: async () => ({ period: 'All time', total: 0, active: 0, inactive: 0, snapshot: '0-0' }),
 }));
+vi.mock('../services/statisticsService.js', () => ({ getStatistics: async () => ({ active: 1, inactive: 0 }) }));
 vi.mock('../services/captureService.js', () => ({ listCaptures: () => Promise.resolve([]) }));
 vi.mock('../services/analysisHistoryService.js', () => ({ getAnalysisHistory: () => Promise.resolve({ analyses: [], hasNext: false }) }));
 
@@ -70,7 +71,7 @@ describe('AccountPage logout', () => {
     'shows logout for %s accounts',
     async (role) => {
       renderAccount(role);
-      await screen.findByText(role === 'ADMIN' ? 'Total users' : 'Personal captures');
+      await screen.findByText(role === 'ADMIN' ? 'Accounts' : 'Personal captures');
       fireEvent.click(screen.getByRole('button', { name: 'Account menu for Mina El Amrani' }));
 
       expect(
@@ -91,12 +92,13 @@ describe('AccountPage logout', () => {
 
   it('shows user management only for ADMIN accounts', async () => {
     const adminView = renderAccount('ADMIN');
-    await screen.findByText('Total users');
+    await screen.findByText('Accounts');
 
     expect(
       screen.getByRole('link', { name: 'User accounts' }),
     ).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Service availability' })).toHaveAttribute('href', '/admin/services');
+    expect(screen.getByRole('link', { name: 'Action history' })).toHaveAttribute('href', '/admin/audit');
     adminView.unmount();
 
     renderAccount('USER');
@@ -118,7 +120,7 @@ describe('AccountPage logout', () => {
     userView.unmount();
 
     renderAccount('ADMIN');
-    await screen.findByText('Total users');
+    await screen.findByText('Accounts');
 
     expect(
       screen.queryByRole('link', { name: 'My captures' }),

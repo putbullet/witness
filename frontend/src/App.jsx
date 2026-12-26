@@ -4,6 +4,7 @@ import AccountPage from './pages/AccountPage.jsx';
 import AnalysisHistoryPage from './pages/AnalysisHistoryPage.jsx';
 import AnalysisResultsPage from './pages/AnalysisResultsPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
+import AdminAuditPage from './pages/AdminAuditPage.jsx';
 import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import CapturesPage from './pages/CapturesPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
@@ -22,6 +23,7 @@ export default function App() {
         element={<ProtectedRoute key="admin" allowedRole="ADMIN" />}
       >
         <Route index element={<AccountPage />} />
+        <Route path="audit" element={<AdminAuditPage />} />
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="services" element={<AdminServicesPage />} />
