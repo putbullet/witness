@@ -3,6 +3,8 @@ package com.witness.backend.identity.controller;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
 import io.swagger.v3.oas.annotations.Operation;
+import io.swagger.v3.oas.annotations.media.Content;
+import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import org.springframework.context.annotation.Profile;
@@ -31,13 +33,19 @@ public class AccountStatisticsController {
 
     @GetMapping
     @Operation(summary = "Read aggregate counts for all current managed USER accounts")
+    @ApiResponse(responseCode = "200", description = "All-time account counts and export snapshot")
+    @ApiResponse(responseCode = "401", description = "Session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content)
     public ResponseEntity<AccountStatistics> statistics() {
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).body(snapshot());
     }
 
     @GetMapping(value = "/export.csv", produces = "text/csv")
-    @Operation(summary = "Export aggregate USER account counts",
-            description = "Returns 409 when the supplied dashboard snapshot no longer matches.")
+    @Operation(summary = "Export aggregate USER account counts")
+    @ApiResponse(responseCode = "200", description = "CSV file containing the period, generation time and counts")
+    @ApiResponse(responseCode = "401", description = "Session required", content = @Content)
+    @ApiResponse(responseCode = "403", description = "ADMIN role required", content = @Content)
+    @ApiResponse(responseCode = "409", description = "Dashboard snapshot no longer matches", content = @Content)
     public ResponseEntity<byte[]> export(@RequestParam(required = false) String snapshot) {
         AccountStatistics counts = snapshot();
         if (snapshot != null && !snapshot.equals(counts.snapshot())) {
