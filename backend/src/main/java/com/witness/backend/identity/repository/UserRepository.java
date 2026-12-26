@@ -11,6 +11,17 @@ import com.witness.backend.identity.model.UserRole;
 /** Persistence operations for user accounts owned by the identity module. */
 public interface UserRepository extends JpaRepository<User, UUID> {
 
+    interface AccountCounts {
+        long getTotal();
+        long getActive();
+    }
+
+    @Query("""
+            select count(u) as total, count(case when u.active = true then 1 else null end) as active
+            from User u where u.role = :role
+            """)
+    AccountCounts countAccountsByRole(UserRole role);
+
     @Query(value = "select * from users where id = :id and role = 'USER' for update", nativeQuery = true)
     Optional<User> lockManagedAccount(UUID id);
 

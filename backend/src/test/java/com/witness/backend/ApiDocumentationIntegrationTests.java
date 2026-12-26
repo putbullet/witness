@@ -76,6 +76,7 @@ class ApiDocumentationIntegrationTests {
         assertRelativeServerUrl(spec);
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/services/health", "/api/admin/users/{id}",
+                "/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv",
                 "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
                 "/api/analyses/{analysisId}/explanations",
@@ -155,6 +156,14 @@ class ApiDocumentationIntegrationTests {
         JsonNode administrationSpec = mapper.readTree(mvc.perform(get("/v3/api-docs/administration").session(session))
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertRelativeServerUrl(administrationSpec);
+        JsonNode administrationPaths = administrationSpec.path("paths");
+        assertTrue(administrationPaths.path("/api/admin/statistics/accounts").has("get"));
+        JsonNode exportResponses = administrationPaths.path("/api/admin/statistics/accounts/export.csv")
+                .path("get").path("responses");
+        assertTrue(exportResponses.path("200").path("content").has("text/csv"));
+        for (String code : new String[] {"401", "403", "409"}) {
+            assertTrue(exportResponses.has(code), code);
+        }
         mvc.perform(get("/swagger-ui/index.html").session(session))
                 .andExpect(status().isOk());
         mvc.perform(get("/swagger-ui/swagger-ui.css").session(session))
