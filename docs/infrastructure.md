@@ -2,6 +2,8 @@
 
 ## Start the stack
 
+For a working classification demo on a fresh database, follow the [model setup and registration sequence](../README.md#developer-setup). The commands below start the services.
+
 ```bash
 git clone https://github.com/putbullet/witness.git
 cd witness
@@ -32,9 +34,7 @@ future SSE routes with buffering disabled. Actuator endpoints are not proxied.
 Spring calls FastAPI over the private Compose network for validation and
 preview; the engine port is not published to the host. The frontend image
 copies in `infrastructure/nginx/default.conf` and the built React application;
-it does not mount repository files at runtime. Frontend and backend
-build from the repository root using `.dockerignore`; the engine uses
-`engine/.dockerignore` with its own build context.
+it does not mount repository files at runtime. Compose builds all three application images from the repository root so the engine can also package the shared XAI schema.
 
 ## Environment variables
 
@@ -80,7 +80,7 @@ are kept stable to reuse existing local data.
 Backend and engine run as UID/GID `10001:10001`; the image directories initialize
 fresh application volumes with compatible ownership. Docker read-only mounts
 enforce the cross-service write boundaries. Spring writes the capture volume;
-the engine reads it only while validating or previewing.
+the engine reads it during validation, preview and flow extraction.
 
 ## Common commands
 
@@ -100,8 +100,8 @@ compose down -v` deletes the persistent capture, results, and database volumes.*
 ## Health checks and tests
 
 - `db`: `pg_isready` checks the configured database.
-- `engine`: `/health` checks pinned package versions and storage access. It does
-  not indicate that a model or analysis pipeline is ready.
+- `engine`: `/health` checks pinned package versions and storage access. Inspect
+  `model_ready` and `analysis_pipeline_ready` in its JSON response before submitting the demo analysis.
 - `backend`: Actuator health checks Spring Boot and its database connection.
 - `frontend`: Nginx's local `/nginx-health` response.
 
