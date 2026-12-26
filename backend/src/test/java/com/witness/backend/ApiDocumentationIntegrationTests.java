@@ -77,6 +77,7 @@ class ApiDocumentationIntegrationTests {
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/services/health", "/api/admin/users/{id}",
                 "/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv",
+                "/api/admin/analyses",
                 "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
                 "/api/analyses/{analysisId}/explanations",
@@ -157,6 +158,18 @@ class ApiDocumentationIntegrationTests {
                 .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
         assertRelativeServerUrl(administrationSpec);
         JsonNode administrationPaths = administrationSpec.path("paths");
+        JsonNode adminHistoryResponses = administrationPaths.path("/api/admin/analyses").path("get").path("responses");
+        for (String code : new String[] {"200", "400", "401", "403"}) {
+            assertTrue(adminHistoryResponses.has(code), code);
+        }
+        JsonNode administrationSchemas = administrationSpec.path("components").path("schemas");
+        assertEquals("#/components/schemas/AdminAnalysisJob", administrationSchemas.path("AdminAnalysisHistoryResponse")
+                .path("properties").path("analyses").path("items").path("$ref").asText());
+        JsonNode adminJob = administrationSchemas.path("AdminAnalysisJob").path("properties");
+        assertEquals(3, adminJob.size());
+        for (String property : new String[] {"id", "createdAt", "status"}) {
+            assertTrue(adminJob.has(property), property);
+        }
         assertTrue(administrationPaths.path("/api/admin/statistics/accounts").has("get"));
         JsonNode exportResponses = administrationPaths.path("/api/admin/statistics/accounts/export.csv")
                 .path("get").path("responses");

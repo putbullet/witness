@@ -1,5 +1,6 @@
 package com.witness.backend.analysis.service;
 
+import com.witness.backend.analysis.dto.AdminAnalysisHistoryResponse;
 import com.witness.backend.analysis.dto.AnalysisHistoryResponse;
 import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.repository.AnalysisRepository;
@@ -44,5 +45,15 @@ public class AnalysisHistoryReader {
                         analysis.getCreatedAt(), analysis.getStatus()))
                 .toList();
         return new AnalysisHistoryResponse(page, slice.hasNext(), entries);
+    }
+
+    @Transactional(readOnly = true)
+    public AdminAnalysisHistoryResponse listForAdmin(int page, AuthenticatedUser user) {
+        if (user == null || user.getAuthorities().stream().noneMatch(role -> "ROLE_ADMIN".equals(role.getAuthority()))
+                || !accounts.isActive(user.getId())) {
+            throw new AccessDeniedException("An active administrator account is required.");
+        }
+        var slice = analyses.findAllByOrderByCreatedAtDescIdDesc(PageRequest.of(page, PAGE_SIZE));
+        return new AdminAnalysisHistoryResponse(page, slice.hasNext(), slice.getContent());
     }
 }

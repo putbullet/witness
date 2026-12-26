@@ -26,6 +26,7 @@ the loaded manifest, with finite numbers.
 | Spring Boot → FastAPI | `POST /internal/captures/{storageKey}/observations` | Implemented (WIT-14) | Verify stored capture size and SHA-256, extract flows and prepare version-compatible features. |
 | React → Spring Boot | `GET /api/analyses/{analysisId}/results`, `GET /api/analyses/captures/{captureId}/latest-results` | Implemented (WIT-12) | Return a page of completed predictions to the owner. |
 | React → Spring Boot | `GET /api/analyses?page=0` | Implemented (WIT-20) | List the signed-in user's analyses from newest to oldest. |
+| React → Spring Boot | `GET /api/admin/analyses?page=0` | Implemented (WIT-24) | List analysis job metadata across the platform for administrators. |
 | React → Spring Boot | `GET /api/analyses/{analysisId}/results/export.csv` | Implemented (WIT-21) | Export the owner's completed predictions matching the selected filter. |
 
 Capture import, validation, preview and authentication already have separate
@@ -40,7 +41,9 @@ must never call FastAPI.
 
 An authenticated **USER** sends `JSESSIONID` and `Accept: application/json`.
 Analysis submissions also send `Content-Type: application/json` and the CSRF
-header returned by `GET /api/auth/csrf`. ADMIN has no implicit access to USER analyses.
+header returned by `GET /api/auth/csrf`. An ADMIN session can read the platform
+job history through the admin endpoint. Capture access, personal history,
+predictions, CSV exports and explanations require the owning USER session.
 Spring Security returns `401` without a session and `403` for denied role
 or CSRF; CSRF errors may have no analysis JSON body. Spring's analysis handler
 uses `{"code":"...","message":"..."}` for its business errors. An owned capture
@@ -72,6 +75,15 @@ time in UTC), and `status` (`PENDING`, `RUNNING`, `COMPLETED`, or `FAILED`).
 The backend derives the owner from the session. An empty history returns
 `200` with an empty `analyses` array. The dashboard links completed entries
 to their saved results by analysis ID.
+
+The administration workspace links to **Analysis history**. Its
+`GET /api/admin/analyses?page=0` endpoint returns `{ page, hasNext, analyses }`
+with at most 25 jobs per page, ordered by request time and then ID, newest first.
+Each job contains the analysis `id`, `createdAt` in UTC and lifecycle `status`.
+Status reports job execution. The history omits capture identifiers and
+filenames, account details and prediction outputs. An empty page returns
+`200` with an empty array. Invalid pages return `400`. Access requires an active
+ADMIN session, with `401` for a missing or expired session and `403` for a USER.
 
 For WIT-13, `totalFlows`, `benignFlows` and `maliciousFlows` come from the
 completed analysis record and cover every page. The results reader checks them
