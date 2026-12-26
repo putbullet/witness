@@ -268,13 +268,18 @@ class AnalysisResultsIntegrationTests {
         Fixture fixture = fixture();
         lifecycle.complete(fixture.claim(), 1, 1, results, response(fixture.version()));
         MockHttpSession session = login(fixture.owner());
+        MockHttpSession latestSession = login(fixture.owner());
+        MockHttpSession exportSession = login(fixture.owner());
         User owner = users.findById(fixture.owner().getId()).orElseThrow();
         owner.deactivate();
         users.saveAndFlush(owner);
         mvc.perform(get("/api/analyses/{id}/results", fixture.analysis().getId()).session(session))
                 .andExpect(status().isUnauthorized());
         mvc.perform(get("/api/analyses/captures/{id}/latest-results", fixture.capture().getId())
-                        .session(session))
+                        .session(latestSession))
+                .andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/analyses/{id}/results/export.csv", fixture.analysis().getId())
+                        .session(exportSession))
                 .andExpect(status().isUnauthorized());
     }
 

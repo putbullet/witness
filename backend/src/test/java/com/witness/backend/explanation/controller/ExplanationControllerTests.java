@@ -3,16 +3,31 @@ package com.witness.backend.explanation.controller;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.ArgumentMatchers.*;
 import static org.mockito.Mockito.*;
+import com.witness.backend.analysis.model.Analysis;
+import com.witness.backend.analysis.repository.AnalysisArtifactRepository;
+import com.witness.backend.analysis.repository.AnalysisRepository;
+import com.witness.backend.analysis.repository.FlowPredictionRepository;
+import com.witness.backend.analysis.service.DatabasePredictionExplanationSource;
+import com.witness.backend.explanation.service.ExplanationAdmission;
+import com.witness.backend.explanation.service.ExplanationEngineClient;
 import com.witness.backend.explanation.service.ExplanationGateway;
+import com.witness.backend.explanation.service.ExplanationInputResolver;
 import com.witness.backend.explanation.service.ExplanationJson;
+import com.witness.backend.explanation.service.ExplanationPersistence;
+import com.witness.backend.explanation.service.ExplanationResponseValidator;
 import com.witness.backend.identity.AuthenticatedUser;
+import com.witness.backend.identity.AuthenticatedUserResolver;
 import jakarta.servlet.*;
 import java.io.ByteArrayInputStream;
+import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.*;
 import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
@@ -21,6 +36,69 @@ import org.springframework.security.core.context.SecurityContextImpl;
 import org.springframework.test.util.ReflectionTestUtils;
 
 class ExplanationControllerTests {
+    @Test void userCannotRequestAnExplanationForAnotherUsersAnalysisOrObservation() throws Exception {
+        var json = new ExplanationJson();
+        UUID userAId = UUID.randomUUID();
+        UUID userBId = UUID.randomUUID();
+        UUID userBAnalysisId = UUID.randomUUID();
+        String userBObservationId = "user-b-observation";
+        var userA = new AuthenticatedUser(userAId, "user-a@example.test", "unused", true,
+                AuthorityUtils.createAuthorityList("ROLE_USER"), Instant.now());
+
+        AnalysisRepository analyses = mock(AnalysisRepository.class);
+        FlowPredictionRepository predictions = mock(FlowPredictionRepository.class);
+        AnalysisArtifactRepository artifacts = mock(AnalysisArtifactRepository.class);
+        AuthenticatedUserResolver users = mock(AuthenticatedUserResolver.class);
+        ExplanationInputResolver inputs = mock(ExplanationInputResolver.class);
+        ExplanationAdmission admission = mock(ExplanationAdmission.class);
+        ExplanationEngineClient engine = mock(ExplanationEngineClient.class);
+        ExplanationResponseValidator validator = mock(ExplanationResponseValidator.class);
+        ExplanationPersistence persistence = mock(ExplanationPersistence.class);
+        when(users.resolve(userA.getUsername())).thenReturn(Optional.of(userA));
+        when(analyses.findByIdAndRequestedBy(userBAnalysisId, userBId))
+                .thenReturn(Optional.of(mock(Analysis.class)));
+        when(analyses.findByIdAndRequestedBy(userBAnalysisId, userAId)).thenReturn(Optional.empty());
+        when(persistence.find(any(), anyString()))
+                .thenReturn(Optional.of(json.parse("{\"cached\":\"private-user-b-explanation\"}"
+                        .getBytes(java.nio.charset.StandardCharsets.UTF_8))));
+
+        var source = new DatabasePredictionExplanationSource(analyses, predictions, artifacts);
+        var gateway = new ExplanationGateway(source, users, inputs, admission, engine, validator, persistence);
+        try (var factory = jakarta.validation.Validation.buildDefaultValidatorFactory()) {
+            var controller = new ExplanationController(gateway, json, factory.getValidator());
+            try {
+                byte[] body = ("{\"observationId\":\"" + userBObservationId
+                        + "\",\"method\":\"SHAP\"}").getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                var request = new NonblockingRequest(body);
+                request.setAsyncSupported(true);
+                request.setMethod("POST");
+                request.setRequestURI("/api/analyses/" + userBAnalysisId + "/explanations");
+                request.setContentType("application/json");
+                request.setContent(body);
+                var session = new MockHttpSession();
+                session.setAttribute("SPRING_SECURITY_CONTEXT", new SecurityContextImpl(
+                        new UsernamePasswordAuthenticationToken(userA, null, userA.getAuthorities())));
+                request.setSession(session);
+                var response = new ReadyResponse();
+
+                controller.explain(userBAnalysisId.toString(), request, response, userA);
+
+                assertTrue(response.written.await(2, TimeUnit.SECONDS));
+                assertEquals(404, response.getStatus());
+                assertEquals("no-store", response.getHeader("Cache-Control"));
+                var denial = json.parse(response.body());
+                assertEquals("ANALYSIS_NOT_FOUND", denial.path("code").asText());
+                assertFalse(denial.toString().contains("private-user-b-explanation"));
+                verify(analyses).findByIdAndRequestedBy(userBAnalysisId, userAId);
+                verifyNoInteractions(predictions, artifacts, inputs, admission, engine, validator, persistence);
+            } finally {
+                controller.close();
+            }
+        } finally {
+            gateway.close();
+        }
+    }
+
     @Test void nonreadingResponsePeerDoesNotBlockTheDeadlineOrRetainCapacity() throws Exception {
         verifyNonreadingPeer(false);
     }
@@ -79,6 +157,21 @@ class ExplanationControllerTests {
             };
         }
         @Override public ServletInputStream getInputStream() { return input; }
+    }
+    static final class ReadyResponse extends MockHttpServletResponse {
+        final ByteArrayOutputStream bytes = new ByteArrayOutputStream();
+        final CountDownLatch written = new CountDownLatch(1);
+        final ServletOutputStream output = new ServletOutputStream() {
+            @Override public boolean isReady() { return true; }
+            @Override public void setWriteListener(WriteListener listener) {
+                try { listener.onWritePossible(); }
+                catch (IOException e) { fail(e); }
+                finally { written.countDown(); }
+            }
+            @Override public void write(int value) { bytes.write(value); }
+        };
+        @Override public ServletOutputStream getOutputStream() { return output; }
+        byte[] body() { return bytes.toByteArray(); }
     }
     static final class NonreadingResponse extends MockHttpServletResponse {
         final NonreadingOutput output = new NonreadingOutput();

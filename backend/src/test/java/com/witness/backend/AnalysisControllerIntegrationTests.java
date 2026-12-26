@@ -86,6 +86,40 @@ class AnalysisControllerIntegrationTests {
     @Autowired JdbcTemplate jdbc;
 
     @Test
+    @Order(0)
+    void statisticsAreGlobalAndAdminOnly() throws Exception {
+        String path = "/api/admin/statistics";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        MockHttpSession admin = login(user(UserRole.ADMIN));
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.normal").value(0))
+                .andExpect(jsonPath("$.validationFailed").value(0));
+
+        Fixture owner = fixture(true);
+        mvc.perform(get(path).session(login(owner.user()))).andExpect(status().isForbidden());
+        Fixture other = fixture(false);
+        other.user().deactivate();
+        users.saveAndFlush(other.user());
+        UUID model = versions.findByActiveTrue().orElseThrow().getId();
+        Analysis run = new Analysis(owner.capture().getId(), owner.user().getId(), model, null);
+        Instant now = Instant.now();
+        run.start(now, now.plusSeconds(60));
+        run.complete(now, 9, 2);
+        analyses.saveAndFlush(run);
+        analyses.saveAndFlush(new Analysis(owner.capture().getId(), owner.user().getId(), model, null));
+
+        mvc.perform(get(path).session(admin)).andExpect(status().isOk())
+                .andExpect(jsonPath("$.active").value(2))
+                .andExpect(jsonPath("$.inactive").value(1))
+                .andExpect(jsonPath("$.available").value(1))
+                .andExpect(jsonPath("$.waiting").value(1))
+                .andExpect(jsonPath("$.pending").value(1))
+                .andExpect(jsonPath("$.completed").value(1))
+                .andExpect(jsonPath("$.normal").value(9))
+                .andExpect(jsonPath("$.suspicious").value(2));
+    }
+
+    @Test
     @Order(1)
     void acceptsAndPersistsPendingWithoutExecutingEngine() throws Exception {
         Fixture fixture = fixture(true);

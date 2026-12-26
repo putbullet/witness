@@ -7,7 +7,7 @@ For a working classification demo on a fresh database, follow the [model setup a
 ```bash
 git clone https://github.com/putbullet/witness.git
 cd witness
-cp .env.example .env
+test -e .env || cp .env.example .env
 # Set a local database password and generate WITNESS_ENGINE_INTERNAL_TOKEN in .env
 docker compose up -d --build
 docker compose ps
@@ -23,7 +23,7 @@ password. Keep the local value consistent with that database.
 
 | Service | Image | Internal port | Host access |
 | --- | --- | ---: | --- |
-| `frontend` | `nginx:1.30.0-alpine3.23` (`frontend/Dockerfile`) | 80 | `${FRONTEND_PORT:-3000}:80` |
+| `frontend` | `nginx:1.30.0-alpine3.23` (`frontend/Dockerfile`) | 80 | `127.0.0.1:${FRONTEND_PORT:-3000}:80` |
 | `backend` | Spring Boot, Java 21 | 8080 | Not published |
 | `engine` | FastAPI, Python 3.12.16 | 8000 | Not published |
 | `db` | `postgres:16.16-bookworm` | 5432 | Not published |
@@ -34,9 +34,25 @@ future SSE routes with buffering disabled. Actuator endpoints are not proxied.
 Spring calls FastAPI over the private Compose network for validation and
 preview; the engine port is not published to the host. The frontend image
 copies in `infrastructure/nginx/default.conf` and the built React application;
-it does not mount repository files at runtime. Compose builds all three application images from the repository root so the engine can also package the shared XAI schema.
+it does not mount repository files at runtime. All three Dockerfiles build from the repository root so the engine can also package the shared XAI schema.
+The root `.dockerignore` excludes local environment files and key material.
+Dockerfile `EXPOSE` declarations do not publish host ports.
+
+The table applies to `compose.yml` alone and with `compose.production.yml`.
+The opt-in local `compose.docs.yml` overlay enables backend API documentation
+and adds `127.0.0.1:${ENGINE_DOCS_PORT:-8000}:8000` for the engine. This
+publishes the entire engine listener. Keep the overlay out of delivery and
+leave `WITNESS_API_DOCS_ENABLED=false`. Review any machine-specific overrides
+separately.
 
 ## Environment variables
+
+Base Compose requires nonempty `POSTGRES_DB`, `POSTGRES_USER`,
+`POSTGRES_PASSWORD` and `WITNESS_ENGINE_INTERNAL_TOKEN`. The template
+intentionally leaves both secrets blank. Use separate, randomly generated
+values. Keep secrets out of build arguments and all `VITE_*` variables,
+which are public browser configuration. The frontend defaults to
+`VITE_API_BASE_URL=/api`.
 
 | Variable | Purpose |
 | --- | --- |
@@ -48,8 +64,13 @@ it does not mount repository files at runtime. Compose builds all three applicat
 | `WITNESS_UPLOAD_MAX_FILE_SIZE` | Maximum individual upload; defaults to `50MB` (50 MiB). |
 | `WITNESS_UPLOAD_MAX_REQUEST_SIZE` | Maximum multipart request; defaults to `55MB` (55 MiB). |
 | `WITNESS_ENGINE_INTERNAL_TOKEN` | Shared bearer credential for Spring-to-engine routes; generate a random value and keep it in ignored `.env`. |
+| `WITNESS_SESSION_COOKIE_SECURE` | Defaults to false for local HTTP. The production overlay forces true. |
+| `WITNESS_VALIDATION_ENABLED`, `WITNESS_MAX_CAPTURE_PACKETS` | Validation worker switch and engine packet limit. |
+| `WITNESS_EXPORT_MAX_ROWS` | Export row limit. |
+| `WITNESS_ANALYSIS_MAX_PENDING`, `WITNESS_ANALYSIS_MAX_RUNNING` | Queue and concurrency limits. |
+| `WITNESS_ANALYSIS_DEADLINE_SECONDS`, `WITNESS_ANALYSIS_PREPARATION_TIMEOUT_SECONDS`, `WITNESS_ANALYSIS_CLASSIFICATION_TIMEOUT_SECONDS` | Analysis deadline and stage timeouts in seconds. |
 
-Spring Boot applies these values to both multipart parsing and the capture
+Spring Boot applies the upload limits to both multipart parsing and the capture
 streaming limit. Nginx allows `55m` in `infrastructure/nginx/default.conf` and
 returns JSON for proxy-generated 413 responses. Keep the request limit at least
 as large as the file limit and no larger than the Nginx limit. To change the
@@ -60,11 +81,31 @@ the frontend after changing either value so its Nginx and client-side limits
 match the backend. For local Vite development, set the same file-size value in
 `frontend/.env.local`.
 
-Internal hostnames, ports, storage paths, and the JDBC URL are fixed in Compose
-or Spring configuration, so they do not need duplicate `.env` entries. Compose
-requires the PostgreSQL variables and the engine token to be set. Generate the
-engine token with a cryptographically secure random number generator; Compose
-fails fast when it is empty.
+### Delivery checks
+
+- Use `compose.yml` with `compose.production.yml` behind an HTTPS proxy
+  that can reach the loopback frontend. The base PostgreSQL variables remain
+  required for database initialization. Supply `WITNESS_RUNTIME_DB_USER` and
+  `WITNESS_RUNTIME_DB_PASSWORD` for Spring, plus `WITNESS_MIGRATION_DB_USER`
+  and `WITNESS_MIGRATION_DB_PASSWORD` for Flyway. The overlay does not create
+  roles or grant privileges. Verify the [role transition plan](database-role-transition.md)
+  before delivery.
+- Compose can start without an approved model. For inference, verify the
+  [registered model](../README.md#developer-setup) and read-only mount from
+  `WITNESS_MODEL_HOST_DIR` to `/models`. Supply `WITNESS_MODEL_MANIFEST_PATH`,
+  `WITNESS_EXPECTED_MODEL_VERSION` and `WITNESS_EXPECTED_MANIFEST_SHA256` together.
+  For explanations, verify the approved `WITNESS_EXPLANATION_PROFILES_PATH`
+  and `WITNESS_EXPLANATION_PROFILES_SHA256` in both services. Check engine
+  access to `WITNESS_EXPLANATION_CATALOG_PATH`, the matching
+  `WITNESS_EXPLANATION_PIPELINE_REVISION`, and the LIME reference specified by
+  `WITNESS_LIME_REFERENCE_PATH` and `WITNESS_LIME_REFERENCE_ID` where used.
+- With required inputs supplied privately, validate without printing resolved
+  secrets or starting services. These checks verify Compose configuration only.
+
+```bash
+docker compose -f compose.yml config --quiet
+docker compose -f compose.yml -f compose.production.yml config --quiet
+```
 
 ## Persistent volumes
 

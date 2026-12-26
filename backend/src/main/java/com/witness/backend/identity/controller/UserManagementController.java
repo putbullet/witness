@@ -15,6 +15,8 @@ import io.swagger.v3.oas.annotations.responses.ApiResponse;
 import io.swagger.v3.oas.annotations.responses.ApiResponses;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
+import com.witness.backend.identity.AuthenticatedUser;
+import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import java.util.List;
 import java.util.UUID;
 import org.springframework.context.annotation.Profile;
@@ -64,9 +66,10 @@ public class UserManagementController {
                     content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<AuthenticatedUserResponse> createUser(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser actor,
             @Valid @RequestBody CreateUserRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED)
-                .body(userCreationService.create(request));
+                .body(userCreationService.create(actor.getId(), request));
     }
 
     /**
@@ -100,9 +103,10 @@ public class UserManagementController {
                     content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<UserManagementResponse> updateUser(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser actor,
             @Parameter(description = "USER account UUID") @PathVariable UUID id,
             @Valid @RequestBody UpdateUserRequest request) {
-        return ResponseEntity.ok(userManagementService.updateUser(id, request));
+        return ResponseEntity.ok(userManagementService.updateUser(actor.getId(), id, request));
     }
 
     /**
@@ -119,8 +123,9 @@ public class UserManagementController {
                     content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<UserManagementResponse> deactivateUser(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser actor,
             @Parameter(description = "USER account UUID") @PathVariable UUID id) {
-        return ResponseEntity.ok(userManagementService.deactivateUser(id));
+        return ResponseEntity.ok(userManagementService.deactivateUser(actor.getId(), id));
     }
 
     @DeleteMapping("/{id}")
@@ -149,7 +154,8 @@ public class UserManagementController {
                     content = @Content(schema = @Schema(implementation = com.witness.backend.identity.dto.UserCreationErrorResponse.class)))
     })
     public ResponseEntity<UserManagementResponse> activateUser(
+            @Parameter(hidden = true) @AuthenticationPrincipal AuthenticatedUser actor,
             @Parameter(description = "USER account UUID") @PathVariable UUID id) {
-        return ResponseEntity.ok(userManagementService.activateUser(id));
+        return ResponseEntity.ok(userManagementService.activateUser(actor.getId(), id));
     }
 }

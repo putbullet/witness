@@ -1,6 +1,8 @@
 
 package com.witness.backend.identity.service;
 
+import com.witness.backend.audit.AccountAudit;
+import com.witness.backend.audit.AccountAudit.Action;
 import com.witness.backend.identity.dto.UpdateUserRequest;
 import com.witness.backend.identity.dto.UserManagementResponse;
 import com.witness.backend.identity.model.User;
@@ -21,9 +23,11 @@ import org.springframework.transaction.annotation.Transactional;
 @Transactional
 public class UserManagementService {
 
+    private final AccountAudit audit;
     private final UserRepository userRepository;
 
-    public UserManagementService(UserRepository userRepository) {
+    public UserManagementService(UserRepository userRepository, AccountAudit audit) {
+        this.audit = audit;
         this.userRepository = userRepository;
     }
 
@@ -41,7 +45,7 @@ public class UserManagementService {
     /**
      * Updates the editable profile information of a USER account.
      */
-    public UserManagementResponse updateUser(UUID id, UpdateUserRequest request) {
+    public UserManagementResponse updateUser(UUID actor, UUID id, UpdateUserRequest request) {
         User user = findManageableUser(id);
 
         if (userRepository.existsByEmailIgnoreCaseAndIdNot(
@@ -55,24 +59,32 @@ public class UserManagementService {
                 request.lastName()
         );
 
-        return UserManagementResponse.from(userRepository.saveAndFlush(user));
+        userRepository.saveAndFlush(user);
+        audit.record(actor, Action.UPDATE, id);
+        return UserManagementResponse.from(user);
     }
 
     /**
      * Deactivates a USER account without deleting its history.
      */
-    public UserManagementResponse deactivateUser(UUID id) {
+    public UserManagementResponse deactivateUser(UUID actor, UUID id) {
         User user = findManageableUser(id);
+        if (!user.isActive()) return UserManagementResponse.from(user);
         user.deactivate();
 
-        return UserManagementResponse.from(userRepository.saveAndFlush(user));
+        userRepository.saveAndFlush(user);
+        audit.record(actor, Action.DEACTIVATE, id);
+        return UserManagementResponse.from(user);
     }
 
     /** Reactivates a USER account; existing sessions remain invalidated. */
-    public UserManagementResponse activateUser(UUID id) {
+    public UserManagementResponse activateUser(UUID actor, UUID id) {
         User user = findManageableUser(id);
+        if (user.isActive()) return UserManagementResponse.from(user);
         user.activate();
-        return UserManagementResponse.from(userRepository.saveAndFlush(user));
+        userRepository.saveAndFlush(user);
+        audit.record(actor, Action.ACTIVATE, id);
+        return UserManagementResponse.from(user);
     }
 
     public void deleteUser(UUID id) {
@@ -92,8 +104,7 @@ public class UserManagementService {
     public static final class AccountInUseException extends RuntimeException {}
 
     private User findManageableUser(UUID id) {
-        return userRepository.findById(id)
-                .filter(user -> user.getRole() == UserRole.USER)
+        return userRepository.lockManagedAccount(id)
                 .orElseThrow(UserNotFoundException::new);
     }
 }
