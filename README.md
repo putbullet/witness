@@ -34,12 +34,12 @@ flowchart LR
     Backend -->|Read-Only| Results
 ```
 
-| Service | Technology & Responsibility | Implementation Status |
-|---|---|---|
-| **Frontend** (`frontend/`) | React 19, Vite, Nginx reverse proxy. Login/logout, admin user creation, capture upload, validation polling, packet preview, analysis submission, live analysis history, filtered results, CSV export, and SHAP status notice. | **Implemented** (auth, admin, captures, analysis submission, history, results & CSV export); SHAP charts await backend explanation API |
-| **Backend** (`backend/`) | Java 21, Spring Boot 4.2.0, Spring Modulith 2.2.0. Session/CSRF auth, RBAC & owner isolation, capture storage, `CaptureValidationWorker`, `AnalysisSubmissionService`, `AnalysisLifecycleService`, `AnalysisEngineClient`, `DatabaseAnalysisResultService`, `AnalysisHistoryReader`, `AnalysisResultsReader`. | **Implemented** (auth, capture lifecycle, analysis submission, persistence, history, results, CSV export); SHAP API endpoints **Planned** |
-| **AI Engine** (`engine/`) | Python 3.12.16, FastAPI, Scapy, CICFlowMeter `0.5.0`, CatBoost `1.2.10`, SHAP `0.54.1`. Validation, preview, PCAP-native 58-feature extraction (`witness-scan-no-win-58-v1`), `CaptureCoverage` protocol telemetry, preprocessing, CatBoost `v1.2.0` binary inference (`threshold=0.54`), and SHAP helper. | **Implemented & Model Active** (`WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0` tracked in repo; validated across 20 external PCAP captures; SHAP API route **Planned**) |
-| **Database** (`database/migrations/`) | PostgreSQL 16.16 + Flyway (`V1`–`V12`). 11 tables (`users`, `captures`, `model_versions`, `model_evaluations`, `analyses`, `analysis_events`, `flow_predictions`, `shap_explanations`, `analysis_feature_importance`, `analysis_artifacts`, `audit_logs`) + `model_evaluation_metrics` view. | **Implemented** (`V1`–`V12`, including `predicted_class`, `confidence`, and `observation_id`) |
+| Service | Responsibility |
+| --- | --- |
+| Frontend | Nginx serves React and proxies same-origin API calls. Analysts manage captures, follow analyses, filter and export predictions, and inspect individual explanations. |
+| Backend | Spring Boot enforces session, role and ownership checks, manages analysis jobs, and stores results and explanation snapshots in PostgreSQL. |
+| AI engine | FastAPI validates and prepares captures, runs CatBoost inference, and computes explanations when the required model inputs are available. |
+| Database | PostgreSQL stores accounts, capture metadata, analyses, model evaluations and results. The backend applies the [Flyway migrations](database/migrations/) at startup. |
 
 - **Frontend ↔ Spring Boot:** Browser requests go to `/api/*` (proxied by Nginx in Docker or Vite in local dev) using the `JSESSIONID` HttpOnly session cookie and a fresh `X-CSRF-TOKEN` from `GET /api/auth/csrf` on write operations.
 - **Spring Boot ↔ FastAPI:** Backend calls `ENGINE_BASE_URL` (`http://engine:8000`) over the private Docker bridge network using `Authorization: Bearer <WITNESS_ENGINE_INTERNAL_TOKEN>`; the browser never calls FastAPI directly.
@@ -58,7 +58,7 @@ flowchart LR
     PR --> M["5. CatBoost v1.2.0 Inference<br/>Logloss, calibration=none<br/>threshold=0.54 (247k+ flows/s)"]
     M --> C["6. Binary Classification<br/>normal / suspicious<br/>BENIGN / MALICIOUS + score"]
     C --> DB["7. Backend Persistence & UI<br/>(Implemented)"]
-    M -.->|"Decoupled helper ready;<br/>API exposure planned"| S["SHAP TreeExplainer<br/>(RAW log-odds space)"]
+    M -->|"Retained inputs + configured profile"| S["Individual SHAP / LIME"]
 ```
 
 ### Training vs. Inference vs. Validation vs. Explainability
@@ -66,7 +66,7 @@ flowchart LR
 - **Training (offline, `engine/training/`):** `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0` (`train.py`, `witness_v1_2_config.json`) trains a binary `CatBoostClassifier` (`Logloss`) directly on **`156,203` PCAP-extracted flows** across `25` scenario-disjoint captures (`7` sources) using `group_shuffle_split(group_id)` so capture flows never leak across splits. It fits `SimpleImputer(strategy="median")` (`median-imputer-v1`) on the training partition only and exports the `.cbm` model, `.joblib` preprocessor, `feature_catalog.json`, `evaluation_report.json`, and SHA-256 `manifest.json`.
 - **Online Inference & Capture Coverage (`engine/app/services/`):** Newly uploaded `.pcap`/`.pcapng` captures pass through `cic_unsw_extractor.py` (preserving single-packet and zero-duration flows via `normalize_zero_duration_rates`), strict 58-feature validation (`witness-scan-no-win-58-v1`: `49` pure flow stats + `4` structural scan indicators + `5` verified TCP transport features), frozen median imputation, and SHA-256-verified CatBoost loading (`predictor.py`). Non-IPv4/non-TCP-UDP packets (`IPv6`, `ICMP`, `ARP`, `IGMP`, `OTHER`) are transparently accounted for in `CaptureCoverage` rather than silently classified.
 - **CatBoost Cross-Validation & External PCAP Validation (`tests/external_validation/`):** Model progression (`v1.0.0` → `v1.1.0` → `v1.2.0`) was verified through `5-fold StratifiedGroupKFold` cross-validation (peaking at `0.9267` Macro F1 at `threshold=0.54`), held-out internal split evaluation (`28,823` flows), and an independent **20-capture External PCAP Validation Campaign** (`evaluator.py`, `353,824` flow-level ground-truth flows across `CTU-IDSEVAL-6`, `IoT-23`, `CTU-13` / `CTU-Normal`, and `USTC-TFC2016`) executed end-to-end inside the `witness-engine` container.
-- **Explainability (`engine/app/services/explainer.py`):** Uses `shap.TreeExplainer` (`RAW` log-odds output space) to compute additive feature attributions. The `engine` helper is unit-tested, while backend/UI exposure via `AnalysisController` remains planned; SHAP outputs are descriptive model attributions, not causal proof.
+- **Individual explanations:** The results page requests SHAP or LIME for a selected observation. The gateway checks the analysis owner and the historical model inputs, then saves the response for later viewing. The [XAI contract](docs/api/xai/v1/README.md) defines the provenance and units for each method.
 
 ### AI Pipeline Stage Status
 
@@ -77,7 +77,7 @@ flowchart LR
 | 4. Feature preparation (`WIT-9`) | `engine/app/services/schemas.py`, `preprocessing.py` | **Implemented** | Enforces strict `witness-scan-no-win-58-v1` order/dtypes/finiteness + SHA-256-verified `median-imputer-v1` |
 | 5–6. CatBoost classification (`WIT-11`, `WIT-46`) | `engine/app/services/predictor.py`, `/internal/predictions/classify` | **Implemented (`v1.2.0` Tracked)** | `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0` (`0.44 MB` `.cbm`) included in repo; returns `normal`/`suspicious` + uncalibrated score (`threshold=0.54`) |
 | 7. External PCAP validation | `tests/external_validation/evaluator.py`, `tests/external-pcaps/manifest.json` | **Implemented & Audited** | Benchmarks `v1.0.0` → `v1.1.0` → `v1.2.0` across 20 independent real-world captures (`353,824` labelled flows) |
-| 8. SHAP explanations (`US12`) | `engine/app/services/explainer.py` | **Helper Implemented / API Planned** | `TreeExplainer` verified in engine tests; backend REST exposure and frontend charts planned |
+| 8. Individual explanations | React, Spring explanation gateway, FastAPI | Implemented, requires XAI provisioning | [Local SHAP/LIME validation and prerequisites](docs/testing/wit-49-xai-integration-performance.md) |
 | 9. Backend persistence & UI (`WIT-14`, `WIT-20`, `WIT-21`) | `DatabaseAnalysisResultService`, `AnalysisResultsReader`, `AnalysisHistoryReader`, React | **Implemented** | Capture preview, submission, live polling history, filtered results, and CSV export integrated |
 
 ---
@@ -139,7 +139,7 @@ witness/
 ├── engine/                             # FastAPI engine, extractors, CatBoost inference, training
 │   └── training/artifacts/
 │       └── WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/  # Active tracked v1.2.0 model (~0.50 MB)
-├── database/migrations/                # Flyway migrations (V1–V12)
+├── database/migrations/                # Flyway-managed PostgreSQL schema
 ├── dataset/                            # Dataset docs, SHA-256 manifests, local raw/ (ignored)
 ├── scripts/
 │   ├── setup_dataset.py                # Download & checksum-verify CIC-UNSW-NB15
@@ -159,41 +159,53 @@ witness/
 
 ## Developer Setup
 
-Detection endpoints and API contracts are documented in [WIT-43 API contracts](docs/api/README.md).
+For a fresh local installation, use Git, Docker with Compose v2 or later, and Python 3.10+ for the registration script. Run these commands from a shell on the Docker host.
 
-1. **Clone and prepare `.env`:**
-   ```bash
+1. Clone the repository and create the local settings file.
+
+   ```sh
    git clone https://github.com/putbullet/witness.git
    cd witness
-
    cp .env.example .env
-   # Set POSTGRES_PASSWORD, generate a random WITNESS_ENGINE_INTERNAL_TOKEN,
-   # and optionally run register_model.py below for the WITNESS_MODEL_* values.
    ```
-2. **Configure `WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0` (already included in the repo):**
-   Start the database container (or the full stack), register `v1.2.0` into PostgreSQL `model_versions` / `model_evaluations`, and print the exact `.env` values (`WITNESS_MODEL_MANIFEST_PATH`, `WITNESS_EXPECTED_MODEL_VERSION`, `WITNESS_EXPECTED_MANIFEST_SHA256`):
-   ```bash
-   docker compose up -d db
-   python scripts/register_model.py --version-dir engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0 --apply-docker
-   # Copy the printed WITNESS_MODEL_* keys into .env
+
+2. Set a fresh `POSTGRES_PASSWORD` and a separate random `WITNESS_ENGINE_INTERNAL_TOKEN` in `.env`. Keep the template's database name and user for the commands below. The local demo uses the bundled model. Its registration script can print the SQL and model settings before startup.
+
+   ```sh
+   model_dir=engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0
+   python3 scripts/register_model.py --version-dir "$model_dir"
    ```
-3. *(Optional)* **Download the legacy `CIC-UNSW-NB15` CSV dataset (Python 3.12+):**
-   ```bash
-   python scripts/setup_dataset.py
-   python scripts/setup_dataset.py --verify-only
-   ```
-4. **Start or rebuild the full four-container stack:**
-   ```bash
-   docker compose up -d --build
+
+   In `.env`, fill in the three values from the final JSON object as plain `KEY=value` entries. Check the version and manifest digest against the [delivery record](docs/delivery.md). Keep the default `WITNESS_MODEL_HOST_DIR` for this artifact.
+
+3. Start the stack and wait for the backend to finish database migrations. Then register the evaluated model in the **local demo database**. Registration activates this version and replaces its evaluation record.
+
+   ```sh
+   docker compose config --quiet
+   docker compose up -d --build --wait
+   python3 scripts/register_model.py --version-dir "$model_dir" --apply-docker
    docker compose ps
    ```
-   Open `http://localhost:3000/login` in your browser.
-5. **Run component tests locally:**
-   - Engine & External Validation: `cd engine && python -m pip install -r requirements-lock.txt && python -m unittest discover -s tests -v` (and from repo root: `python -m unittest tests/external_validation/test_external_validation_suite.py -v`)
-   - Backend (Docker required for Testcontainers): `cd backend && ./mvnw -B -ntp clean verify`
-   - Frontend: `cd frontend && npm ci && npm test && npm run lint && npm run build`
 
-Follow [CONTRIBUTING.md](CONTRIBUTING.md) for branching, commit formatting (`WIT-<number> <prefix>: <description>`), and Pull Request conventions.
+   If you changed the template's database user or name, pass the matching `--db-user` and `--db-name` to the registration command. Check the engine separately. Both readiness fields should be `true` and the model version should match the delivery record.
+
+   ```sh
+   docker compose exec -T engine python -c 'import json, urllib.request; h=json.load(urllib.request.urlopen("http://127.0.0.1:8000/health")); print(h["model_ready"], h["analysis_pipeline_ready"], h["model_version"])'
+   ```
+
+4. Open `http://localhost:3000/login` (adjust for `FRONTEND_PORT`). Follow the [demo walkthrough and first-login instructions](docs/delivery.md#demo-walkthrough) to upload a synthetic capture, inspect its predictions and export a CSV. To stop the local stack while retaining its data, run `docker compose down`.
+
+### Component checks
+
+Run each command from the repository root. The engine suite uses Python 3.12 with its pinned dependencies in a virtual environment. The backend tests use Java 21 and Docker for Testcontainers. The frontend CI uses Node.js 22.
+
+```sh
+(cd engine && python -m pip install -r requirements-lock.txt && python -m unittest discover -s tests -v)
+(cd backend && ./mvnw -B -ntp clean verify)
+(cd frontend && npm ci && npm test && npm run lint && npm run build)
+```
+
+[Delivery record and demo](docs/delivery.md) · [API contracts and local Swagger UI](docs/api/README.md#generated-documentation-and-swagger-ui) · [Infrastructure](docs/infrastructure.md) · [Contribution workflow](CONTRIBUTING.md)
 
 ---
 

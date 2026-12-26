@@ -1,10 +1,6 @@
 # WIT-43 — Detection API contracts
 
-The proposed [WIT-58 XAI v1 contract](xai/v1/README.md) defines the separate
-public/internal explanation APIs, scientific conventions and shared synthetic
-fixtures. Contract review remains pending. WIT-67 implements the public Spring
-gateway and minimal React interaction; the internal explanation engine route is
-still a dependency. See the [gateway implementation and limits](../testing/wit-67-secure-explanation-gateway.md).
+The [WIT-58 XAI v1 contract](xai/v1/README.md) defines the public and internal explanation APIs, scientific conventions and shared synthetic fixtures. The Spring gateway requests and saves individual SHAP and LIME explanations. The [local integration report](../testing/wit-49-xai-integration-performance.md) describes the required profile, retained features, and a verified replay.
 
 The **generated** Spring Boot `/v3/api-docs` and FastAPI `/openapi.json`
 documents are the source of truth for implemented endpoints. The
@@ -23,7 +19,7 @@ the loaded manifest, with finite numbers.
 
 | Boundary | Operation | State | Responsibility |
 | --- | --- | --- | --- |
-| React → Spring Boot | `POST /api/analyses/{analysisId}/explanations` | Implemented gateway (WIT-67); engine/input delivery pending | Verify owner/completion, pinned historical inputs/provenance, bounded Bearer call and complete response integrity; no persistence. |
+| React → Spring Boot | `POST /api/analyses/{analysisId}/explanations` | Implemented | Validate ownership, completion and input provenance, compute the requested explanation and persist the successful snapshot. |
 | React → Spring Boot | `POST /api/analyses` | Implemented (WIT-10) | Admit an owned `AVAILABLE` capture, select the active evaluated model, persist `PENDING`, return `202`. |
 | Spring Boot → FastAPI | `POST /internal/predictions/classify` | Implemented (WIT-11) | Classify already prepared observations using the loaded manifest. |
 | Spring Boot → FastAPI | `GET /internal/analysis-readiness` | Implemented (WIT-14) | Authenticate the worker and confirm the loaded pipeline matches the active evaluated model. |
@@ -197,12 +193,9 @@ the completion transaction and throws if any prediction cannot be saved;
 otherwise `COMPLETED` and its event must not commit. The Spring client
 serializes records to camelCase JSON and deserializes the engine's response.
 
-## Remaining integration work
+## Model availability
 
-* **WIT-46 approval:** Compose supports a read-only `/models` mount, but no
-  production model is supplied by this repository. Until an evaluated model
-  and deployment approval values are provided, the engine reports
-  `model_ready: false` and classification returns `503 MODEL_NOT_READY`.
+Compose mounts the model directory read-only. The [local setup](../../README.md#developer-setup) configures the bundled model and its evaluated database record. Without model approval settings the engine reports `model_ready: false`.
 
 The classification endpoint accepts prepared observations only. It cannot
 receive a raw PCAP/PCAPNG and it has no fallback predictions.
