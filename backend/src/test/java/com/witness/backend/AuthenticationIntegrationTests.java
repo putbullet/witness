@@ -560,6 +560,50 @@ class AuthenticationIntegrationTests {
     }
 
     @Test
+    void adminExportsTheDashboardCountsAndRejectsAStaleSnapshot() throws Exception {
+        String path = "/api/admin/statistics/accounts";
+        MockHttpSession session = loginAs(ADMIN_EMAIL);
+        String dashboard = mockMvc.perform(get(path).session(session))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.period").value("All time"))
+                .andExpect(jsonPath("$.total").value(2))
+                .andExpect(jsonPath("$.active").value(1))
+                .andExpect(jsonPath("$.inactive").value(1))
+                .andReturn().getResponse().getContentAsString();
+        String snapshot = JsonPath.read(dashboard, "$.snapshot");
+
+        var response = mockMvc.perform(get(path + "/export.csv").session(session).param("snapshot", snapshot))
+                .andExpect(status().isOk())
+                .andExpect(content().contentType("text/csv;charset=UTF-8"))
+                .andReturn().getResponse();
+        assertThat(response.getHeader("Content-Disposition")).contains("attachment", "witness-account-statistics.csv");
+        String[] lines = response.getContentAsString().split("\r\n");
+        assertThat(lines).hasSize(2);
+        assertThat(lines[0]).isEqualTo("period,generated_at_utc,total_users,active_users,inactive_users");
+        String[] columns = lines[1].split(",");
+        assertThat(columns).hasSize(5);
+        assertThat(columns[0]).isEqualTo("\"All time\"");
+        assertThat(java.time.Instant.parse(columns[1].replace("\"", ""))).isNotNull();
+        assertThat(columns).endsWith("2", "1", "1");
+
+        userRepository.deleteAll(userRepository.findAllByRoleOrderByCreatedAtDesc(UserRole.USER));
+        mockMvc.perform(get(path + "/export.csv").session(session).param("snapshot", snapshot))
+                .andExpect(status().isConflict());
+        mockMvc.perform(get(path + "/export.csv").session(session))
+                .andExpect(status().isOk())
+                .andExpect(content().string(org.hamcrest.Matchers.endsWith(",0,0,0\r\n")));
+    }
+
+    @Test
+    void accountStatisticsAndCsvRequireAdminEvenWhenCalledDirectly() throws Exception {
+        MockHttpSession session = loginAs(USER_EMAIL);
+        for (String path : new String[] {"/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv"}) {
+            mockMvc.perform(get(path)).andExpect(status().isUnauthorized());
+            mockMvc.perform(get(path).session(session)).andExpect(status().isForbidden());
+        }
+    }
+
+    @Test
     void adminCanListUserAccounts() throws Exception {
         MockHttpSession adminSession = loginAs(ADMIN_EMAIL);
 

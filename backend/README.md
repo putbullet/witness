@@ -220,3 +220,17 @@ $rng.GetBytes($bytes)
 
 The engine fails closed if the token is absent; the credential is not sent to
 browser clients.
+
+## Admin account statistics export — WIT-71
+
+`GET /api/admin/statistics/accounts` returns all-time counts for current managed
+USER accounts, split into total, active and inactive. The admin dashboard displays
+the same counts and passes the returned `snapshot` to
+`GET /api/admin/statistics/accounts/export.csv?snapshot=<snapshot>`.
+A changed count returns 409 so the dashboard can ask the administrator to refresh.
+An admin can omit the snapshot to export the latest counts directly.
+
+The UTF-8 CSV contains one aggregate row with the period, UTC generation time and
+three counts. An empty platform returns a row with three zeroes. Both endpoints
+require an active ADMIN session and return 401 without a session or 403 for
+a USER session.

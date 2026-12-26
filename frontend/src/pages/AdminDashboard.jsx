@@ -4,6 +4,7 @@ import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
 import DashboardLayout from '../components/layout/DashboardLayout.jsx';
 import { listUsers } from '../services/userManagementService.js';
+import { getAccountStatistics, getAccountStatisticsCsv } from '../services/accountStatisticsService.js';
 import './WorkspacePages.css';
 
 const navigation = [
@@ -14,15 +15,46 @@ const navigation = [
 
 export default function AdminDashboard(props) {
   const navigate = useNavigate();
-  const [state, setState] = useState({ users: null, error: '' });
+  const [state, setState] = useState({ users: null, statistics: null, error: '' });
+  const [exportError, setExportError] = useState('');
+  const [exporting, setExporting] = useState(false);
+
   useEffect(() => {
     const controller = new AbortController();
-    listUsers({ signal: controller.signal }).then((users) => { if (!controller.signal.aborted) setState({ users, error: '' }); })
-      .catch((error) => { if (controller.signal.aborted) return; if (error.status === 401) navigate('/login', { replace: true }); else setState({ users: null, error: error.message }); });
+    Promise.all([listUsers({ signal: controller.signal }), getAccountStatistics(controller.signal)])
+      .then(([users, statistics]) => {
+        if (!controller.signal.aborted) setState({ users, statistics, error: '' });
+      })
+      .catch((error) => {
+        if (controller.signal.aborted) return;
+        if (error.status === 401) navigate('/login', { replace: true });
+        else setState({ users: null, statistics: null, error: error.message });
+      });
     return () => controller.abort();
   }, [navigate]);
+
+  async function exportCsv() {
+    setExportError('');
+    setExporting(true);
+    try {
+      const file = await getAccountStatisticsCsv(state.statistics.snapshot);
+      const url = URL.createObjectURL(file);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = 'witness-account-statistics.csv';
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (error.status === 401) navigate('/login', { replace: true });
+      else setExportError(error.message);
+    } finally {
+      setExporting(false);
+    }
+  }
+
   const users = state.users || [];
-  const active = users.filter(user => user.active).length;
   const recent = users.filter(user => Number.isFinite(Date.parse(user.createdAt)))
     .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt)).slice(0, 5);
   return (
@@ -35,14 +67,20 @@ export default function AdminDashboard(props) {
       action={{ href: '/admin/users', label: 'Create user', icon: 'userPlus', state: { create: true } }}
     >
       {state.error ? <p role="alert">{state.error}</p> : !state.users ? <p role="status">Loading accounts…</p> : <>
+        <p>Account statistics period: {state.statistics.period}</p>
         <dl className="metric-strip">
-          <div><dt>Total users</dt><dd>{users.length}</dd></div>
-          <div><dt>Active</dt><dd>{active}</dd></div>
-          <div><dt>Inactive</dt><dd>{users.length - active}</dd></div>
+          <div><dt>Total users</dt><dd>{state.statistics.total}</dd></div>
+          <div><dt>Active</dt><dd>{state.statistics.active}</dd></div>
+          <div><dt>Inactive</dt><dd>{state.statistics.inactive}</dd></div>
         </dl>
+        {!state.statistics.total && <p>No managed user accounts. The export contains zero counts.</p>}
+        <button className="dashboard-primary-action" type="button" disabled={exporting} onClick={exportCsv}>
+          {exporting ? 'Preparing CSV…' : 'Export account statistics CSV'}
+        </button>
+        {exportError && <p role="alert">{exportError}</p>}
         <div className="overview-grid">
           <Distribution title="Account status" scope="All managed USER accounts" segments={[
-            ['Active', active, 'var(--color-success)'], ['Inactive', users.length - active, '#8c9fb9'],
+            ['Active', state.statistics.active, 'var(--color-success)'], ['Inactive', state.statistics.inactive, '#8c9fb9'],
           ]}>
             <Link to="/admin/users" className="dashboard-primary-action">
               <WorkspaceIcon name="users" />Manage users

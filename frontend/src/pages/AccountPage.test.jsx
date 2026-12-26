@@ -16,6 +16,9 @@ vi.mock('../services/sessionService.js', () => ({
 }));
 
 vi.mock('../services/userManagementService.js', () => ({ listUsers: () => Promise.resolve([]) }));
+vi.mock('../services/accountStatisticsService.js', () => ({
+  getAccountStatistics: async () => ({ period: 'All time', total: 0, active: 0, inactive: 0, snapshot: '0-0' }),
+}));
 vi.mock('../services/captureService.js', () => ({ listCaptures: () => Promise.resolve([]) }));
 vi.mock('../services/analysisHistoryService.js', () => ({ getAnalysisHistory: () => Promise.resolve({ analyses: [], hasNext: false }) }));
 
