@@ -2,6 +2,7 @@ package com.witness.backend.analysis.repository;
 
 import java.util.List;
 import java.util.UUID;
+import com.witness.backend.analysis.dto.AdminAnalysisHistoryResponse;
 import com.witness.backend.analysis.model.Analysis;
 import com.witness.backend.analysis.model.AnalysisStatus;
 import org.springframework.data.domain.Pageable;
@@ -26,6 +27,8 @@ public interface AnalysisRepository extends JpaRepository<Analysis, UUID> {
     Slice<Analysis> searchHistory(UUID owner, String term, Pageable pageable);
 
     Slice<Analysis> findAllByRequestedByOrderByCreatedAtDescIdDesc(UUID requestedBy, Pageable pageable);
+
+    Slice<AdminAnalysisHistoryResponse.AdminAnalysisJob> findAllByOrderByCreatedAtDescIdDesc(Pageable pageable);
 
     Optional<Analysis> findFirstByCaptureIdAndRequestedByAndStatusOrderByFinishedAtDescIdDesc(
             UUID captureId, UUID requestedBy, AnalysisStatus status);

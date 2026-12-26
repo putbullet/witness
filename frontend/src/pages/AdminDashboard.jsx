@@ -10,6 +10,7 @@ import './WorkspacePages.css';
 const navigation = [
   { label: 'Overview', href: '/admin', icon: 'overview' },
   { label: 'User accounts', href: '/admin/users', icon: 'users' },
+  { label: 'Analysis history', href: '/admin/analyses', icon: 'history' },
   { label: 'Service availability', href: '/admin/services', icon: 'shield' },
 ];
 

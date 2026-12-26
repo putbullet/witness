@@ -14,8 +14,8 @@ Compose sets `SPRING_DATASOURCE_URL`, `SPRING_DATASOURCE_USERNAME`, and
 engine URL is `http://engine:8000`.
 
 Flyway reads SQL files from the repository's single migration source,
-`database/migrations/`, packaged at `classpath:db/migration`. Twelve migrations
-create the persistence schema and lifecycle constraints. Hibernate uses
+`database/migrations/`, packaged at `classpath:db/migration`. The migrations
+create the persistence schema, indexes and lifecycle constraints. Hibernate uses
 `ddl-auto=validate`, and Open EntityManager in View is disabled.
 
 ## Package layout

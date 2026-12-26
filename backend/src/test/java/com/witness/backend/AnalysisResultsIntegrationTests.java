@@ -6,6 +6,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -36,6 +37,7 @@ import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import java.util.stream.IntStream;
 import org.junit.jupiter.api.Test;
@@ -483,6 +485,54 @@ class AnalysisResultsIntegrationTests {
     }
 
     @Test
+    void adminHistorySpansOwnersWithoutGrantingAccessToTheirResultsOrCaptures() throws Exception {
+        Fixture first = fixture();
+        lifecycle.complete(first.claim(), 1, 1, results, response(first.version()));
+        Fixture second = fixture();
+
+        User admin = user(UserRole.ADMIN);
+        MockHttpSession adminSession = login(admin);
+        MockHttpSession userSession = login(first.owner());
+        String path = "/api/admin/analyses";
+        mvc.perform(get(path)).andExpect(status().isUnauthorized());
+        mvc.perform(get(path).session(userSession)).andExpect(status().isForbidden());
+        var platformHistory = mvc.perform(get(path).session(adminSession).param("requestedBy", first.owner().getId().toString()))
+                .andExpect(status().isOk())
+                .andExpect(header().string("Cache-Control", "no-store"))
+                .andExpect(jsonPath("$.page").value(0))
+                .andExpect(jsonPath("$.analyses[0].id").value(second.analysis().getId().toString()))
+                .andExpect(jsonPath("$.analyses[0].createdAt").isNotEmpty())
+                .andExpect(jsonPath("$.analyses[0].status").value("RUNNING"))
+                .andExpect(jsonPath("$.analyses[1].id").value(first.analysis().getId().toString()))
+                .andExpect(jsonPath("$.analyses[1].status").value("COMPLETED"))
+                .andReturn().getResponse().getContentAsString();
+        List<Map<String, Object>> jobs = JsonPath.read(platformHistory, "$.analyses[*]");
+        for (var job : jobs) {
+            assertEquals(Set.of("id", "createdAt", "status"), job.keySet());
+        }
+        mvc.perform(get("/api/analyses").session(userSession))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analyses.length()").value(1))
+                .andExpect(jsonPath("$.analyses[0].id").value(first.analysis().getId().toString()));
+        for (String route : List.of("/api/analyses", "/api/captures/" + first.capture().getId(),
+                "/api/analyses/" + first.analysis().getId() + "/results",
+                "/api/analyses/" + first.analysis().getId() + "/results/export.csv",
+                "/api/analyses/" + first.analysis().getId() + "/explanations")) {
+            mvc.perform(get(route).session(adminSession)).andExpect(status().isForbidden());
+        }
+        for (String invalid : List.of("-1", "2147483647", "invalid")) {
+            mvc.perform(get(path).session(adminSession).param("page", invalid)).andExpect(status().isBadRequest());
+        }
+        mvc.perform(get(path).session(adminSession).param("page", "1000"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.hasNext").value(false))
+                .andExpect(jsonPath("$.analyses").isEmpty());
+        admin.deactivate();
+        users.saveAndFlush(admin);
+        mvc.perform(get(path).session(adminSession)).andExpect(status().isUnauthorized());
+    }
+
+    @Test
     void historyPagesKeepNewestRequestsFirstWithNoDuplicateRows() throws Exception {
         Fixture fixture = fixture();
         var older = IntStream.range(0, 25).mapToObj(index -> {
@@ -511,6 +561,18 @@ class AnalysisResultsIntegrationTests {
                 .andExpect(jsonPath("$.analyses.length()").value(1))
                 .andExpect(jsonPath("$.analyses[0].id").value(older.getFirst().getId().toString()))
                 .andExpect(jsonPath("$.hasNext").value(false));
+
+        MockHttpSession admin = login(user(UserRole.ADMIN));
+        MvcResult firstPage = mvc.perform(get("/api/admin/analyses").session(admin))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analyses.length()").value(25))
+                .andExpect(jsonPath("$.hasNext").value(true)).andReturn();
+        MvcResult secondPage = mvc.perform(get("/api/admin/analyses").session(admin).param("page", "1"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.analyses[0].id").isNotEmpty()).andReturn();
+        List<String> firstIds = JsonPath.read(firstPage.getResponse().getContentAsString(), "$.analyses[*].id");
+        List<String> secondIds = JsonPath.read(secondPage.getResponse().getContentAsString(), "$.analyses[*].id");
+        assertTrue(secondIds.stream().noneMatch(firstIds::contains));
     }
 
     private Analysis historyAnalysis(Fixture fixture, String name, AnalysisStatus status) {

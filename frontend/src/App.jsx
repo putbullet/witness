@@ -25,6 +25,7 @@ export default function App() {
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="services" element={<AdminServicesPage />} />
+        <Route path="analyses" element={<AnalysisHistoryPage admin />} />
       </Route>
 
       <Route

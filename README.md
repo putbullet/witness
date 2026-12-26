@@ -13,7 +13,7 @@ WITNESS is an Explainable Artificial Intelligence (XAI) Network Intrusion Detect
 - **Purpose:** Combine automated network-flow intrusion detection with transparent, inspectable AI explanations (`SHAP`) inside an auditable, role-isolated web platform.
 - **Intended users:**
   - **`USER` accounts:** Upload and manage their own PCAP/PCAPNG captures, inspect packet previews, and submit/review intrusion analyses (strict owner-only isolation).
-  - **`ADMIN` accounts:** Create and manage user accounts without implicit access to user capture data.
+  - **`ADMIN` accounts:** Manage user accounts and monitor analysis job status across the platform. Capture data and prediction results remain owner-only.
 - **Main workflow:** Authenticate via session cookie → upload `.pcap`/`.pcapng` capture → asynchronous integrity & structural validation → capture becomes `AVAILABLE` → inspect packet preview or submit analysis (`POST /api/analyses`) → extract flows, preprocess, classify (`CatBoost`), explain (`SHAP`), and persist/present results.
 
 ---

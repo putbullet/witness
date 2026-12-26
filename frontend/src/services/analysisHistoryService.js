@@ -3,14 +3,15 @@ import { searchRequest } from './searchRequest.js';
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export async function getAnalysisHistory({ page, signal, term, tenRows = false }) {
+export async function getAnalysisHistory({ page, signal, term, tenRows = false, admin = false }) {
   if (tenRows) {
     return displayPage({
       page, serverSize: 25, field: 'analyses', signal,
-      load: index => getAnalysisHistory({ page: index, term, signal }),
+      load: index => getAnalysisHistory({ page: index, term, signal, admin }),
     });
   }
-  const response = await searchRequest(`/analyses?page=${page}`, term, { signal });
+  const path = admin ? '/admin/analyses' : '/analyses';
+  const response = await searchRequest(`${path}?page=${page}`, admin ? '' : term, { signal });
   if (!response.ok) {
     const messages = {
       400: 'The requested history page is invalid.',
@@ -27,8 +28,8 @@ export async function getAnalysisHistory({ page, signal, term, tenRows = false }
       || (history.hasNext && history.analyses.length !== 25)
       || history.analyses.some((entry) => !entry
         || typeof entry.id !== 'string' || !UUID_PATTERN.test(entry.id)
-        || typeof entry.captureId !== 'string' || !UUID_PATTERN.test(entry.captureId)
-        || (entry.captureName !== null && typeof entry.captureName !== 'string')
+        || (!admin && (typeof entry.captureId !== 'string' || !UUID_PATTERN.test(entry.captureId)
+          || (entry.captureName !== null && typeof entry.captureName !== 'string')))
         || typeof entry.createdAt !== 'string' || !Number.isFinite(Date.parse(entry.createdAt))
         || !['PENDING', 'RUNNING', 'COMPLETED', 'FAILED'].includes(entry.status))) {
     throw new Error('The server returned unexpected analysis history.');
