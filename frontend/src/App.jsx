@@ -5,6 +5,7 @@ import AnalysisHistoryPage from './pages/AnalysisHistoryPage.jsx';
 import AnalysisResultsPage from './pages/AnalysisResultsPage.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import AdminAuditPage from './pages/AdminAuditPage.jsx';
+import AdminModelEvaluationPage from './pages/AdminModelEvaluationPage.jsx';
 import AdminUsersPage from './pages/AdminUsersPage.jsx';
 import CapturesPage from './pages/CapturesPage.jsx';
 import ProfilePage from './pages/ProfilePage.jsx';
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="profile" element={<ProfilePage />} />
         <Route path="services" element={<AdminServicesPage />} />
+        <Route path="evaluations" element={<AdminModelEvaluationPage />} />
         <Route path="analyses" element={<AnalysisHistoryPage admin />} />
       </Route>
 

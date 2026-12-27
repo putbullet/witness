@@ -1,5 +1,6 @@
 package com.witness.backend.modelregistry.repository;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import com.witness.backend.modelregistry.model.ModelVersion;
@@ -10,6 +11,9 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
 
     /** @return the single active model, if one has been registered */
     Optional<ModelVersion> findByActiveTrue();
+
+    /** @return all registered model versions ordered newest first */
+    List<ModelVersion> findAllByOrderByCreatedAtDesc();
 
     /**
      * Looks up a model version by its unique label.

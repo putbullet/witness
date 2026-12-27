@@ -14,6 +14,7 @@ const navigation = [
   { label: 'User accounts', href: '/admin/users', icon: 'users' },
   { label: 'Analysis history', href: '/admin/analyses', icon: 'history' },
   { label: 'Service availability', href: '/admin/services', icon: 'shield' },
+  { label: 'Model evaluation', href: '/admin/evaluations', icon: 'metrics' },
   { label: 'Action history', href: '/admin/audit', icon: 'history' },
 ];
 

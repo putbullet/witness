@@ -1,0 +1,19 @@
+.eval-toolbar { display: flex; flex-wrap: wrap; align-items: end; gap: 1rem; margin-bottom: 1.5rem; }
+.eval-toolbar__field { display: grid; gap: .35rem; font-size: .85rem; font-weight: 600; color: var(--color-ink); }
+.eval-toolbar__field select { min-height: 2.6rem; padding: .45rem .75rem; border: 1px solid var(--color-border); border-radius: .45rem; background: var(--color-surface); color: var(--color-ink); }
+.eval-content { display: grid; gap: 1.75rem; }
+.eval-meta h2 { margin: 0 0 .45rem; }
+.eval-meta p { margin: .35rem 0; color: var(--color-muted); line-height: 1.55; }
+.eval-caveat { padding: .75rem 1rem; border-left: 3px solid var(--color-brand); background: var(--color-surface-quiet); border-radius: 0 .45rem .45rem 0; color: var(--color-ink); font-size: .88rem; }
+.eval-metrics-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(175px, 1fr)); gap: .85rem; margin: .75rem 0 0; }
+.eval-metric-card { padding: 1rem; border: 1px solid var(--color-border); border-radius: .6rem; background: var(--color-surface-quiet); }
+.eval-metric-card dt { font-size: .82rem; font-weight: 600; color: var(--color-muted); }
+.eval-metric-card dd { margin: .3rem 0 .2rem; font-size: 1.45rem; font-weight: 700; color: var(--color-ink); font-variant-numeric: tabular-nums; }
+.eval-metric-card__hint { margin: 0; font-size: .75rem; color: var(--color-muted); }
+.eval-cm-caption { color: var(--color-muted); font-size: .88rem; margin: 0 0 .75rem; }
+.eval-cm-cell strong { display: block; font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+.eval-cm-cell small { color: var(--color-muted); font-size: .74rem; font-weight: 600; }
+.eval-protocol__list { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: .85rem; margin: .75rem 0 1rem; }
+.eval-protocol__list dt { font-size: .8rem; font-weight: 600; color: var(--color-muted); }
+.eval-protocol__list dd { margin: .2rem 0 0; font-size: .92rem; color: var(--color-ink); overflow-wrap: anywhere; }
+.eval-empty { color: var(--color-muted); padding: 1rem 0; }
