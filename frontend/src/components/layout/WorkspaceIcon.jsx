@@ -59,6 +59,13 @@ const iconShapes = {
       <path d="M5 20a7 7 0 0 1 14 0" />
     </>
   ),
+  model: (
+    <>
+      <path d="M12 3 3 8l9 5 9-5-9-5Z" />
+      <path d="m3 13 9 5 9-5" />
+      <path d="m3 17 9 5 9-5" />
+    </>
+  ),
 };
 
 export default function WorkspaceIcon({ name, className = '' }) {
