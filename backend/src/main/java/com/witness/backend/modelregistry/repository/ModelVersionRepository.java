@@ -12,6 +12,9 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
     /** @return the single active model, if one has been registered */
     Optional<ModelVersion> findByActiveTrue();
 
+    /** @return all registered model versions ordered newest first */
+    List<ModelVersion> findAllByOrderByCreatedAtDesc();
+
     /**
      * Looks up a model version by its unique label.
      *
@@ -19,7 +22,4 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
      * @return matching version, if present
      */
     Optional<ModelVersion> findByVersion(String version);
-
-    /** @return all registered model versions ordered newest first */
-    List<ModelVersion> findAllByOrderByCreatedAtDesc();
 }

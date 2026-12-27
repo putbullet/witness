@@ -35,6 +35,7 @@ const iconShapes = {
   upload: (<><path d="M12 16V4m-4 4 4-4 4 4" /><path d="M4 15v4a1 1 0 0 0 1 1h14a1 1 0 0 0 1-1v-4" /></>),
   files: (<><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9l-6-6Z" /><path d="M14 3v6h6M8 13h8M8 17h5" /></>),
   history: (<><circle cx="12" cy="12" r="8" /><path d="M12 7.5V12l3 2" /></>),
+  metrics: (<><path d="M4 20V10m6 10V4m6 16v-7m4 7H2" /></>),
   plus: <path d="M12 5v14M5 12h14" />,
   refresh: <><path d="M20 7v4h-4M4 17v-4h4" /><path d="M5.5 9a7 7 0 0 1 12-2L20 11M4 13l2.5 4a7 7 0 0 0 12-2" /></>,
   download: <><path d="M12 4v11m-4-4 4 4 4-4" /><path d="M4 17v3h16v-3" /></>,
