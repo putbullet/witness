@@ -135,7 +135,14 @@ class DataAndExportConsistencyIntegrationTests {
         Capture capRejected = captures.saveAndFlush(new Capture(ownerA.getId(), "bad.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
         Capture capPending = captures.saveAndFlush(new Capture(ownerB.getId(), "wait.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
         jdbc.update("UPDATE captures SET status = 'AVAILABLE' WHERE id IN (?, ?)", capA.getId(), capB.getId());
-        jdbc.update("UPDATE captures SET status = 'REJECTED' WHERE id = ?", capRejected.getId());
+        jdbc.update("""
+                UPDATE captures
+                SET status = 'REJECTED',
+                    validation_completed_at = NOW(),
+                    validation_error_code = 'INVALID_CAPTURE_HEADER',
+                    validation_retryable = FALSE
+                WHERE id = ?
+                """, capRejected.getId());
         jdbc.update("UPDATE captures SET status = 'PENDING_VALIDATION' WHERE id = ?", capPending.getId());
 
         // Analysis 1 (ownerA): COMPLETED with 62 flows (37 BENIGN, 25 MALICIOUS) across 2 pages (50 + 12)
