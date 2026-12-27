@@ -231,6 +231,14 @@ def build_profiles(
     model_uuid = str(
         uuid.uuid5(uuid.NAMESPACE_URL, f"witness:model:{manifest.model_version}:{manifest.artifact_sha256}")
     )
+    manifest_raw = json.loads(manifest_bytes.decode("utf-8"))
+    calibration_metrics = manifest_raw.get("calibration_metrics")
+    calibration_method = (
+        manifest.calibration_method
+        or (calibration_metrics.get("method") if isinstance(calibration_metrics, dict) else None)
+        or "none"
+    )
+    # Match scripts/register_model.py extractor_config representation exactly.
     extractor_config = {
         "profile": "witness_v1_2",
         "timing_units": "microseconds",
@@ -238,7 +246,7 @@ def build_profiles(
         "header_length": "l4_transport_bytes",
         "target_mode": manifest.target_mode,
         "feature_schema_version": manifest.feature_schema_version,
-        "calibration_method": manifest.calibration_method,
+        "calibration_method": calibration_method,
     }
     profile = {
         "modelVersionId": model_uuid,

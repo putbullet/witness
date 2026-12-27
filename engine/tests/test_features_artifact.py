@@ -196,6 +196,31 @@ class FeaturesArtifactTests(unittest.TestCase):
         self.assertFalse(result["retained"])
         self.assertEqual(result["reason"], "PROFILE_INCOMPATIBLE")
 
+    def test_provisioned_profile_calibration_method_matches_model_registration(self) -> None:
+        artifact_dir = (
+            ENGINE_ROOT / "training" / "artifacts" / "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0"
+        ).resolve()
+        manifest_raw = json.loads((artifact_dir / "manifest.json").read_text(encoding="utf-8"))
+        profile = json.loads((artifact_dir / "xai_explanation_profiles.json").read_text(encoding="utf-8"))["models"][0]
+        expected_calibration = (
+            manifest_raw.get("calibration_method")
+            or manifest_raw.get("calibration_metrics", {}).get("method")
+            or "none"
+        )
+        self.assertEqual(profile["extractorConfig"]["calibration_method"], expected_calibration)
+        self.assertEqual(profile["extractorConfig"]["calibration_method"], "none")
+        self.assertEqual(profile["extractorConfig"], {
+            "profile": "witness_v1_2",
+            "timing_units": "microseconds",
+            "packet_length": "l4_payload_bytes",
+            "header_length": "l4_transport_bytes",
+            "target_mode": "binary",
+            "feature_schema_version": "witness-scan-no-win-58-v1",
+            "calibration_method": "none",
+        })
+        self.assertEqual(profile["decisionThreshold"], manifest_raw["decision_threshold"])
+        self.assertEqual([item["name"] for item in profile["features"]], manifest_raw["feature_schema"])
+
     def test_skips_gracefully_when_xai_provisioning_is_unconfigured(self) -> None:
         predictor = CatBoostPredictor()
         contract = FeatureSchemaContract(
