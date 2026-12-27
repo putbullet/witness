@@ -1,0 +1,556 @@
+{
+  "ticket": "WIT-64",
+  "generated_at": "2026-12-27T16:08:56.670628+00:00",
+  "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+  "artifact_consistency": {
+    "model_version": "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+    "artifact_sha256": "12babb773155e4dad88b9779cda8772afdd36786a3ee665bca306cde50ed8221",
+    "artifact_size_bytes": 457104,
+    "preprocessing_sha256": "29b9604b79a26192483ae2cae5ef654f2109c4e1b4aa2c431141d161dbab863a",
+    "manifest_raw_sha256": "84890e2b9843fb191c9a9f3101008babea4a1953bc32e420c13499183cc5b677",
+    "manifest_lf_sha256": "a50548bc7b19cafe2ceba539eec1be243bd2e89ea1bfd026ab3cde219eefff4b",
+    "reported_test_metrics": {
+      "rows": 28823,
+      "true_positive": 21314,
+      "false_negative": 4398,
+      "false_positive": 15,
+      "true_negative": 3096,
+      "accuracy": 0.8468931061999098,
+      "precision": 0.9992967321487177,
+      "recall": 0.8289514623522091,
+      "f1_score": 0.9061882187878659,
+      "macro_f1": 0.745031874599025,
+      "weighted_f1": 0.8713995162397977,
+      "balanced_accuracy": 0.9120649307903765,
+      "roc_auc": 0.9232242212379663,
+      "pr_auc": 0.9905989444512383,
+      "false_positive_rate": 0.0048216007714561235,
+      "false_negative_rate": 0.1710485376477909
+    },
+    "checks": {
+      "model_version_match": true,
+      "artifact_sha256_match": true,
+      "preprocessing_sha256_match": true,
+      "feature_count": 58,
+      "class_to_index": {
+        "ATTACK": 0,
+        "BENIGN": 1
+      },
+      "decision_threshold": 0.54,
+      "confusion_matrix_csv_matches_eval_report": true,
+      "classification_report_matches_eval_report": true,
+      "sql_checks": {
+        "sql_present": true,
+        "version_present": true,
+        "artifact_sha256_present": true,
+        "preprocessing_sha256_present": true,
+        "threshold_present": true,
+        "confusion_counts_present": true,
+        "roc_auc_present": true,
+        "pr_auc_present": true
+      }
+    }
+  },
+  "sql_view_derivations": {
+    "sql_file": "docs\\testing\\evidence\\register-approved-model-v1.2.0.sql",
+    "sql_counts_present": true,
+    "accuracy": {
+      "published": 0.8468931061999098,
+      "reproduced": 0.8468931061999098,
+      "abs_diff": 0.0,
+      "rel_diff": 0.0,
+      "tolerance": 1e-12,
+      "within_tolerance": true
+    },
+    "precision": {
+      "published": 0.9992967321487177,
+      "reproduced": 0.9992967321487177,
+      "abs_diff": 0.0,
+      "rel_diff": 0.0,
+      "tolerance": 1e-12,
+      "within_tolerance": true
+    },
+    "recall": {
+      "published": 0.8289514623522091,
+      "reproduced": 0.8289514623522091,
+      "abs_diff": 0.0,
+      "rel_diff": 0.0,
+      "tolerance": 1e-12,
+      "within_tolerance": true
+    },
+    "f1_score": {
+      "published": 0.9061882187878659,
+      "reproduced": 0.9061882187878659,
+      "abs_diff": 0.0,
+      "rel_diff": 0.0,
+      "tolerance": 1e-12,
+      "within_tolerance": true
+    }
+  },
+  "corpus_verified": true,
+  "corpus_sha256": "32731cbf8747aa4f96d298af4a31d00a9f26d7f36bd0511de96bfa8305e88561",
+  "reproduced_partitions": {
+    "test": {
+      "rows": 28823,
+      "groups": {
+        "ctu13_botnet_43": 25000,
+        "iot23_malware_21_1": 2048,
+        "ustc_bittorrent": 1191,
+        "ustc_outlook": 583,
+        "ws_discovery_mdns_npc": 1
+      },
+      "all_within_tolerance": true,
+      "positive_class": "ATTACK",
+      "confusion_matrix_labels_match": true,
+      "confusion_matrix_match": true,
+      "confusion_matrix": {
+        "labels": [
+          "ATTACK",
+          "BENIGN"
+        ],
+        "published": [
+          [
+            21314,
+            4398
+          ],
+          [
+            15,
+            3096
+          ]
+        ],
+        "reproduced": [
+          [
+            21314,
+            4398
+          ],
+          [
+            15,
+            3096
+          ]
+        ]
+      },
+      "scalars": {
+        "true_positive": {
+          "published": 21314,
+          "reproduced": 21314,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "true_negative": {
+          "published": 3096,
+          "reproduced": 3096,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_positive": {
+          "published": 15,
+          "reproduced": 15,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_negative": {
+          "published": 4398,
+          "reproduced": 4398,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "accuracy": {
+          "published": 0.8468931061999098,
+          "reproduced": 0.8468931061999098,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "precision": {
+          "published": 0.9992967321487177,
+          "reproduced": 0.9992967321487177,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "recall": {
+          "published": 0.8289514623522091,
+          "reproduced": 0.8289514623522091,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "f1_score": {
+          "published": 0.9061882187878659,
+          "reproduced": 0.9061882187878659,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_positive_rate": {
+          "published": 0.0048216007714561235,
+          "reproduced": 0.0048216007714561235,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_negative_rate": {
+          "published": 0.1710485376477909,
+          "reproduced": 0.1710485376477909,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "roc_auc": {
+          "published": 0.9232242212379663,
+          "reproduced": 0.9232242212379663,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "pr_auc": {
+          "published": 0.9905989444512383,
+          "reproduced": 0.9905989444512383,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "macro_f1": {
+          "published": 0.745031874599025,
+          "reproduced": 0.745031874599025,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "weighted_f1": {
+          "published": 0.8713995162397977,
+          "reproduced": 0.8713995162397977,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "balanced_accuracy": {
+          "published": 0.9120649307903765,
+          "reproduced": 0.9120649307903765,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        }
+      },
+      "per_class": {
+        "ATTACK": {
+          "precision": {
+            "published": 0.9992967321487177,
+            "reproduced": 0.9992967321487177,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "recall": {
+            "published": 0.8289514623522091,
+            "reproduced": 0.8289514623522091,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "f1-score": {
+            "published": 0.9061882187878659,
+            "reproduced": 0.9061882187878659,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "support": {
+            "published": 25712.0,
+            "reproduced": 25712.0,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          }
+        },
+        "BENIGN": {
+          "precision": {
+            "published": 0.41313050440352284,
+            "reproduced": 0.41313050440352284,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "recall": {
+            "published": 0.9951783992285439,
+            "reproduced": 0.9951783992285439,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "f1-score": {
+            "published": 0.5838755304101839,
+            "reproduced": 0.5838755304101839,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "support": {
+            "published": 3111.0,
+            "reproduced": 3111.0,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          }
+        }
+      }
+    },
+    "validation": {
+      "rows": 40338,
+      "groups": {
+        "ctu_normal_32_dns": 25000,
+        "ustc_mysql": 13695,
+        "ctu13_botnet_46": 1643
+      },
+      "all_within_tolerance": true,
+      "positive_class": "ATTACK",
+      "confusion_matrix_labels_match": true,
+      "confusion_matrix_match": true,
+      "confusion_matrix": {
+        "labels": [
+          "ATTACK",
+          "BENIGN"
+        ],
+        "published": [
+          [
+            1391,
+            252
+          ],
+          [
+            8538,
+            30157
+          ]
+        ],
+        "reproduced": [
+          [
+            1391,
+            252
+          ],
+          [
+            8538,
+            30157
+          ]
+        ]
+      },
+      "scalars": {
+        "true_positive": {
+          "published": 1391,
+          "reproduced": 1391,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "true_negative": {
+          "published": 30157,
+          "reproduced": 30157,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_positive": {
+          "published": 8538,
+          "reproduced": 8538,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_negative": {
+          "published": 252,
+          "reproduced": 252,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "accuracy": {
+          "published": 0.7820913282760672,
+          "reproduced": 0.7820913282760672,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "precision": {
+          "published": 0.14009467217242422,
+          "reproduced": 0.14009467217242422,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "recall": {
+          "published": 0.8466220328667072,
+          "reproduced": 0.8466220328667072,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "f1_score": {
+          "published": 0.24040788109229175,
+          "reproduced": 0.24040788109229175,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_positive_rate": {
+          "published": 0.2206486626179093,
+          "reproduced": 0.2206486626179093,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "false_negative_rate": {
+          "published": 0.15337796713329277,
+          "reproduced": 0.15337796713329277,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "roc_auc": {
+          "published": 0.9311855430718738,
+          "reproduced": 0.9311855430718738,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "pr_auc": {
+          "published": 0.7035111216846077,
+          "reproduced": 0.7035111216846077,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "macro_f1": {
+          "published": 0.5566041489277157,
+          "reproduced": 0.5566041489277157,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "weighted_f1": {
+          "published": 0.8470425473569418,
+          "reproduced": 0.8470425473569418,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        },
+        "balanced_accuracy": {
+          "published": 0.812986685124399,
+          "reproduced": 0.812986685124399,
+          "abs_diff": 0.0,
+          "rel_diff": 0.0,
+          "tolerance": 1e-12,
+          "within_tolerance": true
+        }
+      },
+      "per_class": {
+        "ATTACK": {
+          "precision": {
+            "published": 0.14009467217242422,
+            "reproduced": 0.14009467217242422,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "recall": {
+            "published": 0.8466220328667072,
+            "reproduced": 0.8466220328667072,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "f1-score": {
+            "published": 0.24040788109229175,
+            "reproduced": 0.24040788109229175,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "support": {
+            "published": 1643.0,
+            "reproduced": 1643.0,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          }
+        },
+        "BENIGN": {
+          "precision": {
+            "published": 0.9917129797099543,
+            "reproduced": 0.9917129797099543,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "recall": {
+            "published": 0.7793513373820907,
+            "reproduced": 0.7793513373820907,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "f1-score": {
+            "published": 0.8728004167631396,
+            "reproduced": 0.8728004167631396,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          },
+          "support": {
+            "published": 38695.0,
+            "reproduced": 38695.0,
+            "abs_diff": 0.0,
+            "rel_diff": 0.0,
+            "tolerance": 1e-12,
+            "within_tolerance": true
+          }
+        }
+      }
+    }
+  }
+}
