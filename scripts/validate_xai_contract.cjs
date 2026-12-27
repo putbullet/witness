@@ -177,13 +177,17 @@ const engineRoot = path.resolve(root, '../../../../engine');
 const modelRoot = path.join(engineRoot, 'training/artifacts', profile.modelVersion);
 const modelFile = (name) => fs.readFileSync(path.join(modelRoot, name));
 const digest = (name) => createHash('sha256').update(modelFile(name)).digest('hex');
+// Git may check out JSON metadata with CRLF on Windows; the pinned values use LF.
+const metadataDigest = (name) => createHash('sha256')
+  .update(modelFile(name).toString('utf8').replace(/\r\n/g, '\n'))
+  .digest('hex');
 const manifest = JSON.parse(modelFile('manifest.json'));
 const catalog = JSON.parse(modelFile('feature_catalog.json'));
 const reference = JSON.parse(fs.readFileSync(path.join(engineRoot, 'tests/fixtures/xai/manifest.json'), 'utf8'));
-assert.equal(digest('manifest.json'), profile.manifestSha256);
+assert.equal(metadataDigest('manifest.json'), profile.manifestSha256);
 assert.equal(digest(manifest.artifact_path), manifest.artifact_sha256);
 assert.equal(digest(manifest.preprocessing_artifact_path), manifest.preprocessing_sha256);
-assert.equal(digest('feature_catalog.json'), profile.featureCatalogSha256);
+assert.equal(metadataDigest('feature_catalog.json'), profile.featureCatalogSha256);
 assert.equal(profile.modelVersion, manifest.model_version);
 assert.equal(profile.artifactSha256, manifest.artifact_sha256);
 assert.equal(profile.preprocessingSha256, manifest.preprocessing_sha256);

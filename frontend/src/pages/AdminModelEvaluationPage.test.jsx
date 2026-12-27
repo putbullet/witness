@@ -107,11 +107,15 @@ it('renders verified metrics, confusion matrix orientation, and per-class suppor
   expect(screen.getByText('0.92322')).toBeInTheDocument();
 
   const cmSection = screen.getByRole('region', { name: 'Confusion matrix' });
-  expect(within(cmSection).getByText('21,314')).toBeInTheDocument();
-  expect(within(cmSection).getByText('4,398')).toBeInTheDocument();
-  expect(within(cmSection).getByText('15')).toBeInTheDocument();
-  expect(within(cmSection).getByText('3,096')).toBeInTheDocument();
-  expect(within(cmSection).getByText('TP')).toBeInTheDocument();
+  const [, attackRow, benignRow] = within(cmSection).getAllByRole('row');
+  for (const [row, column, count, label] of [
+    [attackRow, 0, 21314, 'TP'], [attackRow, 1, 4398, 'FN'],
+    [benignRow, 0, 15, 'FP'], [benignRow, 1, 3096, 'TN'],
+  ]) {
+    const cell = within(row).getAllByRole('cell')[column];
+    expect(Number(cell.textContent.replace(/\D/g, ''))).toBe(count);
+    expect(cell).toHaveTextContent(label);
+  }
   expect(within(cmSection).getByText(/Positive class:/i)).toBeInTheDocument();
 });
 
