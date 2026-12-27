@@ -4,14 +4,17 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import com.witness.backend.analysis.PredictionExplanationSource;
 import com.witness.backend.modelregistry.ExplanationModelLookup;
+import java.nio.file.FileSystemException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.security.MessageDigest;
 import java.util.HexFormat;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
+import org.junit.jupiter.api.Assumptions;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import tools.jackson.databind.JsonNode;
@@ -100,13 +103,22 @@ class ExplanationInputResolverTests {
         assertEquals(model.version(), resolver().resolve(snapshot, "SHAP").request().path("identity").path("featureSchemaVersion").asText());
     }
 
-    @Test void refusesTraversalAndSymlinkOutsideTheResultsRoot() throws Exception {
+    @Test void refusesTraversalOutsideTheResultsRoot() throws Exception {
         var snapshot = setup(); var resolver = resolver();
         var escaped = new PredictionExplanationSource.Snapshot(snapshot.analysisId(), snapshot.modelVersionId(), 2, 1, 42,
                 snapshot.observationId(), 0, "ATTACK", "MALICIOUS", snapshot.maliciousProbability(), snapshot.confidence(),
                 List.of(new PredictionExplanationSource.FeatureArtifact("../features.json", saved.length, sha(saved))));
         assertThrows(ExplanationFailure.class, () -> resolver.resolve(escaped, "SHAP"));
-        Path link = directory.resolve("linked.json"); Files.createSymbolicLink(link, directory.resolve("features.json"));
+    }
+    @Test void refusesSymlinkInResultsRoot() throws Exception {
+        var snapshot = setup(); var resolver = resolver();
+        Path link = directory.resolve("linked.json");
+        try {
+            Files.createSymbolicLink(link, directory.resolve("features.json"));
+        } catch (FileSystemException e) {
+            if (!System.getProperty("os.name", "").toLowerCase(Locale.ROOT).contains("windows")) throw e;
+            Assumptions.assumeTrue(false, "Windows account cannot create symbolic links: " + e.getReason());
+        }
         var linked = new PredictionExplanationSource.Snapshot(snapshot.analysisId(), snapshot.modelVersionId(), 2, 1, 42,
                 snapshot.observationId(), 0, "ATTACK", "MALICIOUS", snapshot.maliciousProbability(), snapshot.confidence(),
                 List.of(new PredictionExplanationSource.FeatureArtifact("linked.json", saved.length, sha(saved))));
