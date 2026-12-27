@@ -9,14 +9,24 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 import com.jayway.jsonpath.JsonPath;
-import com.witness.backend.analysis.PredictionLabel;
-import com.witness.backend.analysis.model.Analysis;
-import com.witness.backend.analysis.model.FlowPrediction;
+import com.witness.backend.analysis.dto.AnalysisRequest;
+import com.witness.backend.analysis.dto.AnalysisResponse;
+import com.witness.backend.analysis.model.AnalysisStatus;
 import com.witness.backend.analysis.repository.AnalysisRepository;
 import com.witness.backend.analysis.repository.FlowPredictionRepository;
+import com.witness.backend.analysis.service.AnalysisClaim;
+import com.witness.backend.analysis.service.AnalysisEngineClient;
+import com.witness.backend.analysis.service.AnalysisLifecycleService;
+import com.witness.backend.analysis.service.AnalysisResultService;
+import com.witness.backend.analysis.service.AnalysisSubmissionService;
 import com.witness.backend.capture.model.Capture;
 import com.witness.backend.capture.model.CaptureFormat;
+import com.witness.backend.capture.model.CaptureStatus;
 import com.witness.backend.capture.repository.CaptureRepository;
+import com.witness.backend.capture.repository.CaptureValidationRepository;
+import com.witness.backend.capture.repository.ValidationClaim;
+import com.witness.backend.identity.AuthenticatedUser;
+import com.witness.backend.identity.AuthenticatedUserResolver;
 import com.witness.backend.identity.model.User;
 import com.witness.backend.identity.model.UserRole;
 import com.witness.backend.identity.repository.UserRepository;
@@ -24,12 +34,12 @@ import com.witness.backend.modelregistry.model.ModelEvaluation;
 import com.witness.backend.modelregistry.model.ModelVersion;
 import com.witness.backend.modelregistry.repository.ModelEvaluationRepository;
 import com.witness.backend.modelregistry.repository.ModelVersionRepository;
-import java.net.InetAddress;
 import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.stream.IntStream;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -50,8 +60,8 @@ import org.testcontainers.postgresql.PostgreSQLContainer;
 import org.testcontainers.utility.DockerImageName;
 
 /**
- * Independent WIT-63 verification across persisted records, platform aggregates,
- * filtered results, CSV exports, and derived SQL views using a controlled dataset.
+ * Independent WIT-63 verification across real capture validation, analysis lifecycle transitions,
+ * persisted predictions, platform aggregates, filtered results, CSV exports, and derived SQL views.
  */
 @Testcontainers
 @SpringBootTest(properties = {"witness.analysis.enabled=false", "witness.validation.enabled=false"})
@@ -61,6 +71,7 @@ class DataAndExportConsistencyIntegrationTests {
 
     private static final String PASSWORD = "StrongPassword123!";
     private static final String SHA = "c".repeat(64);
+    private static final String MODEL_VERSION = "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0";
 
     @Container
     static final PostgreSQLContainer POSTGRES = new PostgreSQLContainer(
@@ -76,11 +87,16 @@ class DataAndExportConsistencyIntegrationTests {
     @Autowired MockMvc mvc;
     @Autowired PasswordEncoder encoder;
     @Autowired UserRepository users;
+    @Autowired AuthenticatedUserResolver userResolver;
     @Autowired CaptureRepository captures;
+    @Autowired CaptureValidationRepository captureValidation;
     @Autowired ModelVersionRepository versions;
     @Autowired ModelEvaluationRepository evaluations;
     @Autowired AnalysisRepository analyses;
     @Autowired FlowPredictionRepository predictions;
+    @Autowired AnalysisSubmissionService submissions;
+    @Autowired AnalysisLifecycleService lifecycle;
+    @Autowired AnalysisResultService results;
     @Autowired JdbcTemplate jdbc;
 
     private User admin;
@@ -90,8 +106,9 @@ class DataAndExportConsistencyIntegrationTests {
     private UUID completedAnalysisA;
 
     @BeforeEach
-    void setupControlledDataset() throws Exception {
+    void setupControlledDataset() {
         predictions.deleteAll();
+        jdbc.update("DELETE FROM analysis_events");
         analyses.deleteAll();
         captures.deleteAll();
         evaluations.deleteAll();
@@ -105,7 +122,7 @@ class DataAndExportConsistencyIntegrationTests {
         jdbc.update("UPDATE users SET active = false WHERE id = ?", inactiveUser.getId());
 
         model = versions.saveAndFlush(new ModelVersion(
-                "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0",
+                MODEL_VERSION,
                 "CATBOOST",
                 "WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0.cbm",
                 SHA,
@@ -129,73 +146,97 @@ class DataAndExportConsistencyIntegrationTests {
                 Map.of("partition", "empty"), 0.54,
                 0, 0, 0, 0, null, null));
 
-        // Capture states: 1 AVAILABLE (ownerA), 1 AVAILABLE (ownerB), 1 REJECTED (ownerA), 1 PENDING_VALIDATION (ownerB)
+        // Capture states via authentic validation lifecycle:
+        // capA -> AVAILABLE, capB -> AVAILABLE, capRejected -> REJECTED, capPending -> PENDING_VALIDATION
         Capture capA = captures.saveAndFlush(new Capture(ownerA.getId(), "corp-wan.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 256, SHA));
+        ValidationClaim claimA = captureValidation.claimNext(3);
+        assertThat(claimA).isNotNull();
+        assertThat(claimA.id()).isEqualTo(capA.getId());
+        assertThat(captureValidation.completeSuccess(claimA, "scapy-2.6", 128L)).isTrue();
+
         Capture capB = captures.saveAndFlush(new Capture(ownerB.getId(), "lan-lab.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 256, SHA));
+        ValidationClaim claimB = captureValidation.claimNext(3);
+        assertThat(claimB).isNotNull();
+        assertThat(claimB.id()).isEqualTo(capB.getId());
+        assertThat(captureValidation.completeSuccess(claimB, "scapy-2.6", 64L)).isTrue();
+
         Capture capRejected = captures.saveAndFlush(new Capture(ownerA.getId(), "bad.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
-        Capture capPending = captures.saveAndFlush(new Capture(ownerB.getId(), "wait.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
-        jdbc.update("UPDATE captures SET status = 'AVAILABLE' WHERE id IN (?, ?)", capA.getId(), capB.getId());
-        jdbc.update("""
-                UPDATE captures
-                SET status = 'REJECTED',
-                    validation_completed_at = NOW(),
-                    validation_error_code = 'INVALID_CAPTURE_HEADER',
-                    validation_retryable = FALSE
-                WHERE id = ?
-                """, capRejected.getId());
-        jdbc.update("UPDATE captures SET status = 'PENDING_VALIDATION' WHERE id = ?", capPending.getId());
+        ValidationClaim claimRejected = captureValidation.claimNext(3);
+        assertThat(claimRejected).isNotNull();
+        assertThat(claimRejected.id()).isEqualTo(capRejected.getId());
+        assertThat(captureValidation.completeFailure(
+                claimRejected, CaptureStatus.REJECTED, "scapy-2.6", 0L, "INVALID_CAPTURE_HEADER", false)).isTrue();
 
-        // Analysis 1 (ownerA): COMPLETED with 62 flows (37 BENIGN, 25 MALICIOUS) across 2 pages (50 + 12)
-        Instant base = Instant.parse("2026-12-27T10:00:00Z");
-        Analysis a1 = new Analysis(capA.getId(), ownerA.getId(), model.getId(), null);
-        a1.start(base, base.plusSeconds(120));
-        a1.complete(base.plusSeconds(5), 37, 25);
-        a1 = analyses.saveAndFlush(a1);
-        completedAnalysisA = a1.getId();
+        // Remains in PENDING_VALIDATION naturally
+        captures.saveAndFlush(new Capture(ownerB.getId(), "wait.pcap", CaptureFormat.PCAP, UUID.randomUUID() + ".pcap", 64, SHA));
 
-        InetAddress ipMatch = InetAddress.getByName("10.10.10.42");
-        InetAddress ipOther = InetAddress.getByName("192.0.2.5");
-        for (int i = 0; i < 62; i++) {
+        AuthenticatedUser authA = userResolver.resolve(ownerA.getEmail()).orElseThrow();
+        AuthenticatedUser authB = userResolver.resolve(ownerB.getEmail()).orElseThrow();
+
+        // Analysis 1 (ownerA): submitted -> claimed -> completed with 62 flows (37 BENIGN, 25 MALICIOUS) across 2 pages (50 + 12)
+        AnalysisResponse submittedA1 = submissions.submit(new AnalysisRequest(capA.getId()), authA);
+        completedAnalysisA = submittedA1.id();
+        AnalysisClaim analysisClaimA1 = lifecycle.claimNext();
+        assertThat(analysisClaimA1).isNotNull();
+        assertThat(analysisClaimA1.id()).isEqualTo(completedAnalysisA);
+
+        List<AnalysisEngineClient.Prediction> flowsA1 = IntStream.range(0, 62).mapToObj(i -> {
             boolean benign = i < 37;
-            // Include NULL sourceIp/destinationIp on row 5 and formula prefix on row 0 to check filter/export edge cases
-            InetAddress src = (i == 5) ? null : ((i % 10 == 0) ? ipMatch : ipOther);
-            InetAddress dst = (i == 5) ? null : ipOther;
+            String src = (i == 5) ? null : ((i % 10 == 0) ? "10.10.10.42" : "192.0.2.5");
+            String dst = (i == 5) ? null : "192.0.2.5";
             String obsId = (i == 0) ? "=REF-0" : "flow-ref-" + i;
-            predictions.save(new FlowPrediction(
-                    completedAnalysisA,
-                    i,
+            return new AnalysisEngineClient.Prediction(
                     obsId,
+                    (long) i,
+                    benign ? "normal" : "suspicious",
+                    benign ? "BENIGN" : "MALICIOUS",
+                    benign ? "BENIGN" : "ATTACK",
+                    benign ? 0.88 : 0.91,
+                    benign ? 0.12 : 0.91,
                     src,
                     dst,
                     1000 + i,
                     443,
                     (short) 6,
-                    base.plusSeconds(i),
-                    benign ? PredictionLabel.BENIGN : PredictionLabel.MALICIOUS,
-                    benign ? 0.12 : 0.91,
-                    benign ? "BENIGN" : "ATTACK",
-                    benign ? 0.88 : 0.91));
-        }
-        predictions.flush();
+                    Instant.parse("2026-12-27T10:00:00Z").plusSeconds(i).toString());
+        }).toList();
+        lifecycle.complete(analysisClaimA1, 37, 25, results,
+                new AnalysisEngineClient.ClassificationResponse(MODEL_VERSION, 62, 37, 25, true, flowsA1));
+        assertThat(analyses.findById(completedAnalysisA).orElseThrow().getStatus()).isEqualTo(AnalysisStatus.COMPLETED);
 
-        // Analysis 2 (ownerB): COMPLETED with 3 BENIGN, 2 MALICIOUS
-        Analysis a2 = new Analysis(capB.getId(), ownerB.getId(), model.getId(), null);
-        a2.start(base.plusSeconds(10), base.plusSeconds(120));
-        a2.complete(base.plusSeconds(12), 3, 2);
-        a2 = analyses.saveAndFlush(a2);
-        for (int i = 0; i < 5; i++) {
+        // Analysis 2 (ownerB): submitted -> claimed -> completed with 5 flows (3 BENIGN, 2 MALICIOUS)
+        AnalysisResponse submittedB = submissions.submit(new AnalysisRequest(capB.getId()), authB);
+        AnalysisClaim analysisClaimB = lifecycle.claimNext();
+        assertThat(analysisClaimB).isNotNull();
+        assertThat(analysisClaimB.id()).isEqualTo(submittedB.id());
+
+        List<AnalysisEngineClient.Prediction> flowsB = IntStream.range(0, 5).mapToObj(i -> {
             boolean benign = i < 3;
-            predictions.save(new FlowPrediction(
-                    a2.getId(), i, "bob-" + i, ipOther, ipOther, 2000 + i, 80, (short) 6, base.plusSeconds(i),
-                    benign ? PredictionLabel.BENIGN : PredictionLabel.MALICIOUS, benign ? 0.1 : 0.9));
-        }
-        predictions.flush();
+            return new AnalysisEngineClient.Prediction(
+                    "bob-" + i,
+                    (long) i,
+                    benign ? "normal" : "suspicious",
+                    benign ? "BENIGN" : "MALICIOUS",
+                    benign ? "BENIGN" : "ATTACK",
+                    0.9,
+                    benign ? 0.1 : 0.9,
+                    "192.0.2.5",
+                    "192.0.2.5",
+                    2000 + i,
+                    80,
+                    (short) 6,
+                    Instant.parse("2026-12-27T10:00:10Z").plusSeconds(i).toString());
+        }).toList();
+        lifecycle.complete(analysisClaimB, 3, 2, results,
+                new AnalysisEngineClient.ClassificationResponse(MODEL_VERSION, 5, 3, 2, true, flowsB));
 
-        // Analysis 3 (ownerA): FAILED (must NOT contribute flows to /api/admin/statistics normal/suspicious sums)
-        Analysis a3 = new Analysis(capA.getId(), ownerA.getId(), model.getId(), null);
-        a3.start(base.plusSeconds(20), base.plusSeconds(120));
-        a3.fail(base.plusSeconds(25), "ENGINE_TIMEOUT");
-        analyses.saveAndFlush(a3);
+        // Analysis 3 (ownerA): submitted -> claimed -> FAILED (must NOT contribute flows to /api/admin/statistics sums)
+        AnalysisResponse submittedA3 = submissions.submit(new AnalysisRequest(capA.getId()), authA);
+        AnalysisClaim analysisClaimA3 = lifecycle.claimNext();
+        assertThat(analysisClaimA3).isNotNull();
+        assertThat(analysisClaimA3.id()).isEqualTo(submittedA3.id());
+        lifecycle.fail(analysisClaimA3, "ENGINE_TIMEOUT");
+        assertThat(analyses.findById(submittedA3.id()).orElseThrow().getStatus()).isEqualTo(AnalysisStatus.FAILED);
     }
 
     @Test
@@ -216,12 +257,13 @@ class DataAndExportConsistencyIntegrationTests {
                 .andExpect(jsonPath("$.totalElements").value(62))
                 .andExpect(jsonPath("$.predictions.length()").value(12));
 
-        // Filter normal + search by IP 10.10.10.42: rows 0, 10, 20, 30 -> 4 rows (rows 40, 50, 60 are malicious)
+        // Filter normal + search by IP 10.10.10.42 via X-Witness-Search header: rows 0, 10, 20, 30 -> 4 rows
         mvc.perform(get("/api/analyses/" + completedAnalysisA + "/results")
                         .session(sessionA)
                         .param("filter", "normal")
-                        .param("q", "10.10.10.42"))
+                        .header("X-Witness-Search", "10.10.10.42"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("X-Witness-Search-Applied", "true"))
                 .andExpect(jsonPath("$.totalFlows").value(62))
                 .andExpect(jsonPath("$.benignFlows").value(37))
                 .andExpect(jsonPath("$.maliciousFlows").value(25))
@@ -232,8 +274,9 @@ class DataAndExportConsistencyIntegrationTests {
         mvc.perform(get("/api/analyses/" + completedAnalysisA + "/results")
                         .session(sessionA)
                         .param("filter", "normal")
-                        .param("q", "flow-ref-5"))
+                        .header("X-Witness-Search", "flow-ref-5"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("X-Witness-Search-Applied", "true"))
                 .andExpect(jsonPath("$.totalElements").value(1))
                 .andExpect(jsonPath("$.predictions[0].sourceIp").doesNotExist());
 
@@ -241,8 +284,9 @@ class DataAndExportConsistencyIntegrationTests {
         MvcResult filteredCsvResult = mvc.perform(get("/api/analyses/" + completedAnalysisA + "/results/export.csv")
                         .session(sessionA)
                         .param("filter", "normal")
-                        .param("q", "10.10.10.42"))
+                        .header("X-Witness-Search", "10.10.10.42"))
                 .andExpect(status().isOk())
+                .andExpect(header().string("X-Witness-Search-Applied", "true"))
                 .andExpect(header().string("Content-Type", org.hamcrest.Matchers.containsString("text/csv")))
                 .andReturn();
         String filteredCsv = filteredCsvResult.getResponse().getContentAsString(StandardCharsets.UTF_8);
@@ -331,9 +375,11 @@ class DataAndExportConsistencyIntegrationTests {
                 .andExpect(status().isOk())
                 .andReturn();
         String csrfBody = csrfRes.getResponse().getContentAsString();
+        String headerName = JsonPath.read(csrfBody, "$.headerName");
+        String token = JsonPath.read(csrfBody, "$.token");
         MvcResult result = mvc.perform(post("/api/auth/login")
                         .session(session)
-                        .header(JsonPath.read(csrfBody, "$.headerName"), JsonPath.read(csrfBody, "$.token"))
+                        .header(headerName, token)
                         .contentType(MediaType.APPLICATION_FORM_URLENCODED)
                         .param("email", email)
                         .param("password", PASSWORD))
