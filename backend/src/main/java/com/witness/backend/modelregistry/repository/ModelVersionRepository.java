@@ -22,7 +22,4 @@ public interface ModelVersionRepository extends JpaRepository<ModelVersion, UUID
      * @return matching version, if present
      */
     Optional<ModelVersion> findByVersion(String version);
-
-    /** @return all registered model versions ordered newest first */
-    List<ModelVersion> findAllByOrderByCreatedAtDesc();
 }
