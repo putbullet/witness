@@ -429,11 +429,12 @@ class GlobalImportanceProductionApiTests(unittest.TestCase):
                         "featureSchemaVersion": contract.schema_version,
                         "method": "SHAP",
                         "scope": "ALL_FLOWS",
+                        "populationSize": 4,
                         "targetClass": "MALICIOUS",
                         "targetClassIndex": mal_idx,
                         "requestedSampleSize": 200,
-                        "samplingStrategy": "AUTO",
-                        "seed": 42,
+                        "samplingStrategy": "ALL",
+                        "seed": None,
                         "timeoutMs": 10000,
                         "featureCatalog": catalog,
                         "provenance": provenance,
@@ -452,6 +453,22 @@ class GlobalImportanceProductionApiTests(unittest.TestCase):
                     self.assertEqual(values, sorted(values, reverse=True))
                     self.assertTrue(all(v >= 0.0 and math.isfinite(v) for v in values))
                     self.assertAlmostEqual(result["importance"][0]["value"], all_res.importance[0].value, places=12)
+
+                    partial_req = {
+                        **req_base,
+                        "populationSize": 10,
+                        "requestedSampleSize": 2,
+                        "samplingStrategy": "EVENLY_SPACED_DETERMINISTIC",
+                        "observations": obs_payloads[:2],
+                    }
+                    partial_status, partial_result = await _call_global_api(partial_req)
+                    self.assertEqual(partial_status, 200, partial_result)
+                    self.assertEqual(partial_result["sampleSize"], 2)
+                    self.assertEqual(partial_result["samplingDetails"]["populationSize"], 10)
+                    self.assertEqual(
+                        partial_result["samplingDetails"]["strategy"],
+                        "EVENLY_SPACED_DETERMINISTIC",
+                    )
 
                     # MALICIOUS_FLOWS filters out the 2 BENIGN flows -> sampleSize=2 of populationSize=4
                     mal_req = {**req_base, "scope": "MALICIOUS_FLOWS"}

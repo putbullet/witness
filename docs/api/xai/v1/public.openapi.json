@@ -3,7 +3,7 @@
   "info": {
     "title": "WIT-58 Public XAI — WIT-68 persistence",
     "version": "1.0.0",
-    "description": "WIT-58 v1 explanation shapes with the WIT-67 secure gateway and WIT-68 durable retrieval. GlobalImportance remains a data contract only."
+    "description": "WIT-58 v1 explanation shapes with the WIT-67 secure gateway, WIT-68 durable retrieval, and persisted WIT-17 global SHAP importance."
   },
   "paths": {
     "/api/analyses/{analysisId}/explanations": {
@@ -594,6 +594,267 @@
           },
           "204": {
             "description": "No complete WIT-58 snapshot saved for this method. No calculation is triggered."
+          }
+        }
+      }
+    },
+    "/api/analyses/{analysisId}/explanations/global": {
+      "post": {
+        "operationId": "requestGlobalExplanation",
+        "description": "Active USER owning a COMPLETED analysis. Computes and persists mean(|SHAP|) global importance from verified retained FEATURES. scope defaults to ALL_FLOWS and sampleSize to 150 (maximum 500); the backend may select fewer observations to stay within the internal request-size limit. samplingDetails.populationSize is the full eligible population, while sampleSize is the number actually analyzed. Sampling is deterministic and records its strategy and null seed.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysisId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "X-CSRF-TOKEN",
+            "in": "header",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 256
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas.json#/definitions/GlobalPublicRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Complete validated GlobalImportance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/GlobalImportance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid global importance request",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "USER role and CSRF required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Analysis not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Incompatible or unavailable retained features",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request or feature count exceeds limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Explanation capacity is exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "Engine returned an invalid global importance result",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Engine or historical model unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Processing deadline exceeded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          }
+        }
+      },
+      "get": {
+        "operationId": "retrieveGlobalExplanation",
+        "description": "Active USER owning a COMPLETED analysis. Returns saved GlobalImportance or 204 if none persisted.",
+        "security": [
+          {
+            "session": []
+          }
+        ],
+        "parameters": [
+          {
+            "name": "analysisId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL_FLOWS",
+                "MALICIOUS_FLOWS"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Validated saved GlobalImportance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/GlobalImportance"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid analysis or scope",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Session required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Active USER role required",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Analysis not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Analysis results are incomplete or stored importance is invalid",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
+          },
+          "204": {
+            "description": "No saved global importance"
+          },
+          "503": {
+            "description": "Global-importance storage is unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/Error"
+                }
+              }
+            }
           }
         }
       }

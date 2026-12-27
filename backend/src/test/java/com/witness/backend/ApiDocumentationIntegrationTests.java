@@ -75,13 +75,15 @@ class ApiDocumentationIntegrationTests {
         assertTrue(spec.path("info").path("title").asText().equals("WITNESS API"));
         assertRelativeServerUrl(spec);
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
-                "/api/admin/users", "/api/admin/services/health", "/api/admin/models/evaluations",
-                "/api/admin/models/current", "/api/admin/users/{id}",
+                "/api/admin/users", "/api/admin/services/health",
+                "/api/admin/models/evaluations", "/api/admin/models/current",
+                "/api/admin/users/{id}",
                 "/api/admin/statistics", "/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv",
                 "/api/admin/audit", "/api/admin/analyses",
                 "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
                 "/api/analyses/{analysisId}/explanations",
+                "/api/analyses/{analysisId}/explanations/global",
                 "/api/analyses/{analysisId}/results",
                 "/api/analyses/{analysisId}/results/export.csv",
                 "/api/analyses/captures/{captureId}/latest-results"};

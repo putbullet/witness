@@ -26,6 +26,29 @@ public class DatabasePredictionExplanationSource implements PredictionExplanatio
     @Override
     @Transactional(readOnly = true, timeout = 1)
     public Snapshot find(UUID analysisId, UUID ownerId, String observationId) {
+        var analysis = verifyCompletedAnalysis(analysisId, ownerId);
+        var prediction = predictions.findByAnalysisIdAndObservationId(analysisId, observationId)
+                .orElseThrow(() -> new Failure(Code.PREDICTION_NOT_FOUND));
+        if (prediction.getPredictedClass() == null || prediction.getPredictedClass().isBlank()) {
+            throw new Failure(Code.FEATURES_UNAVAILABLE);
+        }
+        return new Snapshot(analysisId, analysis.getModelVersionId(), analysis.getStatusVersion(),
+                analysis.getTotalFlows(), prediction.getId(), prediction.getObservationId(), prediction.getFlowIndex(),
+                prediction.getPredictedClass(), prediction.getPredictedLabel().name(),
+                prediction.getMaliciousProbability(), prediction.getConfidence(),
+                featureArtifacts(analysisId));
+    }
+
+    @Override
+    @Transactional(readOnly = true, timeout = 1)
+    public AnalysisSnapshot findAnalysis(UUID analysisId, UUID ownerId) {
+        var analysis = verifyCompletedAnalysis(analysisId, ownerId);
+        return new AnalysisSnapshot(analysisId, analysis.getModelVersionId(), analysis.getStatusVersion(),
+                analysis.getTotalFlows(), analysis.getBenignFlows(), analysis.getMaliciousFlows(),
+                featureArtifacts(analysisId));
+    }
+
+    private com.witness.backend.analysis.model.Analysis verifyCompletedAnalysis(UUID analysisId, UUID ownerId) {
         var analysis = analyses.findByIdAndRequestedBy(analysisId, ownerId)
                 .orElseThrow(() -> new Failure(Code.ANALYSIS_NOT_FOUND));
         if (analysis.getStatus() != AnalysisStatus.COMPLETED || analysis.getTotalFlows() == null
@@ -38,17 +61,12 @@ public class DatabasePredictionExplanationSource implements PredictionExplanatio
                 || predictions.countByAnalysisIdAndPredictedLabel(analysisId, com.witness.backend.analysis.PredictionLabel.MALICIOUS) != analysis.getMaliciousFlows()) {
             throw new Failure(Code.RESULTS_NOT_READY);
         }
-        var prediction = predictions.findByAnalysisIdAndObservationId(analysisId, observationId)
-                .orElseThrow(() -> new Failure(Code.PREDICTION_NOT_FOUND));
-        if (prediction.getPredictedClass() == null || prediction.getPredictedClass().isBlank()) {
-            throw new Failure(Code.FEATURES_UNAVAILABLE);
-        }
-        return new Snapshot(analysisId, analysis.getModelVersionId(), analysis.getStatusVersion(),
-                analysis.getTotalFlows(), prediction.getId(), prediction.getObservationId(), prediction.getFlowIndex(),
-                prediction.getPredictedClass(), prediction.getPredictedLabel().name(),
-                prediction.getMaliciousProbability(), prediction.getConfidence(),
-                artifacts.findAllByAnalysisIdAndDeletedAtIsNullOrderByCreatedAtDesc(analysisId).stream()
-                        .filter(a -> a.getKind() == ArtifactKind.FEATURES)
-                        .map(a -> new FeatureArtifact(a.getStorageKey(), a.getSizeBytes(), a.getSha256())).toList());
+        return analysis;
+    }
+
+    private java.util.List<FeatureArtifact> featureArtifacts(UUID analysisId) {
+        return artifacts.findAllByAnalysisIdAndDeletedAtIsNullOrderByCreatedAtDesc(analysisId).stream()
+                .filter(a -> a.getKind() == ArtifactKind.FEATURES)
+                .map(a -> new FeatureArtifact(a.getStorageKey(), a.getSizeBytes(), a.getSha256())).toList();
     }
 }

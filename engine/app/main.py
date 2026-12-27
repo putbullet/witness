@@ -35,6 +35,7 @@ from app.services.predictor import (
 )
 from app.services.explanation_api import explain_global_request, explain_request
 from app.services.explanation_contract import openapi_schema
+from app.services.features_artifact import retain_features_artifact
 from app.services.flow_extractor import EXTRACTOR_NAME, FlowExtractionError, _installed_extractor_version
 from app.services.schemas import (
     CIC_UNSW_NB15_FEATURE_COLUMNS,
@@ -263,6 +264,36 @@ class ClassifyObservationsRequest(ApiModel):
         default=None,
         description="Optional to the engine; Spring Boot sends its selected model version.",
     )
+
+
+class FeaturesArtifactObservation(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    observation_id: str = Field(min_length=1, max_length=255)
+    flow_index: int = Field(ge=0)
+    prediction_id: str = Field(pattern=r"^[1-9][0-9]{0,18}$")
+    predicted_class: str = Field(min_length=1, max_length=160)
+    canonical_label: str = Field(pattern=r"^(BENIGN|MALICIOUS)$")
+    malicious_probability: float = Field(ge=0.0, le=1.0)
+    confidence: float | None = Field(default=None, ge=0.0, le=1.0)
+    features: dict[str, float]
+
+
+class FeaturesArtifactRequest(ApiModel):
+    model_config = ConfigDict(extra="forbid")
+
+    analysis_id: str = Field(min_length=1)
+    model_version_id: str = Field(min_length=1)
+    model_version: str = Field(min_length=1)
+    observations: list[FeaturesArtifactObservation] = Field(min_length=1)
+
+
+class FeaturesArtifactResponse(ApiModel):
+    retained: bool
+    storage_key: str | None = None
+    size_bytes: int | None = None
+    sha256: str | None = None
+    reason: str | None = None
 
 
 class PrepareCaptureRequest(ApiModel):
@@ -795,6 +826,32 @@ def classify_observations(
             for pred in batch.predictions
         ],
     )
+
+
+@app.post(
+    "/internal/explanations/features-artifact",
+    response_model=FeaturesArtifactResponse,
+    tags=["Explanations"],
+    summary="Build and atomically write a WIT-58 FEATURES artifact for a completed analysis",
+    dependencies=[Depends(internal_bearer)],
+)
+def build_features_artifact(
+    request: FeaturesArtifactRequest,
+    authorization: str | None = Header(default=None, include_in_schema=False),
+) -> FeaturesArtifactResponse:
+    _require_internal_access(authorization)
+    if analysis_preprocessor is None:
+        return FeaturesArtifactResponse(retained=False, reason="PREPROCESSOR_UNAVAILABLE")
+    result = retain_features_artifact(
+        analysis_id=request.analysis_id,
+        model_version_id=request.model_version_id,
+        model_version=request.model_version,
+        observations=[item.model_dump() for item in request.observations],
+        predictor=predictor,
+        contract=analysis_preprocessor.contract,
+        results_root=RESULTS_PATH,
+    )
+    return FeaturesArtifactResponse(**result)
 
 
 @app.post(

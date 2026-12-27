@@ -46,6 +46,77 @@ for (const name of ['public.openapi.json', 'internal.openapi.json']) {
     }
   }
 }
+const internalDocument = documents['internal.openapi.json'];
+assert(!/PROPOSED|NOT IMPLEMENTED/.test(internalDocument.info.title + internalDocument.info.description));
+const featuresOperation = internalDocument.paths['/internal/explanations/features-artifact'].post;
+assert.equal(featuresOperation.security[0].InternalBearer.length, 0);
+assert.equal(featuresOperation.requestBody.content['application/json'].schema.$ref,
+  './schemas.json#/definitions/FeaturesArtifactRequest');
+assert.equal(featuresOperation.responses['200'].content['application/json'].schema.$ref,
+  './schemas.json#/definitions/FeaturesArtifactResponse');
+const globalInternalOperation = internalDocument.paths['/internal/explanations/global'].post;
+assert.equal(globalInternalOperation.security[0].InternalBearer.length, 0);
+assert.equal(globalInternalOperation.requestBody.content['application/json'].schema.$ref,
+  './schemas.json#/definitions/GlobalInternalRequest');
+assert.equal(globalInternalOperation.responses['200'].content['application/json'].schema.$ref,
+  './schemas.json#/definitions/GlobalImportance');
+const featuresRequest = {
+  analysisId: '11111111-1111-4111-8111-111111111111',
+  modelVersionId: '22222222-2222-4222-8222-222222222222',
+  modelVersion: 'approved-model-v1',
+  observations: [{
+    observationId: 'flow-000001',
+    flowIndex: 1,
+    predictionId: '42',
+    predictedClass: 'ATTACK',
+    canonicalLabel: 'MALICIOUS',
+    maliciousProbability: 0.9,
+    confidence: null,
+    features: { duration: 1.25 },
+  }],
+};
+assert(validators.FeaturesArtifactRequest(featuresRequest));
+assert.equal(validators.FeaturesArtifactRequest({
+  ...featuresRequest,
+  observations: [{ ...featuresRequest.observations[0], predictionId: '0' }],
+}), false);
+assert(validators.FeaturesArtifactResponse({
+  retained: false, storageKey: null, sizeBytes: null, sha256: null, reason: 'XAI_UNCONFIGURED',
+}));
+assert(validators.FeaturesArtifactResponse({
+  retained: true, storageKey: 'analysis/features.json', sizeBytes: 12, sha256: 'a'.repeat(64), reason: null,
+}));
+const globalRequest = {
+  contractVersion: '1.0.0',
+  analysisId: '11111111-1111-4111-8111-111111111111',
+  modelVersionId: '22222222-2222-4222-8222-222222222222',
+  modelVersion: 'approved-model-v1',
+  featureSchemaVersion: 'schema-v1',
+  method: 'SHAP',
+  scope: 'ALL_FLOWS',
+  populationSize: 20,
+  targetClass: 'ATTACK',
+  targetClassIndex: 0,
+  requestedSampleSize: 5,
+  samplingStrategy: 'EVENLY_SPACED_DETERMINISTIC',
+  seed: null,
+  timeoutMs: 10000,
+  featureCatalog: [{ name: 'duration', unit: 'microseconds' }],
+  provenance: read('fixtures/internal-request.json').provenance,
+  observations: [{
+    observationId: 'flow-000001',
+    flowIndex: 1,
+    values: [1.25],
+    expectedPrediction: {
+      predictedClass: 'ATTACK', canonicalLabel: 'MALICIOUS',
+      maliciousProbability: 0.9, confidence: 0.9,
+    },
+  }],
+};
+assert(validators.GlobalInternalRequest(globalRequest));
+assert(globalRequest.observations.length <= globalRequest.requestedSampleSize);
+assert(globalRequest.observations.length <= globalRequest.populationSize);
+assert.equal(validators.GlobalInternalRequest({ ...globalRequest, requestedSampleSize: 501 }), false);
 function semantic(v) {
   walk(v, (item) => {
     for (const value of Object.values(item)) if (typeof value === 'number') assert(Number.isFinite(value));
