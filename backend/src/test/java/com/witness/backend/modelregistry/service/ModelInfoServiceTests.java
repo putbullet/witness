@@ -43,12 +43,15 @@ class ModelInfoServiceTests {
     @Test
     void reportsConsistentWhenDbEngineAndExpectedVersionsMatch() {
         ModelVersion active = sampleVersion("WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0", true);
+        UUID activeId = active.getId();
         ModelEvaluation eval = mock(ModelEvaluation.class);
         when(eval.getEvaluatedAt()).thenReturn(NOW.minusSeconds(300));
         when(modelVersions.findByActiveTrue()).thenReturn(Optional.of(active));
         when(modelVersions.findAllByOrderByCreatedAtDesc()).thenReturn(List.of(active));
-        when(modelEvaluations.findAllByModelVersionIdOrderByEvaluatedAtDesc(active.getId()))
+        when(modelEvaluations.findAllByModelVersionIdOrderByEvaluatedAtDesc(activeId))
                 .thenReturn(List.of(eval));
+        when(modelEvaluations.countGroupedByModelVersion())
+                .thenReturn(List.<Object[]>of(new Object[]{activeId, 1L}));
 
         engineServer.expect(requestTo("http://engine.internal:8000/health"))
                 .andRespond(withSuccess("""

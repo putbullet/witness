@@ -12,12 +12,15 @@ import com.witness.backend.modelregistry.repository.ModelVersionRepository;
 import java.time.Clock;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
+import java.util.UUID;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.context.annotation.Profile;
 import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -29,6 +32,7 @@ import tools.jackson.databind.ObjectMapper;
 
 /** Aggregates registered model metadata from PostgreSQL with live engine model state. */
 @Service
+@Profile("!init")
 public class ModelInfoService {
 
     private final ModelVersionRepository modelVersions;
@@ -82,7 +86,10 @@ public class ModelInfoService {
         List<ModelVersion> allEntities = modelVersions.findAllByOrderByCreatedAtDesc();
 
         RegisteredModelSummary activeSummary = activeEntity.map(this::toRegisteredSummary).orElse(null);
-        List<RegisteredVersionEntry> history = allEntities.stream().map(this::toHistoryEntry).toList();
+        Map<UUID, Integer> evalCountsByVersion = loadEvaluationCounts();
+        List<RegisteredVersionEntry> history = allEntities.stream()
+                .map(entity -> toHistoryEntry(entity, evalCountsByVersion.getOrDefault(entity.getId(), 0)))
+                .toList();
         EngineModelStatus engineStatus = probeEngineHealth();
 
         ConsistencyStatus consistency = resolveConsistency(activeSummary, engineStatus);
@@ -123,8 +130,17 @@ public class ModelInfoService {
                 latestEvaluatedAt);
     }
 
-    private RegisteredVersionEntry toHistoryEntry(ModelVersion entity) {
-        int evalCount = modelEvaluations.findAllByModelVersionIdOrderByEvaluatedAtDesc(entity.getId()).size();
+    private Map<UUID, Integer> loadEvaluationCounts() {
+        Map<UUID, Integer> counts = new HashMap<>();
+        for (Object[] row : modelEvaluations.countGroupedByModelVersion()) {
+            if (row != null && row.length >= 2 && row[0] instanceof UUID id && row[1] instanceof Number count) {
+                counts.put(id, count.intValue());
+            }
+        }
+        return counts;
+    }
+
+    private RegisteredVersionEntry toHistoryEntry(ModelVersion entity, int evalCount) {
         return new RegisteredVersionEntry(
                 entity.getId(),
                 entity.getVersion(),
