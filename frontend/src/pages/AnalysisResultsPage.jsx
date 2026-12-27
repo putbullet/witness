@@ -8,6 +8,7 @@ import UserPageShell from '../components/layout/UserPageShell.jsx';
 import WorkspaceIcon from '../components/layout/WorkspaceIcon.jsx';
 import { getAnalysisResults, getAnalysisResultsCsv } from '../services/analysisResultsService.js';
 import ExplanationPanel from '../components/ExplanationPanel.jsx';
+import GlobalImportancePanel from '../components/GlobalImportancePanel.jsx';
 import './AnalysisResultsPage.css';
 
 const PROTOCOL_NAMES = {
@@ -239,10 +240,7 @@ function Results({ blocks, analysisId, captureId, page, filter, term, returnStat
         <Pagination label="Result pages" page={page} size={PAGE_SIZE} count={results.predictions.length}
           total={results.totalElements} path={pagePath} state={returnState} />
       </section>
-      <details className="importance-note">
-        <summary>Global feature importance</summary>
-        <p>Unavailable. No aggregate SHAP ranking is supplied for this analysis. Local contributions describe one observation only.</p>
-      </details>
+      <GlobalImportancePanel results={results} />
       <ExplanationPanel ref={panel} key={`${results.analysisId}:${page}:${filter}`} results={results} />
 
     </>

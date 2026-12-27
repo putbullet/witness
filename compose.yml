@@ -42,6 +42,7 @@ services:
     volumes:
       - witness-captures:/data/captures:rw
       - witness-results:/data/results:ro
+      - ${WITNESS_MODEL_HOST_DIR:-./engine/training/artifacts}:/models:ro,z
     healthcheck:
       test: ["CMD-SHELL", "curl --fail --silent http://127.0.0.1:8080/actuator/health"]
       interval: 10s

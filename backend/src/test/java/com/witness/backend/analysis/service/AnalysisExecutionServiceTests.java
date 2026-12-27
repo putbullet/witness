@@ -18,9 +18,13 @@ class AnalysisExecutionServiceTests {
     private final AnalysisEngineClient engine = mock(AnalysisEngineClient.class);
     private final ValidatedModelLookup models = mock(ValidatedModelLookup.class);
     private final AnalysisResultService results = mock(AnalysisResultService.class);
+    private final FeaturesArtifactRetentionService retention = mock(FeaturesArtifactRetentionService.class);
     @SuppressWarnings("unchecked")
     private final ObjectProvider<AnalysisResultService> provider = mock(ObjectProvider.class);
-    private final AnalysisExecutionService execution = new AnalysisExecutionService(lifecycle, engine, provider, models);
+    @SuppressWarnings("unchecked")
+    private final ObjectProvider<FeaturesArtifactRetentionService> retentionProvider = mock(ObjectProvider.class);
+    private final AnalysisExecutionService execution =
+            new AnalysisExecutionService(lifecycle, engine, provider, models, retentionProvider);
     private final AnalysisClaim claim = new AnalysisClaim(UUID.randomUUID(), UUID.randomUUID(),
             UUID.randomUUID(), 1, Instant.now().plusSeconds(60));
     private final AnalysisResultService.PreparedBatch batch = new AnalysisResultService.PreparedBatch(
@@ -45,6 +49,36 @@ class AnalysisExecutionServiceTests {
         order.verify(models).version(claim.modelVersionId());
         order.verify(engine).classify(batch);
         order.verify(lifecycle).complete(claim, 1, 0, results, response);
+        verify(lifecycle, never()).fail(any(), anyString());
+    }
+
+    @Test
+    void retainsFeaturesOnlyAfterAnalysisCompletion() {
+        ready();
+        when(retentionProvider.getIfAvailable()).thenReturn(retention);
+        var response = new AnalysisEngineClient.ClassificationResponse("v1", 1, 1, 0, true, List.of());
+        when(engine.classify(batch)).thenReturn(response);
+
+        assertTrue(execution.processOne());
+
+        var order = inOrder(lifecycle, retention);
+        order.verify(lifecycle).complete(claim, 1, 0, results, response);
+        order.verify(retention).retain(claim, batch, response);
+        verify(lifecycle, never()).fail(any(), anyString());
+    }
+
+    @Test
+    void retentionFailureDoesNotFailCommittedAnalysis() {
+        ready();
+        when(retentionProvider.getIfAvailable()).thenReturn(retention);
+        var response = new AnalysisEngineClient.ClassificationResponse("v1", 1, 1, 0, true, List.of());
+        when(engine.classify(batch)).thenReturn(response);
+        doThrow(new IllegalStateException("retention unavailable")).when(retention).retain(claim, batch, response);
+
+        assertTrue(execution.processOne());
+
+        verify(lifecycle).complete(claim, 1, 0, results, response);
+        verify(retention).retain(claim, batch, response);
         verify(lifecycle, never()).fail(any(), anyString());
     }
 

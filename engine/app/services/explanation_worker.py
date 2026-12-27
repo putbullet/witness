@@ -387,6 +387,11 @@ def calculate_global_shap(
 
     feature_names = manifest.feature_schema
     raw_observations = request["observations"]
+    if (
+        len(raw_observations) > request["requestedSampleSize"]
+        or len(raw_observations) > request["populationSize"]
+    ):
+        raise ExplanationError("INVALID_EXPLANATION_REQUEST")
     candidates: list[GlobalObservationCandidate] = []
     expected_by_id: dict[str, dict] = {}
     for item in raw_observations:
@@ -436,9 +441,9 @@ def calculate_global_shap(
         scope=request["scope"],
         explained_class=target,
         target_class_index=target_class_index,
-        requested_sample_size=int(request["requestedSampleSize"]),
-        strategy=request["samplingStrategy"],
-        seed=request["seed"],
+        requested_sample_size=len(candidates),
+        strategy="ALL",
+        seed=None,
         preprocessor=preprocessor,
         model_version_id=request["modelVersionId"],
         feature_schema_version=request["featureSchemaVersion"],
@@ -452,6 +457,11 @@ def calculate_global_shap(
         provenance=request["provenance"],
         duration_ms=0,
     )
+    response["samplingDetails"].update({
+        "populationSize": request["populationSize"],
+        "strategy": request["samplingStrategy"],
+        "seed": request["seed"],
+    })
     if not validator("GlobalImportance").is_valid(response):
         raise ExplanationError("ENGINE_INVALID_RESPONSE")
     return response

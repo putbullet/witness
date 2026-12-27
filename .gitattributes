@@ -1,0 +1,4 @@
+/engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/manifest.json text eol=lf
+/engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/feature_catalog.json text eol=lf
+/engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/xai_*.json text eol=lf
+/engine/training/artifacts/WITNESS-CatBoost-CIC-UNSW-NB15-v1.2.0/xai_lime_reference.csv text eol=lf

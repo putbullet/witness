@@ -2,6 +2,27 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "title": "WIT-58 XAI v1 — draft pending team review",
   "definitions": {
+    "GlobalPublicRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Requests global SHAP importance. The backend samples the complete eligible population deterministically; the response records the full population size separately from the number of analyzed observations.",
+      "properties": {
+        "scope": {
+          "type": "string",
+          "description": "Population scope; defaults to ALL_FLOWS.",
+          "enum": [
+            "ALL_FLOWS",
+            "MALICIOUS_FLOWS"
+          ]
+        },
+        "sampleSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500,
+          "description": "Requested maximum sample count; defaults to 150. The backend may use fewer observations to stay within the internal request-size limit."
+        }
+      }
+    },
     "PublicRequest": {
       "type": "object",
       "additionalProperties": false,
@@ -629,6 +650,360 @@
         "expectedPrediction"
       ]
     },
+    "GlobalInternalExpectedPrediction": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "predictedClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "canonicalLabel": {
+          "type": "string",
+          "enum": [
+            "BENIGN",
+            "MALICIOUS"
+          ]
+        },
+        "maliciousProbability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "predictedClass",
+        "canonicalLabel",
+        "maliciousProbability",
+        "confidence"
+      ]
+    },
+    "GlobalInternalObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "\\S"
+        },
+        "flowIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "expectedPrediction": {
+          "$ref": "#/definitions/GlobalInternalExpectedPrediction"
+        }
+      },
+      "required": [
+        "observationId",
+        "flowIndex",
+        "values",
+        "expectedPrediction"
+      ]
+    },
+    "GlobalInternalRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Spring Boot sends a deterministic sample of verified FEATURES observations. populationSize is the full eligible analysis population; observations contain only the selected sample. The gateway uses seed=null and may reduce the requested sample to stay within request-size limits.",
+      "properties": {
+        "contractVersion": {
+          "type": "string",
+          "enum": [
+            "1.0.0"
+          ]
+        },
+        "analysisId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "modelVersionId": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "modelVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80
+        },
+        "featureSchemaVersion": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "method": {
+          "type": "string",
+          "enum": [
+            "SHAP"
+          ]
+        },
+        "scope": {
+          "type": "string",
+          "enum": [
+            "ALL_FLOWS",
+            "MALICIOUS_FLOWS"
+          ]
+        },
+        "populationSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991
+        },
+        "targetClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "targetClassIndex": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991
+        },
+        "requestedSampleSize": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 500
+        },
+        "samplingStrategy": {
+          "type": "string",
+          "enum": [
+            "ALL",
+            "EVENLY_SPACED_DETERMINISTIC"
+          ]
+        },
+        "seed": {
+          "anyOf": [
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 4294967295
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "timeoutMs": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 10000
+        },
+        "featureCatalog": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 160
+              },
+              "unit": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 80
+              }
+            },
+            "required": [
+              "name",
+              "unit"
+            ]
+          },
+          "minItems": 1,
+          "maxItems": 256
+        },
+        "provenance": {
+          "$ref": "#/definitions/Provenance"
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/GlobalInternalObservation"
+          },
+          "minItems": 1,
+          "maxItems": 500
+        }
+      },
+      "required": [
+        "contractVersion",
+        "analysisId",
+        "modelVersionId",
+        "modelVersion",
+        "featureSchemaVersion",
+        "method",
+        "scope",
+        "populationSize",
+        "targetClass",
+        "targetClassIndex",
+        "requestedSampleSize",
+        "samplingStrategy",
+        "seed",
+        "timeoutMs",
+        "featureCatalog",
+        "provenance",
+        "observations"
+      ]
+    },
+    "FeaturesArtifactObservation": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "observationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255
+        },
+        "flowIndex": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "predictionId": {
+          "type": "string",
+          "pattern": "^[1-9][0-9]{0,18}$"
+        },
+        "predictedClass": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 160
+        },
+        "canonicalLabel": {
+          "type": "string",
+          "enum": [
+            "BENIGN",
+            "MALICIOUS"
+          ]
+        },
+        "maliciousProbability": {
+          "type": "number",
+          "minimum": 0,
+          "maximum": 1
+        },
+        "confidence": {
+          "anyOf": [
+            {
+              "type": "number",
+              "minimum": 0,
+              "maximum": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "features": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "required": [
+        "observationId",
+        "flowIndex",
+        "predictionId",
+        "predictedClass",
+        "canonicalLabel",
+        "maliciousProbability",
+        "features"
+      ]
+    },
+    "FeaturesArtifactRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "analysisId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelVersionId": {
+          "type": "string",
+          "minLength": 1
+        },
+        "modelVersion": {
+          "type": "string",
+          "minLength": 1
+        },
+        "observations": {
+          "type": "array",
+          "items": {
+            "$ref": "#/definitions/FeaturesArtifactObservation"
+          },
+          "minItems": 1
+        }
+      },
+      "required": [
+        "analysisId",
+        "modelVersionId",
+        "modelVersion",
+        "observations"
+      ]
+    },
+    "FeaturesArtifactResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "retained": {
+          "type": "boolean"
+        },
+        "storageKey": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "sizeBytes": {
+          "type": [
+            "integer",
+            "null"
+          ],
+          "minimum": 0
+        },
+        "sha256": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "reason": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "required": [
+        "retained",
+        "storageKey",
+        "sizeBytes",
+        "sha256",
+        "reason"
+      ]
+    },
     "GlobalImportance": {
       "type": "object",
       "additionalProperties": false,
@@ -700,11 +1075,13 @@
         "sampleSize": {
           "type": "integer",
           "minimum": 1,
-          "maximum": 9007199254740991
+          "maximum": 9007199254740991,
+          "description": "Number of observations actually included in the calculation."
         },
         "samplingDetails": {
           "type": "object",
           "additionalProperties": false,
+          "description": "Sampling provenance. populationSize is the full eligible analysis population, even when a bounded deterministic sample was used.",
           "properties": {
             "populationSize": {
               "type": "integer",
@@ -714,7 +1091,8 @@
             "strategy": {
               "type": "string",
               "minLength": 1,
-              "maxLength": 160
+              "maxLength": 160,
+              "description": "The public gateway uses ALL or EVENLY_SPACED_DETERMINISTIC; the engine contract may support additional strategies."
             },
             "seed": {
               "anyOf": [
@@ -726,7 +1104,8 @@
                 {
                   "type": "null"
                 }
-              ]
+              ],
+              "description": "The public gateway uses a null seed for its deterministic evenly-spaced selection."
             },
             "observationSetSha256": {
               "type": "string",

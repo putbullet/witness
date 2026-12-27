@@ -243,7 +243,10 @@ validated analysis.
 `GlobalImportance` is mean absolute SHAP per feature over a declared analysis
 population, target/`targetClassIndex` and RAW space. Values are nonnegative RAW units; direction
 is lost. Include scope (`ALL_FLOWS`/`MALICIOUS_FLOWS`), population and sample sizes,
-sampling strategy/seed and observation-set digest. Samples must be unique,
+sampling strategy/seed and observation-set digest. For authenticated application
+requests, `populationSize` is the full analysis flow count; a bounded deterministic
+sample may be selected before the engine call, and the digest identifies the exact
+flows used. Samples must be unique,
 `sampleSize <= populationSize`, with target/model/reference settings identical
 throughout; feature names must match the schema exactly. This is an aggregate
 for one analysis, not a universal model importance, and not a LIME result.
