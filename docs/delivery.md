@@ -52,3 +52,5 @@ The classification demo uses the bundled model and synthetic PCAP. Live explanat
 When presenting results, explain that the score is uncalibrated and the model covers IPv4 TCP/UDP flows. A suspicious label can be a false alarm. Explanations describe the model's prediction, and LIME's local fit can be weak. See the [model limitations](../README.md#honest-known-limitations-v120) and [scientific interpretation guide](testing/wit-62-xai-scientific-limitations.md).
 
 On 26 December 2026, this baseline was built with fresh Compose volumes. After Flyway startup and model registration, both engine readiness fields were true. An HTTP run through Nginx verified first login, upload, packet preview, completed history, both prediction counts and a filtered CSV matching the suspicious observation. The XAI step above uses the separately recorded walkthrough.
+
+See the [WIT-52 clean deployment record](testing/wit-52-delivery-validation.md) for a later release candidate, isolated Compose setup, and restart checks.

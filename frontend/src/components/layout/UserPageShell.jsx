@@ -14,6 +14,7 @@ const ADMIN_NAVIGATION = [
   { label: 'Analysis history', href: '/admin/analyses', icon: 'history' },
   { label: 'Service availability', href: '/admin/services', icon: 'shield' },
   { label: 'Model evaluation', href: '/admin/evaluations', icon: 'metrics' },
+  { label: 'Model information', href: '/admin/models', icon: 'model' },
   { label: 'Action history', href: '/admin/audit', icon: 'history' },
 ];
 

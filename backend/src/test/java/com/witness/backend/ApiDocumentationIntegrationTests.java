@@ -76,7 +76,7 @@ class ApiDocumentationIntegrationTests {
         assertRelativeServerUrl(spec);
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/services/health", "/api/admin/models/evaluations",
-                "/api/admin/users/{id}",
+                "/api/admin/models/current", "/api/admin/users/{id}",
                 "/api/admin/statistics", "/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv",
                 "/api/admin/audit", "/api/admin/analyses",
                 "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
@@ -204,6 +204,7 @@ class ApiDocumentationIntegrationTests {
         mvc.perform(get("/api/admin/audit").session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/statistics").session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/models/evaluations").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/models/current").session(session)).andExpect(status().isForbidden());
         mvc.perform(get("/api/admin/statistics")).andExpect(status().isUnauthorized());
         mvc.perform(get("/api/admin/audit")).andExpect(status().isUnauthorized());
     }

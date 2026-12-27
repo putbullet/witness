@@ -70,9 +70,10 @@ The session cookie is HttpOnly and SameSite=Lax. Sessions expire after 30 minute
 | PUT | `/api/auth/me` | Updates the current ADMIN or USER account's email and name; requires a session and CSRF token. Returns the safe profile and invalidates the session. |
 | GET | `/api/admin/services/health` | ADMIN-only availability of the application and analysis engine. Returns allowlisted states, reasons and check times; probes are cached for 10 seconds. |
 | GET | `/api/admin/models/evaluations` | ADMIN-only persisted evaluation metrics, per-class support, and `["ATTACK", "BENIGN"]` confusion matrix for the active or requested `modelVersionId`. |
+| GET | `/api/admin/models/current` | ADMIN-only snapshot of active PostgreSQL model metadata, registered model versions, optional expected deployment version, and live ML engine runtime model status. |
+| POST | `/api/auth/logout` | Returns 204, invalidates the session, clears the `JSESSIONID` cookie, and clears the security context. |
 
 The service availability API uses the local Actuator health aggregate and the engine's `/health` status code. Each probe has a two-second limit. A failed or timed-out check is `UNKNOWN`; a reported unhealthy check is `DOWN`. The response never includes internal URLs, dependency details or model information. Engine availability does not indicate model readiness.
-| POST | `/api/auth/logout` | Returns 204, invalidates the session, clears the `JSESSIONID` cookie, and clears the security context. |
 
 Login requests use `application/x-www-form-urlencoded` with the fields `email` and `password`.
 
