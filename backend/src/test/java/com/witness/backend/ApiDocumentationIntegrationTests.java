@@ -76,8 +76,8 @@ class ApiDocumentationIntegrationTests {
         assertRelativeServerUrl(spec);
         String[] paths = {"/api/auth/csrf", "/api/auth/login", "/api/auth/logout", "/api/auth/me",
                 "/api/admin/users", "/api/admin/services/health", "/api/admin/models/current", "/api/admin/users/{id}",
-                "/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv",
-                "/api/admin/analyses",
+                "/api/admin/statistics", "/api/admin/statistics/accounts", "/api/admin/statistics/accounts/export.csv",
+                "/api/admin/audit", "/api/admin/analyses",
                 "/api/admin/users/{id}/deactivate", "/api/admin/users/{id}/activate", "/api/captures",
                 "/api/captures/{id}", "/api/captures/{id}/preview", "/api/analyses",
                 "/api/analyses/{analysisId}/explanations",
@@ -200,6 +200,11 @@ class ApiDocumentationIntegrationTests {
                 .content("{\"captureId\":\"550e8400-e29b-41d4-a716-446655440000\"}"))
                 .andExpect(status().isNotFound());
         mvc.perform(get("/api/admin/users").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/audit").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/statistics").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/models/current").session(session)).andExpect(status().isForbidden());
+        mvc.perform(get("/api/admin/statistics")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/api/admin/audit")).andExpect(status().isUnauthorized());
     }
 
     private MockHttpSession login() throws Exception {
