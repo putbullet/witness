@@ -11,7 +11,7 @@
         "header_length": "l4_transport_bytes",
         "target_mode": "binary",
         "feature_schema_version": "witness-scan-no-win-58-v1",
-        "calibration_method": null
+        "calibration_method": "none"
       },
       "decisionThreshold": 0.54,
       "classes": [
