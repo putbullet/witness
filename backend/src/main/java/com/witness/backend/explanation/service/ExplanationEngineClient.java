@@ -25,6 +25,7 @@ import static com.witness.backend.explanation.service.ExplanationFailure.Code.*;
 public class ExplanationEngineClient {
     private final HttpClient client;
     private final URI endpoint;
+    private final URI globalEndpoint;
     private final String token;
     private final ExplanationJson json;
     private final long timeoutMs;
@@ -37,6 +38,7 @@ public class ExplanationEngineClient {
 
     ExplanationEngineClient(String baseUrl, String token, ExplanationJson json, long timeoutMs) {
         this.endpoint = URI.create(baseUrl).resolve("/internal/explanations");
+        this.globalEndpoint = URI.create(baseUrl).resolve("/internal/explanations/global");
         if (!List.of("http", "https").contains(endpoint.getScheme()) || endpoint.getHost() == null
                 || endpoint.getUserInfo() != null || timeoutMs < 1 || timeoutMs > 12000) throw new IllegalArgumentException("Invalid explanation transport configuration");
         this.client = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2))
@@ -45,10 +47,18 @@ public class ExplanationEngineClient {
     }
 
     public JsonNode explain(JsonNode input) {
+        return postExplanation(endpoint, input);
+    }
+
+    public JsonNode explainGlobal(JsonNode input) {
+        return postExplanation(globalEndpoint, input);
+    }
+
+    private JsonNode postExplanation(URI targetEndpoint, JsonNode input) {
         if (token.isBlank()) throw new ExplanationFailure(ENGINE_UNAVAILABLE);
         byte[] body = json.bytes(input);
         if (body.length > ExplanationJson.MAX_BYTES) throw new ExplanationFailure(EXPLANATION_LIMIT_EXCEEDED);
-        var request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMillis(timeoutMs))
+        var request = HttpRequest.newBuilder(targetEndpoint).timeout(Duration.ofMillis(timeoutMs))
                 .header("Authorization", "Bearer " + token).header("Content-Type", "application/json")
                 .header("Accept", "application/json").header("Accept-Encoding", "identity")
                 .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build();

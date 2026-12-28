@@ -1,9 +1,9 @@
 {
   "openapi": "3.1.0",
   "info": {
-    "title": "WIT-58 Internal XAI \u2014 PROPOSED, NOT IMPLEMENTED",
+    "title": "WIT-58 Internal XAI",
     "version": "1.0.0",
-    "description": "Bearer-authenticated Spring Boot to FastAPI only; not published through Nginx. camelCase aliases follow existing ApiModel."
+    "description": "Implemented Bearer-authenticated Spring Boot to FastAPI operations; not published through Nginx. camelCase aliases follow existing ApiModel."
   },
   "paths": {
     "/internal/explanations": {
@@ -12,7 +12,7 @@
         "description": "Backend resolves identity and reproducible model-ready features. Engine rechecks manifest, schema, target and prediction. Echo identity exactly; reject any inconsistency.",
         "security": [
           {
-            "internalBearer": []
+            "InternalBearer": []
           }
         ],
         "requestBody": {
@@ -186,11 +186,208 @@
           }
         }
       }
+    },
+    "/internal/explanations/features-artifact": {
+      "post": {
+        "operationId": "retainFeaturesArtifact",
+        "description": "After classification commits, Spring Boot sends model-ready features and prediction identities. The engine validates them against the approved model profile, then atomically writes the FEATURES artifact. A 200 response with retained=false is a normal non-retention outcome; it does not bypass model or readiness checks.",
+        "security": [
+          {
+            "InternalBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas.json#/definitions/FeaturesArtifactRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Retention outcome; metadata is populated only when retained is true",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/FeaturesArtifactResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalAuthenticationError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Request does not match the engine's validated input model",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalValidationError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Internal token is not configured",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalError"
+                    },
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalAuthenticationError"
+                    }
+                  ]
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/internal/explanations/global": {
+      "post": {
+        "operationId": "computeGlobalImportance",
+        "description": "Spring Boot sends a deterministic, bounded sample of verified FEATURES observations. populationSize remains the full eligible analysis population; observations contain only the selected sample. The backend sets seed to null and uses ALL or EVENLY_SPACED_DETERMINISTIC; it may reduce the requested sample to keep the request under its body-size limit.",
+        "security": [
+          {
+            "InternalBearer": []
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "./schemas.json#/definitions/GlobalInternalRequest"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Validated GlobalImportance with full-population and sample provenance",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/GlobalImportance"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid Bearer token",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalAuthenticationError"
+                }
+              }
+            }
+          },
+          "422": {
+            "description": "Invalid request or incompatible model/feature schema",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalError"
+                    },
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalValidationError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Verified features are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request exceeds configured limits",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "Explanation capacity is exhausted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Invalid calculation output",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Engine token, model, or approved explanation artifacts are unavailable",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "oneOf": [
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalError"
+                    },
+                    {
+                      "$ref": "./schemas.json#/definitions/InternalAuthenticationError"
+                    }
+                  ]
+                }
+              }
+            }
+          },
+          "504": {
+            "description": "Calculation exceeded its deadline",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "./schemas.json#/definitions/InternalError"
+                }
+              }
+            }
+          }
+        }
+      }
     }
   },
   "components": {
     "securitySchemes": {
-      "internalBearer": {
+      "InternalBearer": {
         "type": "http",
         "scheme": "bearer"
       }

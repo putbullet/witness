@@ -78,6 +78,38 @@ public class ExplanationResponseValidator {
         }
     }
 
+    public void globalResponse(JsonNode request, JsonNode response) {
+        json.require("GlobalImportance", response, ENGINE_INVALID_RESPONSE);
+        if (json.bytes(response).length > ExplanationJson.MAX_BYTES) throw new ExplanationFailure(ENGINE_INVALID_RESPONSE);
+        for (String field : new String[]{"contractVersion", "analysisId", "modelVersionId", "modelVersion",
+                "featureSchemaVersion", "method", "scope", "targetClass", "targetClassIndex", "provenance"}) {
+            require(request.get(field).equals(response.get(field)));
+        }
+        require("RAW".equals(response.path("outputSpace").asText()));
+        require("MEAN_ABSOLUTE_SHAP".equals(response.path("aggregation").asText()));
+        JsonNode calculation = response.get("calculation");
+        require(calculation.get("durationMs").asLong() <= request.get("timeoutMs").asLong());
+        long sampleSize = response.path("sampleSize").asLong();
+        long populationSize = response.path("samplingDetails").path("populationSize").asLong();
+        require(sampleSize >= 1 && sampleSize <= populationSize && sampleSize <= request.path("observations").size());
+        require(sampleSize <= request.path("requestedSampleSize").asLong()
+                && populationSize == request.path("populationSize").asLong()
+                && response.path("samplingDetails").path("strategy").equals(request.get("samplingStrategy"))
+                && response.path("samplingDetails").path("seed").equals(request.get("seed")));
+        JsonNode catalog = request.get("featureCatalog");
+        JsonNode importance = response.get("importance");
+        require(catalog.isArray() && importance.isArray() && importance.size() == catalog.size());
+        Set<String> expectedNames = new HashSet<>();
+        for (JsonNode entry : catalog) expectedNames.add(entry.get("name").asText());
+        Set<String> seenNames = new HashSet<>();
+        for (JsonNode item : importance) {
+            String featureName = item.path("featureName").asText();
+            double value = item.path("value").doubleValue();
+            require(expectedNames.contains(featureName) && seenNames.add(featureName)
+                    && Double.isFinite(value) && value >= 0.0);
+        }
+    }
+
     private static boolean close(double a, double b) { return Math.abs(a - b) <= 1e-8 + 1e-6 * Math.abs(b); }
     private static void require(boolean valid) { if (!valid) throw new ExplanationFailure(ENGINE_INVALID_RESPONSE); }
 }

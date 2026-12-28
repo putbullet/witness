@@ -77,6 +77,44 @@ class ExplanationInputResolverTests {
         when(models.find(model.id())).thenReturn(Optional.empty());
         assertEquals(ExplanationFailure.Code.HISTORICAL_MODEL_UNAVAILABLE, assertThrows(ExplanationFailure.class, () -> resolver.resolve(snapshot, "SHAP")).code());
     }
+    @Test void rejectsNullVsNoneCalibrationMismatchAndAcceptsExactMatch() throws Exception {
+        var snapshot = setup();
+        var registryConfig = new java.util.LinkedHashMap<String, Object>();
+        registryConfig.put("feature_schema_version", "synthetic-two-feature-v1");
+        registryConfig.put("timing_units", "microseconds");
+        registryConfig.put("calibration_method", "none");
+        model = new ExplanationModelLookup.Model(model.id(), model.version(), model.artifactSha256(),
+                model.preprocessingVersion(), model.preprocessingSha256(), model.extractorName(), model.extractorVersion(),
+                registryConfig, model.featureSchema(), model.decisionThreshold());
+        when(models.find(model.id())).thenReturn(Optional.of(model));
+
+        // Mismatched profile with null calibration_method must still fail closed.
+        ObjectNode nullProfileConfig = json.mapper.createObjectNode()
+                .put("feature_schema_version", "synthetic-two-feature-v1")
+                .put("timing_units", "microseconds");
+        nullProfileConfig.putNull("calibration_method");
+        profile.set("extractorConfig", nullProfileConfig);
+        var mismatchedResolver = resolver();
+        assertEquals(ExplanationFailure.Code.FEATURE_SCHEMA_INCOMPATIBLE,
+                assertThrows(ExplanationFailure.class, () -> mismatchedResolver.resolve(snapshot, "SHAP")).code());
+
+        // Different timing_units must still fail closed.
+        ObjectNode wrongTimingConfig = json.mapper.createObjectNode()
+                .put("feature_schema_version", "synthetic-two-feature-v1")
+                .put("timing_units", "seconds")
+                .put("calibration_method", "none");
+        profile.set("extractorConfig", wrongTimingConfig);
+        var wrongTimingResolver = resolver();
+        assertEquals(ExplanationFailure.Code.FEATURE_SCHEMA_INCOMPATIBLE,
+                assertThrows(ExplanationFailure.class, () -> wrongTimingResolver.resolve(snapshot, "SHAP")).code());
+
+        // Exact match with calibration_method="none" succeeds for both SHAP and LIME.
+        profile.set("extractorConfig", json.mapper.valueToTree(registryConfig));
+        var matchingResolver = resolver();
+        assertEquals("SHAP", matchingResolver.resolve(snapshot, "SHAP").request().path("method").asText());
+        assertEquals("LIME", matchingResolver.resolve(snapshot, "LIME").request().path("method").asText());
+    }
+
     @Test void refusesWrongUnitsVersionAndClassMapping() throws Exception {
         var snapshot = setup(); ((ObjectNode)profile.get("features").get(0)).put("unit", "second");
         var wrongUnits = resolver();

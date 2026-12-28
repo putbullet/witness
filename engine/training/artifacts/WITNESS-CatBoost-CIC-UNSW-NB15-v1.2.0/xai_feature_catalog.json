@@ -1,0 +1,408 @@
+[
+  {
+    "name": "Flow Duration",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow Duration' retained in INVARIANT_49."
+  },
+  {
+    "name": "Total Fwd Packet",
+    "unit": "packet",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Total Fwd Packet' retained in INVARIANT_49."
+  },
+  {
+    "name": "Total Bwd packets",
+    "unit": "packet",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Total Bwd packets' retained in INVARIANT_49."
+  },
+  {
+    "name": "Total Length of Fwd Packet",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Total Length of Fwd Packet' retained in INVARIANT_49."
+  },
+  {
+    "name": "Total Length of Bwd Packet",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Total Length of Bwd Packet' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Packet Length Max",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Packet Length Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Packet Length Min",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Packet Length Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Packet Length Mean",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Packet Length Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Packet Length Std",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Packet Length Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd Packet Length Max",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd Packet Length Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd Packet Length Min",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd Packet Length Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd Packet Length Mean",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd Packet Length Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd Packet Length Std",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd Packet Length Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Flow Bytes/s",
+    "unit": "byte_per_second",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow Bytes/s' retained in INVARIANT_49."
+  },
+  {
+    "name": "Flow Packets/s",
+    "unit": "packet_per_second",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow Packets/s' retained in INVARIANT_49."
+  },
+  {
+    "name": "Flow IAT Mean",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow IAT Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Flow IAT Std",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow IAT Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Flow IAT Max",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow IAT Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Flow IAT Min",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Flow IAT Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd IAT Total",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd IAT Total' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd IAT Mean",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd IAT Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd IAT Std",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd IAT Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd IAT Max",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd IAT Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd IAT Min",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd IAT Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd IAT Total",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd IAT Total' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd IAT Mean",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd IAT Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd IAT Std",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd IAT Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd IAT Max",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd IAT Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd IAT Min",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd IAT Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Packets/s",
+    "unit": "packet_per_second",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Packets/s' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd Packets/s",
+    "unit": "packet_per_second",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd Packets/s' retained in INVARIANT_49."
+  },
+  {
+    "name": "Packet Length Min",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Packet Length Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Packet Length Max",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Packet Length Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Packet Length Mean",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Packet Length Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Packet Length Std",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Packet Length Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Packet Length Variance",
+    "unit": "byte_squared",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Packet Length Variance' retained in INVARIANT_49."
+  },
+  {
+    "name": "Down/Up Ratio",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Down/Up Ratio' retained in INVARIANT_49."
+  },
+  {
+    "name": "Average Packet Size",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Average Packet Size' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Segment Size Avg",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Segment Size Avg' retained in INVARIANT_49."
+  },
+  {
+    "name": "Bwd Segment Size Avg",
+    "unit": "byte",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Bwd Segment Size Avg' retained in INVARIANT_49."
+  },
+  {
+    "name": "Fwd Act Data Pkts",
+    "unit": "packet",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Fwd Act Data Pkts' retained in INVARIANT_49."
+  },
+  {
+    "name": "Active Mean",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Active Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Active Std",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Active Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Active Max",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Active Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Active Min",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Active Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "Idle Mean",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Idle Mean' retained in INVARIANT_49."
+  },
+  {
+    "name": "Idle Std",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Idle Std' retained in INVARIANT_49."
+  },
+  {
+    "name": "Idle Max",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Idle Max' retained in INVARIANT_49."
+  },
+  {
+    "name": "Idle Min",
+    "unit": "microsecond",
+    "dtype": "float64",
+    "group": "invariant_49",
+    "definition": "Java-CICFlowMeter-V4 aligned base flow statistic 'Idle Min' retained in INVARIANT_49."
+  },
+  {
+    "name": "is_single_packet",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "structural_scan",
+    "definition": "Indicator equal to 1.0 when total bidirectional packets in the flow == 1."
+  },
+  {
+    "name": "has_bwd_response",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "structural_scan",
+    "definition": "Indicator equal to 1.0 when at least one backward packet was observed."
+  },
+  {
+    "name": "bwd_fwd_pkt_ratio",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "structural_scan",
+    "definition": "Continuous backward-to-forward packet ratio preserving sub-unity asymmetry."
+  },
+  {
+    "name": "zero_payload_flow",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "structural_scan",
+    "definition": "Indicator equal to 1.0 when both forward and backward L4 payload sums equal 0."
+  },
+  {
+    "name": "is_tcp",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "tcp_transport",
+    "definition": "Indicator equal to 1.0 when IPv4 protocol number equals 6 (TCP)."
+  },
+  {
+    "name": "tcp_syn_only",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "tcp_transport",
+    "definition": "Unanswered TCP SYN probe indicator (SYN>0, ACK=RST=FIN=0, Total Bwd packets=0)."
+  },
+  {
+    "name": "tcp_has_rst",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "tcp_transport",
+    "definition": "Indicator equal to 1.0 when at least one TCP RST flag occurred (e.g., closed port response)."
+  },
+  {
+    "name": "tcp_has_fin",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "tcp_transport",
+    "definition": "Indicator equal to 1.0 when at least one TCP FIN flag occurred."
+  },
+  {
+    "name": "tcp_syn_ack_ratio",
+    "unit": "dimensionless",
+    "dtype": "float64",
+    "group": "tcp_transport",
+    "definition": "Ratio of TCP SYN flags to max(ACK flags, 1) within the flow."
+  }
+]

@@ -52,6 +52,7 @@ Implemented in `engine/app/services/global_importance.py` (`select_global_popula
   - **`ALL`:** used automatically when `eligible_size <= requested_sample_size` (`seed: null`). Fewer observations than requested never triggers synthetic padding (`sampleSize == eligible_size`).
   - **`UNIFORM_DETERMINISTIC`:** used when `eligible_size > requested_sample_size` with a 32-bit unsigned integer `seed` (`np.random.Generator(np.random.PCG64(seed))` without replacement).
   - **`FIRST_N`:** deterministic canonical prefix when `seed` is `null` and `strategy` allows it.
+  - **`EVENLY_SPACED_DETERMINISTIC`:** the authenticated Spring gateway's bounded preselection across canonical flow order. The engine calculates over every supplied selected flow; `populationSize` remains the full analysis flow count, and the observation-set digest identifies the selected subset.
 - **Observation set provenance:** Every result records `populationSize`, `eligibleSize`, `requestedSampleSize`, `sampleSize`, `strategy`, `seed`, `observationSetSha256` (SHA-256 over canonical `[flowIndex, observationId]` list), `includedObservationIds`, and `excludedObservations`.
 
 ---
@@ -139,8 +140,9 @@ Implemented in `engine/app/services/global_importance.py` (`select_global_popula
   - Accepts optional `globalImportance` (`GlobalImportance` payload validated via `validGlobalImportance(...)` in `frontend/src/services/explanationContract.js`), preserving 100% backward compatibility with `explanation` (`WIT-16`).
   - Displays non-negative descending bars (`0` to max `mean |SHAP|`), scope (`ALL_FLOWS` / `MALICIOUS_FLOWS`), sample vs population count, sampling strategy/seed, target class, model version, expandable full table, and an explicit non-causal disclaimer.
 - **Remaining Dependencies Before End-to-End User Exposure:**
-  - **Spring Boot Gateway & Persistence (`WIT-67` / `WIT-68`):** While PostgreSQL table `analysis_feature_importance` and JPA `AnalysisFeatureImportanceRepository` exist, `ExplanationController` / `ExplanationGateway` currently expose only per-observation `/api/analyses/{analysisId}/explanations` (`public.openapi.json` notes `"GlobalImportance remains a data contract only"`).
-  - **`WIT-49` / `WIT-60`:** `WIT-49`'s measurement harness awaits the public `WIT-17` + `WIT-68` endpoint (`docs/testing/wit-49-xai-integration-performance.md`); live operator-approved profile & retained `FEATURES` artifact configuration remain environment prerequisites.
+  - **Spring Boot Gateway & Persistence (`WIT-67` / `WIT-68`):** The secured global `POST`/`GET` routes are implemented in `GlobalExplanationController` and `GlobalExplanationService`; verified results are persisted through the existing `analysis_feature_importance` table. The internal FEATURES-retention and global-engine operations are documented in `docs/api/xai/v1/internal.openapi.json`.
+  - **Authenticated acceptance:** A real USER-owned analysis through React, Spring Boot, FastAPI, and PostgreSQL has not yet been verified end-to-end. It requires the approved runtime profile, configured FEATURES retention, and an authorized disposable USER account; automated component tests do not satisfy this acceptance step.
+  - **`WIT-49` / `WIT-60`:** `WIT-49`'s measurement harness must exercise the public `WIT-17` + `WIT-68` endpoint (`docs/testing/wit-49-xai-integration-performance.md`); the authenticated runtime prerequisites above remain.
 
 ---
 
@@ -148,4 +150,4 @@ Implemented in `engine/app/services/global_importance.py` (`select_global_popula
 
 1. Only `outputSpace: "RAW"` TreeSHAP (`WIT-15`) is supported (`LIME` cannot be aggregated here).
 2. Aggregation size per synchronous internal HTTP request is bounded (`MAX_GLOBAL_SAMPLE_SIZE = 500`, `256 KiB` JSON body cap, `<= 10s` deadline).
-3. Live end-to-end user execution from React -> Spring Boot -> FastAPI -> PostgreSQL `analysis_feature_importance` cannot run until Spring Boot adds the secured `WIT-67`/`WIT-68` global-importance endpoint.
+3. The secured Spring Boot global-importance endpoint and PostgreSQL persistence are implemented, but authenticated React -> Spring Boot -> FastAPI -> PostgreSQL execution has not been verified. Record that as an acceptance gap rather than treating implementation or component tests as proof of a successful user workflow.

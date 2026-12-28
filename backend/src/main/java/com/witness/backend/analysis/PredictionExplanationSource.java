@@ -7,6 +7,12 @@ import java.util.UUID;
 public interface PredictionExplanationSource {
     Snapshot find(UUID analysisId, UUID ownerId, String observationId);
 
+    AnalysisSnapshot findAnalysis(UUID analysisId, UUID ownerId);
+
+    record AnalysisSnapshot(UUID analysisId, UUID modelVersionId, long statusVersion,
+            long totalFlows, long benignFlows, long maliciousFlows,
+            List<FeatureArtifact> artifacts) {}
+
     record Snapshot(UUID analysisId, UUID modelVersionId, long statusVersion, long totalFlows, long predictionId,
             String observationId, long flowIndex, String predictedClass, String canonicalLabel,
             double maliciousProbability, Double confidence, List<FeatureArtifact> artifacts) {}

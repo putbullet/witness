@@ -2,6 +2,7 @@ package com.witness.backend.analysis.service;
 
 import com.witness.backend.modelregistry.ValidatedModelLookup;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -14,13 +15,22 @@ public class AnalysisExecutionService {
     private final AnalysisEngineClient engine;
     private final ObjectProvider<AnalysisResultService> resultProvider;
     private final ValidatedModelLookup models;
+    private final ObjectProvider<FeaturesArtifactRetentionService> retentionProvider;
 
     public AnalysisExecutionService(AnalysisLifecycleService lifecycle, AnalysisEngineClient engine,
             ObjectProvider<AnalysisResultService> resultProvider, ValidatedModelLookup models) {
+        this(lifecycle, engine, resultProvider, models, null);
+    }
+
+    @Autowired
+    public AnalysisExecutionService(AnalysisLifecycleService lifecycle, AnalysisEngineClient engine,
+            ObjectProvider<AnalysisResultService> resultProvider, ValidatedModelLookup models,
+            ObjectProvider<FeaturesArtifactRetentionService> retentionProvider) {
         this.lifecycle = lifecycle;
         this.engine = engine;
         this.resultProvider = resultProvider;
         this.models = models;
+        this.retentionProvider = retentionProvider;
     }
 
     public boolean processOne() {
@@ -40,6 +50,7 @@ public class AnalysisExecutionService {
             }
             var response = engine.classify(batch);
             lifecycle.complete(claim, response.normalCount(), response.suspiciousCount(), results, response);
+            retainFeaturesSafely(claim, batch, response);
         } catch (AnalysisEngineException exception) {
             LOGGER.warn("Analysis {} engine failure: {}", claim.id(), exception.getCode());
             markFailed(claim, "ENGINE_" + exception.getCode().name());
@@ -53,6 +64,23 @@ public class AnalysisExecutionService {
     public boolean isReady() {
         AnalysisResultService results = resultProvider.getIfAvailable();
         return results != null && results.isReady();
+    }
+
+    private void retainFeaturesSafely(AnalysisClaim claim, AnalysisResultService.PreparedBatch batch,
+            AnalysisEngineClient.ClassificationResponse response) {
+        if (retentionProvider == null) {
+            return;
+        }
+        FeaturesArtifactRetentionService retention = retentionProvider.getIfAvailable();
+        if (retention == null) {
+            return;
+        }
+        try {
+            retention.retain(claim, batch, response);
+        } catch (Exception exception) {
+            LOGGER.warn("Analysis {} FEATURES artifact retention skipped: {}",
+                    claim.id(), exception.getClass().getSimpleName());
+        }
     }
 
     private void markFailed(AnalysisClaim claim, String code) {
