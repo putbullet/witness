@@ -108,25 +108,42 @@ Une seule mesure par méthode ne constitue pas un indicateur de performance.
 La fidélité locale LIME observée était faible (`R² = 0,184`) : ces coefficients
 ne doivent pas être présentés comme une explication scientifique forte.
 
-## Anomalie bloquante et suite
+## Reprise après intégration des entrées XAI
 
-Une installation neuve dispose du modèle de classification, mais ne dispose
-pas automatiquement du profil XAI approuvé, de sa somme SHA-256 et de la
-référence LIME. Pour l'analyse `COMPLETED` de cette recette, la table
-`analysis_artifacts` ne contient **aucun** artefact `FEATURES` ; les deux
-prédictions sont pourtant accessibles dans les résultats. La passerelle refuse
-donc SHAP et LIME avec `FEATURES_UNAVAILABLE`. C'est le
-comportement sûr documenté dans la [passerelle XAI](wit-67-secure-explanation-gateway.md)
-et le [guide de livraison](../delivery.md). La démonstration locale antérieure
-de WIT-49, réutilisée ci-dessus, est ignorée par Git et non approuvée pour
-l'environnement partagé. Elle prouve que le parcours XAI fonctionne **quand
-ses entrées vérifiées sont fournies**, mais ne remplace pas leur production
-normale ni leur approbation pour la livraison.
+Le blocage constaté le 27 décembre ci-dessus a été rejoué le 28 décembre 2026
+après l'intégration de `75948da` dans la branche T17. La livraison inclut
+désormais le profil XAI et la référence LIME versionnés, ainsi que la conservation
+automatique d'un artefact `FEATURES` après une classification. Une pile Compose
+isolée (`witnesswit51check`, port 3101, base et volumes dédiés) a été construite
+avec ces fichiers. Le modèle v1.2.0 a été enregistré dans la base jetable ; le
+moteur a indiqué `model_ready=true` et `analysis_pipeline_ready=true`, et
+`/actuator/health` a indiqué `UP`.
 
-**T17 ne doit pas être passé à « Terminé(e) » selon ses critères actuels** tant
-qu'un profil XAI validé pour
-l'environnement, une référence LIME compatible et la conservation normale des
-`FEATURES` n'ont pas été fournis, puis qu'une analyse neuve ne produit pas des
-explications SHAP/LIME sans insertion manuelle de l'artefact. La PR de cette
-recette peut être examinée comme rapport de validation partielle ; le parcours
-avec le profil de test ne prouve pas à lui seul le critère complet de livraison.
+Au premier essai, l'analyse a terminé avec deux prédictions, mais la conservation
+des `FEATURES` a répondu `PROFILE_INCOMPATIBLE`. Ce checkout Windows possédait
+encore un `manifest.json` en CRLF, dont la somme SHA-256 différait de celle du
+profil XAI versionné en LF. La nouvelle règle `.gitattributes` impose LF pour ce
+fichier, mais n'a pas réécrit le fichier déjà présent sur le disque. Pour le
+second essai, **seule la copie locale du manifeste** a été remise en LF et la
+valeur `WITNESS_EXPECTED_MANIFEST_SHA256` de la configuration Compose jetable a
+été alignée sur son empreinte. Aucun artefact `FEATURES` n'a été inséré à la
+main et aucun profil synthétique n'a été utilisé.
+
+| Contrôle après correction locale | Résultat |
+| --- | --- |
+| Connexion et import de la PCAP synthétique | `204` puis `201`, capture `AVAILABLE` |
+| Analyse neuve | `202`, résultats `200`, deux prédictions persistées |
+| Conservation des entrées | Un artefact `FEATURES` de 9 524 octets enregistré automatiquement pour l'analyse |
+| SHAP pour `flow-000000` | POST `200`, GET `200`, mêmes données persistées |
+| LIME pour `flow-000000` | POST `200`, GET `200`, mêmes données persistées |
+| Contrat XAI | 25 schémas, 7 opérations et 23 cas transversaux validés |
+| Frontend | 250 tests, lint et build réussis |
+| Backend | 218 tests, aucun échec ; 1 test ignoré sous Windows |
+| Moteur | 145 tests, aucun échec ; 2 tests ignorés faute de corpus local non versionné |
+
+Le parcours bloquant de T17 fonctionne donc sur une analyse neuve avec les
+entrées XAI livrées et sans préparation manuelle des résultats. La recette
+n'affirme pas la précision scientifique des explications sur un jeu de données
+réel. Un checkout Windows existant doit conserver le manifeste en LF et mettre à
+jour son `.env` avec l'empreinte du manifeste et les variables XAI de
+`.env.example` ; sinon l'ancien `409 FEATURES_UNAVAILABLE` demeure attendu.
